@@ -1,5 +1,6 @@
 import AVFoundation
 import Observation
+import SwiftData
 
 /// A metronome that plays one pre-rendered bar in a loop, so the beat spacing is exact to
 /// the audio sample and does not depend on timers.
@@ -21,6 +22,7 @@ final class Metronome {
         var target: Int
         var step: Int
         var bars: Int
+        var entry: PracticeEntry?
     }
 
     /// A stretch of the scheduled audio played at one tempo.
@@ -29,9 +31,10 @@ final class Metronome {
         var bpm: Int
         var framesPerBeat: Double
         var barFrames: AVAudioFramePosition
+        var previousBars: Int
     }
 
-    @ObservationIgnored private let engine = AVAudioEngine()
+    @ObservationIgnored private let engine: AVAudioEngine
     @ObservationIgnored private let player = AVAudioPlayerNode()
     @ObservationIgnored private var isWired = false
     @ObservationIgnored private var click: AVAudioPCMBuffer?
@@ -42,7 +45,8 @@ final class Metronome {
     @ObservationIgnored private var configurationTask: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, engine: AVAudioEngine = AVAudioEngine()) {
+        self.engine = engine
         self.defaults = defaults
         let storedBPM = defaults.integer(forKey: "metronome.bpm")
         bpm = storedBPM == 0 ? 100 : Self.clamp(storedBPM)
@@ -64,8 +68,11 @@ final class Metronome {
 
     // MARK: Settings
 
-    func followSessionTempo(_ tempo: Int?) {
+    func followSessionTempo(_ tempo: Int?, entryID: UUID? = nil) {
         if let tempo {
+            // An echo from this trainer must not end it. A new exercise at the same
+            // tempo, or a standalone trainer, must not inherit the old target.
+            if let trainer, trainer.entry?.id == entryID, tempo == bpm { return }
             setBPM(tempo)
         } else if isPlaying {
             stop()
@@ -75,7 +82,7 @@ final class Metronome {
     /// Sets the tempo by hand. This ends a running tempo trainer.
     func setBPM(_ value: Int) {
         let clamped = Self.clamp(value)
-        guard clamped != bpm else { return }
+        guard clamped != bpm || trainer != nil else { return }
         endTrainer()
         bpm = clamped
         defaults.set(clamped, forKey: "metronome.bpm")
@@ -120,12 +127,12 @@ final class Metronome {
     /// Raises the tempo by `step` every `bars` bars until it reaches `target`, starting the
     /// click if needed. The whole ramp is scheduled as audio, so every change lands exactly
     /// on a bar line.
-    func startTrainer(to target: Int, step: Int, bars: Int) {
+    func startTrainer(to target: Int, step: Int, bars: Int, entry: PracticeEntry? = nil) {
         let target = Self.clamp(target)
         guard target > bpm, step > 0, bars > 0 else { return }
-        trainer = Trainer(target: target, step: step, bars: bars)
+        trainer = Trainer(target: target, step: step, bars: bars, entry: entry)
         if isPlaying {
-            restartIfPlaying()
+            restartIfPlaying(resumingTrainer: false)
         } else {
             start()
         }
@@ -134,22 +141,37 @@ final class Metronome {
         trainerTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(200))
-                guard let self, !Task.isCancelled, let trainer = self.trainer else { return }
-                if let playing = self.position()?.segment.bpm, playing != self.bpm {
-                    self.bpm = playing
-                    self.defaults.set(playing, forKey: "metronome.bpm")
-                }
-                if self.bpm >= trainer.target {
-                    self.trainer = nil
-                    return
-                }
+                guard let self, !Task.isCancelled, self.trainer != nil else { return }
+                self.updateTrainer()
             }
         }
+    }
+
+    /// Sample the clock before discarding a schedule, even between UI polls.
+    /// Return the full bars already played at this tempo, including before edits.
+    @discardableResult
+    func updateTrainer() -> Int {
+        guard let trainer, let (segment, frame) = position() else { return 0 }
+        if segment.bpm > bpm {
+            // SessionView can be minimised while the click keeps playing.
+            if let entry = trainer.entry, !entry.isFinished, entry.bpm == bpm {
+                entry.bpm = segment.bpm
+                entry.modelContext?.saveJournal()
+            }
+            bpm = segment.bpm
+            defaults.set(bpm, forKey: "metronome.bpm")
+        }
+        if bpm >= trainer.target {
+            endTrainer()
+            return 0
+        }
+        return segment.previousBars + Int((frame - segment.start) / segment.barFrames)
     }
 
     /// Stops raising the tempo and keeps the click at the tempo reached.
     func holdTempo() {
         guard trainer != nil else { return }
+        updateTrainer()
         endTrainer()
         restartIfPlaying()
     }
@@ -206,10 +228,12 @@ final class Metronome {
     func start() {
         guard !isPlaying else { return }
         do {
-            let session = AVAudioSession.sharedInstance()
-            // Mixing lets the click play over a backing track from another app.
-            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-            try session.setActive(true)
+            if !engine.isInManualRenderingMode {
+                let session = AVAudioSession.sharedInstance()
+                // Mixing lets the click play over a backing track from another app.
+                try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                try session.setActive(true)
+            }
             let click = try loadClick()
             if !isWired {
                 engine.attach(player)
@@ -233,13 +257,16 @@ final class Metronome {
         interruptionTask = nil
         configurationTask?.cancel()
         configurationTask = nil
+        updateTrainer()
         endTrainer()
         if isWired { player.stop() }
         if engine.isRunning {
             engine.stop()
         }
         isPlaying = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if !engine.isInManualRenderingMode {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     /// The beat sounding now, counted from zero, or nil when stopped.
@@ -247,7 +274,10 @@ final class Metronome {
         guard let (segment, frame) = position(), segment.framesPerBeat > 0, segment.barFrames > 0
         else { return nil }
         let inBar = (frame - segment.start) % segment.barFrames
-        return min(Int(Double(inBar) / segment.framesPerBeat), beatsPerBar - 1)
+        // Use the same rounded sample boundaries as renderBar.
+        return (0..<beatsPerBar).last { beat in
+            (Double(beat) * segment.framesPerBeat).rounded() <= Double(inBar)
+        }
     }
 
     /// Which stretch of the schedule is sounding, read from the audio clock.
@@ -261,21 +291,22 @@ final class Metronome {
         return (segment, frame)
     }
 
-    private func restartIfPlaying() {
+    private func restartIfPlaying(resumingTrainer: Bool = true) {
         guard isPlaying else { return }
         // A route change can stop the engine before its notification reaches the main actor.
         guard engine.isRunning else { return stop() }
         do {
             let click = try loadClick()
+            let completed = resumingTrainer ? updateTrainer() : 0
             player.stop()
-            try schedule(click)
+            try schedule(click, completedBars: completed)
             player.play()
         } catch {
             stop()
         }
     }
 
-    private func schedule(_ click: AVAudioPCMBuffer) throws {
+    private func schedule(_ click: AVAudioPCMBuffer, completedBars: Int = 0) throws {
         let tempos = trainer.map { Self.ramp(from: bpm, to: $0.target, step: $0.step) } ?? [bpm]
         var planned: [Segment] = []
         var start: AVAudioFramePosition = 0
@@ -284,14 +315,16 @@ final class Metronome {
                 click: click, bpm: tempo, accents: accents, subdivision: subdivision)
             else { throw CocoaError(.fileReadCorruptFile) }
             let frames = AVAudioFramePosition(bar.frameLength)
+            let previousBars = index == 0 ? completedBars : 0
             planned.append(Segment(
                 start: start, bpm: tempo,
-                framesPerBeat: click.format.sampleRate * 60 / Double(tempo), barFrames: frames))
+                framesPerBeat: click.format.sampleRate * 60 / Double(tempo), barFrames: frames,
+                previousBars: previousBars))
             if index == tempos.count - 1 {
                 // The last tempo, or the only one, repeats until stopped.
                 player.scheduleBuffer(bar, at: nil, options: .loops)
             } else {
-                let bars = trainer?.bars ?? 1
+                let bars = (trainer?.bars ?? 1) - previousBars
                 for _ in 0..<bars {
                     player.scheduleBuffer(bar, at: nil, options: [])
                 }

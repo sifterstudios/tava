@@ -314,6 +314,7 @@ struct LibraryView: View {
 // MARK: Detail
 
 struct ExerciseDetailView: View {
+    @Environment(Metronome.self) private var metronome
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
@@ -400,6 +401,7 @@ struct ExerciseDetailView: View {
         }
         .safeAreaInset(edge: .bottom) {
             Button {
+                metronome.updateTrainer()
                 app.practise(exercise, context: context)
             } label: {
                 Label("Practise now", systemImage: "play.fill")

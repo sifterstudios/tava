@@ -526,6 +526,119 @@ struct MetronomeTests {
         #expect(!metronome.isPlaying)
     }
 
+    /// Advance real player time without a hardware route, sleeps or audible output.
+    private struct OfflineClick {
+        let engine = AVAudioEngine()
+        let metronome: Metronome
+        let output: AVAudioPCMBuffer
+
+        init() throws {
+            let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1))
+            try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+            output = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4096))
+            metronome = Metronome(defaults: UserDefaults(suiteName: "MetronomeTests-\(UUID())")!, engine: engine)
+            metronome.setBeatsPerBar(2)
+            metronome.setBPM(120)
+        }
+
+        func render(_ frames: Int) throws {
+            var remaining = frames
+            while remaining > 0 {
+                let count = AVAudioFrameCount(min(remaining, 4096))
+                let status = try engine.renderOffline(count, to: output)
+                try #require(status == .success)
+                remaining -= Int(count)
+            }
+        }
+    }
+
+    @Test func trainerUsesThePlayerClockThroughEditsAndTargetLoops() throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        m.startTrainer(to: 132, step: 10, bars: 2)
+        try #require(m.isPlaying)
+        try click.render(44100 + 100)
+        m.setSubdivision(.sixteenth)
+        try click.render(44100 - 1)
+        m.updateTrainer()
+        #expect(m.bpm == 120)
+        #expect(m.currentBeat() == 1)
+        try click.render(1)
+        m.updateTrainer()
+        #expect(m.bpm == 130)
+        #expect(m.currentBeat() == 0)
+        let bar130 = Int((44100.0 * 120 / 130).rounded())
+        let bar132 = Int((44100.0 * 120 / 132).rounded())
+        try click.render(2 * bar130 + 3 * bar132)
+        m.updateTrainer()
+        #expect(m.bpm == 132)
+        #expect(m.trainer == nil)
+        #expect(m.currentBeat() == 0)
+        try click.render(1024)
+        let samples = try #require(click.output.floatChannelData)[0]
+        #expect((0..<1024).contains { abs(samples[$0]) > 0.01 })
+        try click.render(Int((44100.0 * 60 / 132).rounded()) - 1024)
+        #expect(m.currentBeat() == 1)
+    }
+
+    @Test func sessionLogsTheReachedTempoWithoutAViewAndStopsAtTheNextExercise() throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        let container = AppContainer.inMemory()
+        let context = container.mainContext
+        let exercise = Exercise(name: "Roll", category: .rudiments, targetBPM: 140)
+        context.insert(exercise)
+        let session = PracticeStore.startSession(in: context)
+        let entry = PracticeStore.startEntry(for: exercise, in: session, context: context)
+        entry.bpm = 120
+        m.startTrainer(to: 140, step: 5, bars: 1, entry: entry)
+        try click.render(44100 + 100)
+        m.updateTrainer()
+        let reopened = ModelContext(container)
+        #expect(try reopened.fetch(FetchDescriptor<PracticeEntry>()).first?.bpm == 125)
+        m.followSessionTempo(entry.bpm, entryID: entry.id)
+        #expect(m.trainer != nil)
+        m.followSessionTempo(125, entryID: UUID())
+        #expect(m.trainer == nil)
+        #expect(m.bpm == 125)
+        m.startTrainer(to: 150, step: 5, bars: 1)
+        m.followSessionTempo(125, entryID: entry.id)
+        #expect(m.trainer == nil)
+    }
+
+    @Test func trainerCapturesStepsBetweenPollsAndRespectsManualTempo() throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        m.startTrainer(to: 140, step: 5, bars: 1)
+        try click.render(44100 + 100)
+        m.holdTempo()
+        #expect(m.bpm == 125)
+        #expect(m.trainer == nil)
+        #expect(m.isPlaying)
+        m.startTrainer(to: 140, step: 5, bars: 1)
+        try click.render(42336 + 100)
+        m.setSound(.digital)
+        #expect(m.bpm == 130)
+        m.setBPM(115)
+        try click.render(50000)
+        m.updateTrainer()
+        #expect(m.trainer == nil)
+        #expect(m.bpm == 115)
+        m.setBPM(120)
+        let entry = PracticeEntry(exercise: nil, name: "Roll", category: .rudiments)
+        entry.bpm = 120
+        m.startTrainer(to: 140, step: 5, bars: 1, entry: entry)
+        try click.render(44100 + 100)
+        m.stop()
+        #expect(entry.bpm == 125)
+        #expect(m.bpm == 125)
+        #expect(m.currentBeat() == nil)
+        #expect(!m.isPlaying && m.trainer == nil)
+    }
+
     @Test func tempoComesFromTheAverageGapBetweenTaps() {
         let taps = [0, 0.5, 1.0, 1.5].map { Date(timeIntervalSinceReferenceDate: $0) }
         #expect(Metronome.tempo(fromTaps: taps) == 120)

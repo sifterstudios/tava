@@ -19,5 +19,5 @@ nonisolated struct SessionActivityAttributes: ActivityAttributes {
         var detail: String?
     }
 
-    var sessionStart: Date
+    var sessionID: UUID
 }

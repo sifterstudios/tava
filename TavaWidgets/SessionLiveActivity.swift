@@ -35,12 +35,12 @@ struct SessionLiveActivity: Widget {
                         .foregroundStyle(.secondary)
                 }
             } compactLeading: {
-                Image(systemName: context.state.symbol)
+                Image(systemName: context.state.runningSince == nil ? "pause.fill" : context.state.symbol)
                     .foregroundStyle(Color.tavaTeal)
             } compactTrailing: {
                 ExerciseClock(state: context.state)
-                    .monospacedDigit()
-                    .frame(maxWidth: 56)
+                    .font(.caption.monospacedDigit())
+                    .frame(width: 52, alignment: .trailing)
             } minimal: {
                 Image(systemName: context.state.runningSince == nil ? "pause.fill" : "metronome.fill")
                     .foregroundStyle(Color.tavaTeal)
@@ -82,13 +82,17 @@ private struct ExerciseClock: View {
     let state: SessionActivityAttributes.ContentState
 
     var body: some View {
-        if let since = state.runningSince {
-            Text(timerInterval: since...Date.distantFuture, countsDown: false)
-                .multilineTextAlignment(.trailing)
-        } else {
-            Text(SharedFormat.clock(state.pausedElapsed))
-                .opacity(0.6)
+        Group {
+            if let since = state.runningSince {
+                Text(timerInterval: since...Date.distantFuture, countsDown: false)
+                    .multilineTextAlignment(.trailing)
+            } else {
+                Text(SharedFormat.clock(state.pausedElapsed))
+                    .opacity(0.6)
+            }
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
     }
 }
 

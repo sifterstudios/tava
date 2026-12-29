@@ -41,6 +41,7 @@ struct RootView: View {
         .fullScreenCover(isPresented: $app.isSessionPresented) {
             SessionView()
         }
+        .modifier(SessionActivitySync())
     }
 
     private func refreshWeather() {

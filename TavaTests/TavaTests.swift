@@ -1236,6 +1236,28 @@ struct WidgetAndActivityTests {
         #expect(SessionActivity.state(for: nil, now: start) == nil)
     }
 
+    @Test func theActivityFollowsOneSessionAndRespectsDismissal() {
+        let id = UUID()
+        let old = UUID()
+        #expect(SessionActivity.action(for: id, existing: [old, id, id], presented: nil, canStart: true) == .keep(1))
+        #expect(SessionActivity.action(for: nil, existing: [old, id], presented: id, canStart: true) == .endAll)
+        #expect(SessionActivity.action(for: id, existing: [old], presented: old, canStart: true) == .start)
+        #expect(SessionActivity.action(for: id, existing: [], presented: id, canStart: true) == .endAll)
+        #expect(SessionActivity.action(for: id, existing: [], presented: nil, canStart: false) == .endAll)
+    }
+
+    @Test func longExerciseNamesFitActivityKitAndFinishClearsThePresentation() throws {
+        let exercise = Exercise(name: String(repeating: "🥁", count: 2000), category: .rudiments)
+        context.insert(exercise)
+        let session = PracticeStore.startSession(in: context, now: start)
+        PracticeStore.startEntry(for: exercise, in: session, context: context, now: start)
+        let presentation = try #require(SessionActivity.presentation(for: session))
+        #expect(presentation.sessionID == session.id)
+        #expect(try JSONEncoder().encode(presentation.state).count < 4000)
+        PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(30))
+        #expect(SessionActivity.presentation(for: session) == nil)
+    }
+
     @Test func theWidgetNumbersComeFromTheJournal() {
         let exercise = Exercise(name: "Shuffle", category: .grooves)
         context.insert(exercise)

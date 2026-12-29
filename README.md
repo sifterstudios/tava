@@ -49,8 +49,10 @@ number is the commit count, so it rises with every release.
 | `Tava/Logic` | Session timing, statistics, metronome, weather, reminder and export. No views |
 | `Tava/Features` | One file per screen |
 | `Tava/Support` | Colours, formatting, shared small views and the demo data |
+| `TavaWidgets` | The widget extension: the Lock Screen and Dynamic Island session timer, and the Today widget |
+| `Shared` | Types compiled into both the app and the widget extension |
 | `TavaTests` | Unit tests for the logic |
-| `Config` | `Info.plist`, the entitlements (iCloud, WeatherKit, push for sync) and export options |
+| `Config` | `Info.plist` and entitlements for the app and the widget extension (iCloud, WeatherKit, push for sync, the shared app group), and export options |
 | `bin` | `testflight`, the release script |
 
 New files are picked up from these folders without editing the Xcode project.

@@ -824,6 +824,48 @@ struct RoutineTests {
         #expect(entries[1].plannedSeconds == 600)
     }
 
+    @Test func anAutomaticStepInvalidatesTheActivityPresentation() async throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1, 2]), context: context, now: start))
+        await confirmation("The observed exercise changed") { changed in
+            _ = withObservationTracking {
+                SessionActivity.presentation(for: session)
+            } onChange: { changed() }
+            PracticeStore.catchUpRoutine(session, context: context, now: start.addingTimeInterval(70))
+        }
+        let next = try #require(SessionActivity.presentation(for: session))
+        #expect(next.state.exerciseName == "E1")
+        #expect(next.state.bpm == 101)
+        #expect(next.state.runningSince == start.addingTimeInterval(60))
+        #expect(next == SessionActivity.presentation(for: session))
+    }
+
+    @Test func theWidgetStopsAtTheEndOfAnAutomaticRoutineEvenWhenTheAppSleeps() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1, 2]), context: context, now: start))
+        let entry = try #require(PracticeStore.currentEntry(of: session))
+        PracticeStore.pause(entry, now: start.addingTimeInterval(30))
+        PracticeStore.resume(entry, now: start.addingTimeInterval(90))
+        let now = start.addingTimeInterval(100)
+        let snapshot = try WidgetData.snapshot(in: context, goalMinutes: 60, now: now, calendar: calendar)
+        let end = start.addingTimeInterval(240)
+        let late = start.addingTimeInterval(3600)
+        #expect(snapshot.current(on: end.addingTimeInterval(-10), calendar: calendar).todaySeconds == 170)
+        #expect(snapshot.timelineDates(from: now, calendar: calendar) == [now, end, date(2, hour: 0)])
+        let stopped = snapshot.current(on: late, calendar: calendar)
+        #expect(!stopped.isRunning)
+        #expect(stopped.todaySeconds == 180)
+        let beforeCatchUp = try WidgetData.snapshot(in: context, goalMinutes: 60, now: late, calendar: calendar)
+        #expect(beforeCatchUp.todaySeconds == 180)
+        PracticeStore.catchUpRoutine(session, context: context, now: late)
+        #expect(session.elapsed(at: late) == stopped.todaySeconds)
+    }
+
+    @Test func aManualRoutineDoesNotStopTheWidgetAtItsPlannedTime() throws {
+        let plan = routine([1], autoAdvance: false)
+        _ = try #require(PracticeStore.startRoutine(plan, context: context, now: start))
+        let snapshot = try WidgetData.snapshot(in: context, goalMinutes: 60, now: start, calendar: calendar)
+        #expect(snapshot.current(on: start.addingTimeInterval(600), calendar: calendar).todaySeconds == 600)
+    }
+
     @Test func aLongAbsenceMovesThroughSeveralStepsAndStopsAtTheEnd() throws {
         let session = try #require(PracticeStore.startRoutine(routine([5, 10, 5]), context: context, now: start))
         #expect(PracticeStore.catchUpRoutine(session, context: context, now: start.addingTimeInterval(3 * 3600)) == 3)
@@ -1200,5 +1242,162 @@ struct RoutineTests {
         PracticeStore.finishSession(session, context: context, now: end)
         #expect(session.endedAt == end)
         #expect(entry.accumulated == 60)
+    }
+}
+
+@MainActor
+struct WidgetAndActivityTests {
+    let container = AppContainer.inMemory()
+    var context: ModelContext { container.mainContext }
+    let start = date(10)
+
+    @Test func theJournalStaysInThePrivateAppContainer() {
+        let original = URL.applicationSupportDirectory.appending(path: "default.store")
+        for database in [ModelConfiguration.CloudKitDatabase.automatic, .none] {
+            let configuration = AppContainer.journalConfiguration(database)
+            #expect(configuration.groupAppContainerIdentifier == nil)
+            #expect(configuration.url.standardizedFileURL == original.standardizedFileURL)
+        }
+    }
+
+    @Test func theActivityShowsTheRunningExerciseFromItsEffectiveStart() throws {
+        let exercise = Exercise(name: "Paradiddle", category: .rudiments, targetBPM: 160)
+        context.insert(exercise)
+        let session = PracticeStore.startSession(in: context, now: start)
+        #expect(SessionActivity.state(for: session, now: start)?.exerciseName == "Choose what's next")
+
+        let entry = PracticeStore.startEntry(for: exercise, in: session, context: context, now: start)
+        PracticeStore.pause(entry, now: start.addingTimeInterval(90))
+        let paused = try #require(SessionActivity.state(for: session, now: start.addingTimeInterval(500)))
+        #expect(paused.runningSince == nil)
+        #expect(paused.pausedElapsed == 90)
+
+        PracticeStore.resume(entry, now: start.addingTimeInterval(600))
+        let running = try #require(SessionActivity.state(for: session, now: start.addingTimeInterval(630)))
+        #expect(running.exerciseName == "Paradiddle")
+        #expect(running.bpm == 160)
+        // 90 seconds were already on the clock, so it counts from 90 seconds before the resume.
+        #expect(running.runningSince == start.addingTimeInterval(510))
+        #expect(running == SessionActivity.state(for: session, now: start.addingTimeInterval(900)))
+        #expect(SessionActivity.state(for: nil, now: start) == nil)
+    }
+
+    @Test func theActivityFollowsOneSessionAndRespectsDismissal() {
+        let id = UUID()
+        let old = UUID()
+        #expect(SessionActivity.action(for: id, existing: [old, id, id], presented: nil, canStart: true) == .keep(1))
+        #expect(SessionActivity.action(for: nil, existing: [old, id], presented: id, canStart: true) == .endAll)
+        #expect(SessionActivity.action(for: id, existing: [old], presented: old, canStart: true) == .start)
+        #expect(SessionActivity.action(for: id, existing: [], presented: id, canStart: true) == .endAll)
+        #expect(SessionActivity.action(for: id, existing: [], presented: nil, canStart: false) == .endAll)
+    }
+
+    @Test func longExerciseNamesFitActivityKitAndFinishClearsThePresentation() throws {
+        let exercise = Exercise(name: String(repeating: "🥁", count: 2000), category: .rudiments)
+        context.insert(exercise)
+        let session = PracticeStore.startSession(in: context, now: start)
+        PracticeStore.startEntry(for: exercise, in: session, context: context, now: start)
+        let presentation = try #require(SessionActivity.presentation(for: session))
+        #expect(presentation.sessionID == session.id)
+        #expect(try JSONEncoder().encode(presentation.state).count < 4000)
+        PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(30))
+        #expect(SessionActivity.presentation(for: session) == nil)
+    }
+
+    @Test func theWidgetNumbersComeFromTheJournal() throws {
+        let exercise = Exercise(name: "Shuffle", category: .grooves)
+        context.insert(exercise)
+        for day in [8, 9, 10] {
+            PracticeStore.logPast(
+                exercise: exercise, start: date(day), minutes: 20 + day, bpm: nil, rating: nil, context: context)
+        }
+        let snapshot = try WidgetData.snapshot(in: context, goalMinutes: 60, now: date(10, hour: 20), calendar: calendar)
+        #expect(snapshot.todaySeconds == 1800)
+        #expect(snapshot.streak == 3)
+        #expect(snapshot.progress == 0.5)
+    }
+
+    @Test func widgetAdvancesOnlyWhileRunningAndStopsAtLocalMidnight() throws {
+        let exercise = Exercise(name: "Shuffle", category: .grooves)
+        context.insert(exercise)
+        let session = PracticeStore.startSession(in: context, now: start)
+        let entry = PracticeStore.startEntry(for: exercise, in: session, context: context, now: start)
+        let initial = try WidgetData.snapshot(in: context, goalMinutes: 60, now: start, calendar: calendar)
+        #expect(initial.streak == 0)
+        let now = start.addingTimeInterval(60)
+        #expect(initial.current(on: now, calendar: calendar).streak == 1)
+        let running = try WidgetData.snapshot(in: context, goalMinutes: 60, now: now, calendar: calendar)
+        let dates = running.timelineDates(from: now, calendar: calendar)
+        #expect(dates.first == now)
+        #expect(dates.last == date(11, hour: 0))
+        #expect(running.current(on: dates[1], calendar: calendar).todaySeconds == 360)
+        let tomorrow = running.current(on: date(11, hour: 0), calendar: calendar)
+        #expect(tomorrow.todaySeconds == 0)
+        #expect(!tomorrow.isRunning)
+        #expect(tomorrow.streak == 1)
+
+        PracticeStore.pause(entry, now: now)
+        let paused = try WidgetData.snapshot(in: context, goalMinutes: 60, now: now, calendar: calendar)
+        #expect(paused.timelineDates(from: now, calendar: calendar) == [now, date(11, hour: 0)])
+        #expect(paused.current(on: dates[1], calendar: calendar).todaySeconds == 60)
+    }
+
+    @Test func finishingAnAccidentalEntryClearsItsWidgetTimeAndStreak() throws {
+        let exercise = Exercise(name: "Shuffle", category: .grooves)
+        context.insert(exercise)
+        let session = PracticeStore.startSession(in: context, now: start)
+        PracticeStore.startEntry(for: exercise, in: session, context: context, now: start)
+        let end = start.addingTimeInterval(4)
+        PracticeStore.finishSession(session, context: context, now: end)
+        let snapshot = try WidgetData.snapshot(in: context, goalMinutes: 60, now: end, calendar: calendar)
+        #expect(snapshot.current(on: end.addingTimeInterval(600), calendar: calendar).todaySeconds == 0)
+        #expect(snapshot.streak == 0)
+        #expect(!snapshot.isRunning)
+    }
+
+    @Test func aWestwardTimeZoneChangeDoesNotLoseAfternoonPractice() throws {
+        let exercise = Exercise(name: "Shuffle", category: .grooves)
+        context.insert(exercise)
+        PracticeStore.logPast(exercise: exercise, start: start, minutes: 10, bpm: nil, rating: nil, context: context)
+        let now = date(10, hour: 16)
+        let snapshot = try WidgetData.snapshot(in: context, goalMinutes: 60, now: now, calendar: calendar)
+        var london = calendar
+        london.timeZone = try #require(TimeZone(identifier: "Europe/London"))
+        #expect(snapshot.current(on: now, calendar: london).todaySeconds == 600)
+    }
+
+    @Test func afterMidnightTheWidgetStartsTheDayAtZeroAndKeepsTheStreakOneDay() {
+        let snapshot = WidgetSnapshot(
+            asOf: calendar.startOfDay(for: date(10)), todaySeconds: 3600, goalMinutes: 60, streak: 4)
+        #expect(snapshot.current(on: date(10, hour: 23), calendar: calendar) == snapshot)
+
+        let nextDay = snapshot.current(on: date(11, hour: 1), calendar: calendar)
+        #expect(nextDay.todaySeconds == 0)
+        #expect(nextDay.streak == 4)
+        #expect(nextDay.asOf == calendar.startOfDay(for: date(11)))
+
+        #expect(snapshot.current(on: date(12, hour: 1), calendar: calendar).streak == 0)
+    }
+
+    @Test func aDayWithoutPracticeDoesNotCarryAStreakForward() {
+        let rest = WidgetSnapshot(
+            asOf: calendar.startOfDay(for: date(10)), todaySeconds: 0, goalMinutes: 60, streak: 4)
+        #expect(rest.current(on: date(11), calendar: calendar).streak == 0)
+    }
+
+    @Test func theSnapshotIsOnlyRewrittenWhenItChanges() {
+        let defaults = UserDefaults(suiteName: "WidgetTests-\(UUID())")!
+        let snapshot = WidgetSnapshot(asOf: date(10), todaySeconds: 60, goalMinutes: 60, streak: 1)
+        #expect(!snapshot.save(to: nil))
+        #expect(snapshot.save(to: defaults))
+        #expect(!snapshot.save(to: defaults))
+        #expect(WidgetSnapshot.load(from: defaults) == snapshot)
+    }
+
+    @Test func sharedFormatsMatchTheApp() {
+        #expect(SharedFormat.duration(0) == "0m")
+        #expect(SharedFormat.duration(5100) == "1h 25m")
+        #expect(SharedFormat.duration(3600) == "1h")
+        #expect(SharedFormat.clock(3847) == "1:04:07")
     }
 }

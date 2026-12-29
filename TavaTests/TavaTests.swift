@@ -322,6 +322,7 @@ struct MetronomeTests {
     }
 
     @Test func formatsDurationsAndClocks() {
+        #expect(Format.duration(0) == "0m")
         #expect(Format.duration(40) == "40s")
         #expect(Format.duration(25 * 60) == "25m")
         #expect(Format.duration(3600) == "1h")

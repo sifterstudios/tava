@@ -53,6 +53,7 @@ enum Format {
     /// "1h 25m", "25m" or "40s".
     static func duration(_ seconds: TimeInterval) -> String {
         let whole = Int(seconds.rounded())
+        if whole == 0 { return "0m" }
         if whole < 60 { return "\(whole)s" }
         let hours = whole / 3600
         let minutes = (whole % 3600) / 60

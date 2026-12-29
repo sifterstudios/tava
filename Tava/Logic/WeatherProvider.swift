@@ -41,23 +41,28 @@ final class WeatherProvider {
         }
     }
 
+    /// The first location fix, or nil if none arrives within half a minute. Without the
+    /// limit a phone that can't find itself would leave the check-in loading forever.
     private func currentLocation() async -> CLLocation? {
+        let search = Task { await firstLocation() }
+        let timeout = Task {
+            try? await Task.sleep(for: .seconds(30))
+            search.cancel()
+        }
+        defer { timeout.cancel() }
+        return await search.value
+    }
+
+    private func firstLocation() async -> CLLocation? {
         let session = CLServiceSession(authorization: .whenInUse)
         defer { session.invalidate() }
         do {
-            var updates = 0
             for try await update in CLLocationUpdate.liveUpdates() {
                 if let location = update.location {
                     return location
                 }
                 if update.authorizationDenied || update.authorizationDeniedGlobally {
                     failure = .locationDenied
-                    return nil
-                }
-                updates += 1
-                // Updates keep coming while the permission prompt is up; give up only
-                // after it has been answered and still no location arrives.
-                if updates > 30, !update.authorizationRequestInProgress {
                     return nil
                 }
             }

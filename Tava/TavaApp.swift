@@ -85,9 +85,14 @@ struct AppContainer {
         }
         #endif
         return open { database in
-            try ModelContainer(
-                for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: database))
+            try ModelContainer(for: schema, configurations: journalConfiguration(database))
         }
+    }
+
+    /// Keep the pre-widget store in Application Support. With the App Groups entitlement,
+    /// SwiftData's automatic location would put the journal in the widget container.
+    static func journalConfiguration(_ database: ModelConfiguration.CloudKitDatabase) -> ModelConfiguration {
+        ModelConfiguration(schema: schema, groupContainer: .none, cloudKitDatabase: database)
     }
 
     /// Both attempts use the same on-disk store. Never accept real entries into a temporary journal.

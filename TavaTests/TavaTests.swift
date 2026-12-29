@@ -1205,6 +1205,15 @@ struct WidgetAndActivityTests {
     var context: ModelContext { container.mainContext }
     let start = date(10)
 
+    @Test func theJournalStaysInThePrivateAppContainer() {
+        let original = URL.applicationSupportDirectory.appending(path: "default.store")
+        for database in [ModelConfiguration.CloudKitDatabase.automatic, .none] {
+            let configuration = AppContainer.journalConfiguration(database)
+            #expect(configuration.groupAppContainerIdentifier == nil)
+            #expect(configuration.url.standardizedFileURL == original.standardizedFileURL)
+        }
+    }
+
     @Test func theActivityShowsTheRunningExerciseFromItsEffectiveStart() throws {
         let exercise = Exercise(name: "Paradiddle", category: .rudiments, targetBPM: 160)
         context.insert(exercise)

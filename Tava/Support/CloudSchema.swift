@@ -14,7 +14,7 @@ enum CloudSchema {
 
     static func initialize() {
         do {
-            let configuration = ModelConfiguration(schema: AppContainer.schema)
+            let configuration = AppContainer.journalConfiguration(.automatic)
             let description = NSPersistentStoreDescription(url: configuration.url)
             description.cloudKitContainerOptions = NSPersistentCloudKitContainerOptions(
                 containerIdentifier: containerIdentifier)

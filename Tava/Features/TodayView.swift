@@ -17,9 +17,9 @@ struct TodayView: View {
             // Re-read the clock every half minute so a running session keeps the totals moving.
             TimelineView(.periodic(from: .now, by: 30)) { timeline in
                 content(now: timeline.date)
+                    .navigationSubtitle(timeline.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
             }
             .navigationTitle("Today")
-            .navigationSubtitle(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Metronome", systemImage: "metronome") { isMetronomePresented = true }
@@ -56,6 +56,7 @@ struct TodayView: View {
             VStack(spacing: 16) {
                 hero(todaySeconds: todaySeconds, streak: streak)
                 CheckInCard(day: today)
+                    .id(today)
                 weekCard(week)
                 if !todayEntries.isEmpty {
                     practiceCard(todayEntries, now: now)

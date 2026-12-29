@@ -49,7 +49,7 @@ struct InsightsView: View {
         let from = calendar.date(byAdding: .day, value: -(period.days - 1), to: today) ?? today
         let all = entries.map { $0.sample(at: now) }
         let samples = all.filter { $0.start >= from }
-        let days = logs.filter { $0.day >= from }.map(\.sample)
+        let days = PracticeStore.latestLogs(logs.filter { $0.day >= from }, calendar: calendar).map(\.sample)
         let totals = Stats.dailyTotals(samples, from: from, through: today, calendar: calendar)
         let totalSeconds = totals.reduce(0) { $0 + $1.seconds }
         let practiced = Stats.practicedDays(all, calendar: calendar)

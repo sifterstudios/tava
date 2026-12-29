@@ -8,8 +8,6 @@ struct CheckInCard: View {
     @Environment(WeatherProvider.self) private var weatherProvider
     @AppStorage("autoWeather") private var autoWeather = false
     @Query private var logs: [DayLog]
-    @State private var note = ""
-    @State private var didLoadNote = false
 
     let day: Date
 
@@ -19,7 +17,7 @@ struct CheckInCard: View {
         let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? start
         _logs = Query(
             filter: #Predicate<DayLog> { $0.day >= start && $0.day < end },
-            sort: \.updatedAt, order: .reverse)
+            sort: PracticeStore.latestFirst)
     }
 
     private var log: DayLog? { logs.first }
@@ -34,20 +32,11 @@ struct CheckInCard: View {
                 Divider()
                 weatherRow
                 Divider()
-                TextField("A line about the day (optional)", text: $note, axis: .vertical)
-                    .lineLimit(1...4)
-                    .onChange(of: note) { _, newValue in saveNote(newValue) }
-            }
-        }
-        .task(id: log?.id) {
-            if !didLoadNote || note.isEmpty {
-                note = log?.note ?? ""
-                didLoadNote = true
-            }
-        }
-        .task {
-            if isToday, autoWeather, log?.weather == nil {
-                await fillWeather()
+                TextField("A line about the day (optional)", text: Binding(
+                    get: { log?.note ?? "" },
+                    set: { value in edit { $0.note = value } }
+                ), axis: .vertical)
+                .lineLimit(1...4)
             }
         }
     }
@@ -84,11 +73,13 @@ struct CheckInCard: View {
     private var weatherRow: some View {
         HStack {
             Menu {
-                Button("Use current weather", systemImage: "location") {
-                    autoWeather = true
-                    Task { await fillWeather() }
+                if isToday {
+                    Button("Use current weather", systemImage: "location") {
+                        autoWeather = true
+                        Task { await weatherProvider.fillToday(in: context, replaceExisting: true) }
+                    }
+                    Divider()
                 }
-                Divider()
                 ForEach(WeatherKind.allCases) { kind in
                     Button(kind.title, systemImage: kind.symbol) {
                         edit {
@@ -125,9 +116,9 @@ struct CheckInCard: View {
                 .contentShape(.rect)
             }
             Spacer()
-            if weatherProvider.isLoading {
+            if isToday, weatherProvider.isLoading {
                 ProgressView()
-            } else if let failure = weatherProvider.failure, log?.weather == nil {
+            } else if isToday, autoWeather, let failure = weatherProvider.failure, log?.weather == nil {
                 Text(failure == .locationDenied ? "Location is off. Pick one instead." : "Couldn't get the weather. Pick one instead.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -143,25 +134,9 @@ struct CheckInCard: View {
         return weather.title
     }
 
-    private func fillWeather() async {
-        guard let reading = await weatherProvider.current() else { return }
-        edit {
-            $0.weather = reading.kind
-            $0.temperatureC = reading.temperatureC
-        }
-    }
-
-    private func saveNote(_ text: String) {
-        guard text != (log?.note ?? "") else { return }
-        edit { $0.note = text }
-    }
-
     private func edit(_ change: (DayLog) -> Void) {
         let log = PracticeStore.dayLogForEditing(day, in: context)
         change(log)
-        if log.isEmpty {
-            context.delete(log)
-        }
         context.saveJournal()
     }
 }

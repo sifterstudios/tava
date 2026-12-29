@@ -320,6 +320,39 @@ struct PracticeStoreTests {
         #expect(try context.fetch(FetchDescriptor<DayLog>()).count == 1)
     }
 
+    @Test func newestCheckInWinsEvenWhenItClearsFields() throws {
+        let old = DayLog(day: date(1, hour: 0))
+        old.updatedAt = date(1, hour: 8)
+        old.mood = 5
+        old.weather = .clear
+        let latest = DayLog(day: old.day)
+        latest.updatedAt = date(1, hour: 9)
+        latest.weather = .rain
+        context.insert(latest)
+        context.insert(old)
+        try context.save()
+        #expect(PracticeStore.dayLog(for: start, in: context, calendar: calendar) === latest)
+        let resolved = PracticeStore.latestLogs([latest, old], calendar: calendar)
+        #expect(resolved.map(\.weather) == [.rain])
+        #expect(Stats.moodBreakdown([], days: resolved.map(\.sample), calendar: calendar).isEmpty)
+        latest.weather = nil
+        #expect(PracticeStore.latestLogs([old, latest], calendar: calendar).isEmpty)
+    }
+
+    @Test func lateWeatherDoesNotOverrideManualWeatherOrCrossMidnight() throws {
+        let reading = WeatherReading(kind: .clear, temperatureC: 17)
+        WeatherProvider.apply(reading, for: start, replacing: nil, in: context, now: date(2), calendar: calendar)
+        #expect(try context.fetch(FetchDescriptor<DayLog>()).isEmpty)
+        let log = PracticeStore.dayLogForEditing(start, in: context, calendar: calendar)
+        log.weather = .rain
+        WeatherProvider.apply(reading, for: start, replacing: nil, in: context, now: start, calendar: calendar)
+        #expect(log.weather == .rain)
+        #expect(log.temperatureC == nil)
+        WeatherProvider.apply(reading, for: start, replacing: .rain, in: context, now: start, calendar: calendar)
+        #expect(log.weather == .clear)
+        #expect(log.temperatureC == 17)
+    }
+
     @Test func exportIncludesEverything() throws {
         let paradiddle = exercise()
         PracticeStore.logPast(

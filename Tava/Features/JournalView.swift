@@ -7,6 +7,9 @@ struct JournalView: View {
     @Query(sort: \DayLog.day, order: .reverse) private var logs: [DayLog]
     @State private var isLogging = false
 
+    @State private var isChoosingDay = false
+    @State private var selectedDay = Date.now
+
     private struct DaySummary: Identifiable {
         var day: Date
         var seconds: TimeInterval = 0
@@ -35,12 +38,11 @@ struct JournalView: View {
             }
             days[day] = summary
         }
-        // Oldest log first, so the most recently changed one wins if a day has two.
-        for log in logs.sorted(by: { $0.updatedAt < $1.updatedAt }) {
+        for log in PracticeStore.latestLogs(logs, calendar: calendar) {
             let day = calendar.startOfDay(for: log.day)
             var summary = days[day] ?? DaySummary(day: day)
-            summary.mood = log.mood ?? summary.mood
-            summary.weather = log.weather ?? summary.weather
+            summary.mood = log.mood
+            summary.weather = log.weather
             days[day] = summary
         }
         let grouped = Dictionary(grouping: days.values) { summary in
@@ -87,11 +89,36 @@ struct JournalView: View {
             .navigationTitle("Journal")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button("Check in for a date", systemImage: "calendar.badge.plus") {
+                        selectedDay = .now
+                        isChoosingDay = true
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Log past practice", systemImage: "plus") { isLogging = true }
                 }
             }
             .sheet(isPresented: $isLogging) {
                 LogPastSheet(day: .now)
+            }
+            .sheet(isPresented: $isChoosingDay) {
+                NavigationStack {
+                    ScrollView {
+                        DatePicker("Day", selection: $selectedDay, in: ...Date.now, displayedComponents: .date)
+                            .datePickerStyle(.graphical)
+                        CheckInCard(day: selectedDay)
+                            .id(Calendar.current.startOfDay(for: selectedDay))
+                    }
+                    .padding(.horizontal)
+                    .navigationTitle("Check in")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { isChoosingDay = false }
+                        }
+                    }
+                    .safeAreaInset(edge: .top) { SaveWarning() }
+                }
             }
             .navigationDestination(for: Date.self) { day in
                 DayDetailView(day: day)

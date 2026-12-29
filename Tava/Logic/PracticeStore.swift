@@ -123,18 +123,30 @@ enum PracticeStore {
 
     // MARK: Day log
 
+    static var latestFirst: [SortDescriptor<DayLog>] {
+        [SortDescriptor(\.updatedAt, order: .reverse), SortDescriptor(\.id)]
+    }
+
+    /// Resolve the whole check-in before looking at individual factors. A newer nil clears
+    /// that field, and an empty log keeps an earlier check-in from resurfacing after sync.
+    static func latestLogs(_ logs: [DayLog], calendar: Calendar) -> [DayLog] {
+        var seen = Set<Date>()
+        return logs.sorted(using: latestFirst).filter {
+            seen.insert(calendar.startOfDay(for: $0.day)).inserted && !$0.isEmpty
+        }
+    }
+
     static func dayLog(for date: Date, in context: ModelContext, calendar: Calendar = .current) -> DayLog? {
         let start = calendar.startOfDay(for: date)
         guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
         let descriptor = FetchDescriptor<DayLog>(
             predicate: #Predicate { $0.day >= start && $0.day < end },
-            sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
+            sortBy: latestFirst
         )
         return try? context.fetch(descriptor).first
     }
 
-    /// The log for a day, created if there is none. Callers change it straight away, so an
-    /// empty log is never left behind.
+    /// The most recently edited log for this day, created if needed.
     static func dayLogForEditing(
         _ date: Date, in context: ModelContext, calendar: Calendar = .current
     ) -> DayLog {

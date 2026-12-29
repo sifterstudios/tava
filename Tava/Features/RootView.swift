@@ -3,6 +3,10 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var phase
+    @Environment(WeatherProvider.self) private var weather
+    @AppStorage("autoWeather") private var autoWeather = false
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
 
     var body: some View {
@@ -21,6 +25,11 @@ struct RootView: View {
                 InsightsView()
             }
         }
+        .onChange(of: phase, initial: true) { refreshWeather() }
+        .onChange(of: autoWeather) { refreshWeather() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            refreshWeather()
+        }
         .safeAreaInset(edge: .top) { SaveWarning() }
         .tabViewBottomAccessory(isEnabled: activeSessions.first != nil) {
             if let session = activeSessions.first {
@@ -30,6 +39,11 @@ struct RootView: View {
         .fullScreenCover(isPresented: $app.isSessionPresented) {
             SessionView()
         }
+    }
+
+    private func refreshWeather() {
+        guard phase == .active, autoWeather else { return }
+        Task { await weather.fillToday(in: context) }
     }
 }
 

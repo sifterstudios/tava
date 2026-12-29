@@ -1,5 +1,6 @@
 import CoreLocation
 import Observation
+import SwiftData
 import WeatherKit
 
 struct WeatherReading: Equatable, Sendable {
@@ -19,7 +20,30 @@ final class WeatherProvider {
     private(set) var isLoading = false
     private(set) var failure: Failure?
 
-    func current() async -> WeatherReading? {
+    func fillToday(in context: ModelContext, replaceExisting: Bool = false) async {
+        let day = Calendar.current.startOfDay(for: .now)
+        let previous = PracticeStore.dayLog(for: day, in: context)?.weather
+        guard replaceExisting || previous == nil, let reading = await current(),
+            UserDefaults.standard.bool(forKey: "autoWeather")
+        else { return }
+        Self.apply(reading, for: day, replacing: previous, in: context)
+    }
+
+    /// A location request may finish after midnight or after the user picked weather by hand.
+    static func apply(
+        _ reading: WeatherReading, for day: Date, replacing previous: WeatherKind?,
+        in context: ModelContext, now: Date = .now, calendar: Calendar = .current
+    ) {
+        guard calendar.isDate(day, inSameDayAs: now),
+            PracticeStore.dayLog(for: day, in: context, calendar: calendar)?.weather == previous
+        else { return }
+        let log = PracticeStore.dayLogForEditing(day, in: context, calendar: calendar)
+        log.weather = reading.kind
+        log.temperatureC = reading.temperatureC
+        context.saveJournal()
+    }
+
+    private func current() async -> WeatherReading? {
         guard !isLoading else { return nil }
         isLoading = true
         failure = nil

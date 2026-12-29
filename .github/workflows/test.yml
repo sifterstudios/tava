@@ -11,15 +11,14 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-26
+    # The image that carries Xcode 27, which the project needs.
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - name: Select the newest Xcode
+      - name: Select Xcode 27.3
         run: |
-          ls -d /Applications/Xcode*.app
-          newest=$(ls -d /Applications/Xcode*.app | grep -v -i beta | sort -V | tail -1)
-          sudo xcode-select -s "$newest"
+          sudo xcode-select -s /Applications/Xcode_27.3.app
           xcodebuild -version
       - name: Build and test
         run: |

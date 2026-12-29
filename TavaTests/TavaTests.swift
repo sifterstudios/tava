@@ -428,7 +428,7 @@ struct MetronomeTests {
         let source = try #require(click.floatChannelData)
         source[0][0] = 1
         source[1][0] = 0.5
-        let bar = try #require(Metronome.renderBar(click: click, bpm: 137, beats: 3, accentFirstBeat: true))
+        let bar = try #require(Metronome.renderBar(click: click, bpm: 137, accents: [.accent, .normal, .normal]))
         let samples = try #require(bar.floatChannelData)
         let frames = 44100.0 * 60 / 137
         #expect(bar.frameLength == UInt32((frames * 3).rounded()))
@@ -437,7 +437,81 @@ struct MetronomeTests {
         #expect(samples[0][Int(frames.rounded())] == 0.5)
         #expect(samples[1][Int((2 * frames).rounded())] == 0.25)
         #expect(samples[1][Int(bar.frameLength) - 1] == 0)
-        #expect(Metronome.renderBar(click: click, bpm: 0, beats: 3, accentFirstBeat: false) == nil)
+        #expect(Metronome.renderBar(click: click, bpm: 0, accents: [.normal, .normal, .normal]) == nil)
+    }
+
+    private func impulse() throws -> AVAudioPCMBuffer {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1))
+        let click = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1))
+        click.frameLength = 1
+        try #require(click.floatChannelData)[0][0] = 1
+        return click
+    }
+
+    @Test func subdivisionsAddQuieterClicksBetweenBeats() throws {
+        let bar = try #require(Metronome.renderBar(
+            click: try impulse(), bpm: 120, accents: [.accent, .normal], subdivision: .triplet))
+        let samples = try #require(bar.floatChannelData)[0]
+        let beat = 44100.0 * 60 / 120
+        #expect(bar.frameLength == UInt32(beat * 2))
+        #expect(samples[0] == 1)
+        #expect(samples[Int((beat / 3).rounded())] == 0.25)
+        #expect(samples[Int((beat * 2 / 3).rounded())] == 0.25)
+        #expect(samples[Int(beat)] == 0.5)
+        #expect(samples[Int((beat * 4 / 3).rounded())] == 0.25)
+        let sounding = (0..<Int(bar.frameLength)).filter { samples[$0] != 0 }
+        #expect(sounding.count == 6)
+    }
+
+    @Test func aSilentBeatAlsoSilencesItsSubdivisions() throws {
+        let bar = try #require(Metronome.renderBar(
+            click: try impulse(), bpm: 120, accents: [.normal, .mute], subdivision: .sixteenth))
+        let samples = try #require(bar.floatChannelData)[0]
+        let beat = Int(44100.0 * 60 / 120)
+        #expect((beat..<Int(bar.frameLength)).allSatisfy { samples[$0] == 0 })
+        #expect((0..<beat).filter { samples[$0] != 0 }.count == 4)
+    }
+
+    @Test func tappingABeatStepsThroughNormalAccentedAndSilent() {
+        let defaults = UserDefaults(suiteName: "MetronomeTests-\(UUID())")!
+        let metronome = Metronome(defaults: defaults)
+        #expect(metronome.accents == [.accent, .normal, .normal, .normal])
+        metronome.cycleAccent(beat: 1)
+        metronome.cycleAccent(beat: 0)
+        #expect(metronome.accents == [.mute, .accent, .normal, .normal])
+        metronome.cycleAccent(beat: 9)
+        #expect(Metronome(defaults: defaults).accents == [.mute, .accent, .normal, .normal])
+    }
+
+    @Test func theAccentPatternFollowsTheBarLength() {
+        let metronome = Metronome(defaults: UserDefaults(suiteName: "MetronomeTests-\(UUID())")!)
+        metronome.cycleAccent(beat: 3)
+        metronome.setBeatsPerBar(6)
+        #expect(metronome.accents == [.accent, .normal, .normal, .accent, .normal, .normal])
+        metronome.setBeatsPerBar(2)
+        #expect(metronome.accents == [.accent, .normal])
+    }
+
+    @Test func anOlderSettingWithoutAFirstBeatAccentIsKept() {
+        let defaults = UserDefaults(suiteName: "MetronomeTests-\(UUID())")!
+        defaults.set(false, forKey: "metronome.accent")
+        defaults.set(3, forKey: "metronome.beats")
+        #expect(Metronome(defaults: defaults).accents == [.normal, .normal, .normal])
+    }
+
+    @Test func theTrainerRampEndsExactlyOnTheTarget() {
+        #expect(Metronome.ramp(from: 100, to: 120, step: 5) == [100, 105, 110, 115, 120])
+        #expect(Metronome.ramp(from: 100, to: 112, step: 5) == [100, 105, 110, 112])
+        #expect(Metronome.ramp(from: 100, to: 100, step: 5) == [100])
+        #expect(Metronome.ramp(from: 100, to: 90, step: 5) == [100])
+    }
+
+    @Test func theTrainerDoesNotStartWhenAlreadyAtTheTarget() {
+        let metronome = Metronome(defaults: UserDefaults(suiteName: "MetronomeTests-\(UUID())")!)
+        metronome.setBPM(120)
+        metronome.startTrainer(to: 110, step: 5, bars: 4)
+        #expect(metronome.trainer == nil)
+        #expect(!metronome.isPlaying)
     }
 
     @Test func tempoComesFromTheAverageGapBetweenTaps() {

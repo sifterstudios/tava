@@ -105,3 +105,49 @@ enum ClickSound: String, CaseIterable, Identifiable, Sendable {
         }
     }
 }
+
+/// How loud one beat of the bar is.
+enum BeatAccent: Int, Sendable {
+    case mute = 0, normal = 1, accent = 2
+
+    var gain: Float {
+        switch self {
+        case .mute: 0
+        case .normal: 0.5
+        case .accent: 1
+        }
+    }
+
+    /// The order a tap on a beat steps through.
+    var next: BeatAccent {
+        switch self {
+        case .normal: .accent
+        case .accent: .mute
+        case .mute: .normal
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .mute: "Silent"
+        case .normal: "Normal"
+        case .accent: "Accented"
+        }
+    }
+}
+
+/// How many clicks sound in each beat.
+enum Subdivision: Int, CaseIterable, Identifiable, Sendable {
+    case quarter = 1, eighth = 2, triplet = 3, sixteenth = 4
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .quarter: "Beats"
+        case .eighth: "8ths"
+        case .triplet: "Triplets"
+        case .sixteenth: "16ths"
+        }
+    }
+}

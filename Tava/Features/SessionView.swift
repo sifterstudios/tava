@@ -288,6 +288,12 @@ private struct CurrentEntryCard: View {
                             .foregroundStyle(bpm >= target ? Color.green : Color.secondary)
                     }
                     Menu {
+                        Picker("Clicks per beat", selection: Binding(
+                            get: { metronome.subdivision },
+                            set: { metronome.setSubdivision($0) }
+                        )) {
+                            ForEach(Subdivision.allCases) { Text($0.title).tag($0) }
+                        }
                         Button("No tempo for this", systemImage: "xmark", role: .destructive) {
                             metronome.stop()
                             entry.bpm = nil
@@ -326,6 +332,13 @@ private struct CurrentEntryCard: View {
                     .tint(.tavaViolet)
                 }
                 .font(.subheadline.weight(.semibold))
+                trainerRow(bpm: bpm)
+            }
+            // While the trainer raises the tempo, log the tempo actually reached.
+            .onChange(of: metronome.bpm) { _, playing in
+                if metronome.isPlaying, entry.bpm != nil, entry.bpm != playing {
+                    entry.bpm = playing
+                }
             }
         } else {
             Button {
@@ -334,6 +347,34 @@ private struct CurrentEntryCard: View {
                 Label("Add tempo", systemImage: "metronome")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.tavaViolet)
+        }
+    }
+
+    /// Offers to speed up to the exercise's target, or shows that it is happening.
+    @ViewBuilder
+    private func trainerRow(bpm: Int) -> some View {
+        if let trainer = metronome.trainer {
+            HStack {
+                Label("Speeding up to \(trainer.target)", systemImage: "chart.line.uptrend.xyaxis")
+                    .foregroundStyle(Color.tavaViolet)
+                Spacer()
+                Button("Stay here") { metronome.holdTempo() }
+            }
+            .font(.footnote.weight(.semibold))
+        } else if let target = entry.exercise?.targetBPM, target > bpm {
+            Button {
+                metronome.setBPM(bpm)
+                metronome.startTrainer(
+                    to: target,
+                    step: max(1, UserDefaults.standard.integer(forKey: "trainer.step") == 0 ? 5 : UserDefaults.standard.integer(forKey: "trainer.step")),
+                    bars: max(1, UserDefaults.standard.integer(forKey: "trainer.bars") == 0 ? 4 : UserDefaults.standard.integer(forKey: "trainer.bars")))
+            } label: {
+                Label("Speed up gradually to \(target)", systemImage: "chart.line.uptrend.xyaxis")
+                    .font(.footnote.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 28)
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color.tavaViolet)

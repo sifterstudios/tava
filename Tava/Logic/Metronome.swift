@@ -9,16 +9,34 @@ final class Metronome {
 
     private(set) var bpm: Int
     private(set) var beatsPerBar: Int
-    private(set) var accentFirstBeat: Bool
+    /// One accent per beat of the bar.
+    private(set) var accents: [BeatAccent]
+    private(set) var subdivision: Subdivision
     private(set) var sound: ClickSound
     private(set) var isPlaying = false
+    /// Set while the tempo is being raised step by step towards a target.
+    private(set) var trainer: Trainer?
+
+    struct Trainer: Equatable {
+        var target: Int
+        var step: Int
+        var bars: Int
+    }
+
+    /// A stretch of the scheduled audio played at one tempo.
+    private struct Segment {
+        var start: AVAudioFramePosition
+        var bpm: Int
+        var framesPerBeat: Double
+        var barFrames: AVAudioFramePosition
+    }
 
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private let player = AVAudioPlayerNode()
     @ObservationIgnored private var isWired = false
     @ObservationIgnored private var click: AVAudioPCMBuffer?
-    @ObservationIgnored private var framesPerBeat: Double = 0
-    @ObservationIgnored private var barFrames: AVAudioFramePosition = 0
+    @ObservationIgnored private var segments: [Segment] = []
+    @ObservationIgnored private var trainerTask: Task<Void, Never>?
     @ObservationIgnored private var taps: [Date] = []
     @ObservationIgnored private var interruptionTask: Task<Void, Never>?
     @ObservationIgnored private var configurationTask: Task<Void, Never>?
@@ -29,8 +47,14 @@ final class Metronome {
         let storedBPM = defaults.integer(forKey: "metronome.bpm")
         bpm = storedBPM == 0 ? 100 : Self.clamp(storedBPM)
         let storedBeats = defaults.integer(forKey: "metronome.beats")
-        beatsPerBar = (1...12).contains(storedBeats) ? storedBeats : 4
-        accentFirstBeat = defaults.object(forKey: "metronome.accent") as? Bool ?? true
+        let beats = (1...12).contains(storedBeats) ? storedBeats : 4
+        beatsPerBar = beats
+        let firstAccented = defaults.object(forKey: "metronome.accent") as? Bool ?? true
+        let stored = (defaults.string(forKey: "metronome.accents") ?? "").compactMap {
+            $0.wholeNumberValue.flatMap(BeatAccent.init(rawValue:))
+        }
+        accents = Self.fit(stored.isEmpty ? [firstAccented ? .accent : .normal] : stored, to: beats)
+        subdivision = Subdivision(rawValue: defaults.integer(forKey: "metronome.subdivision")) ?? .quarter
         sound = ClickSound(rawValue: defaults.string(forKey: "metronome.sound") ?? "") ?? .wood
     }
 
@@ -48,9 +72,11 @@ final class Metronome {
         }
     }
 
+    /// Sets the tempo by hand. This ends a running tempo trainer.
     func setBPM(_ value: Int) {
         let clamped = Self.clamp(value)
         guard clamped != bpm else { return }
+        endTrainer()
         bpm = clamped
         defaults.set(clamped, forKey: "metronome.bpm")
         restartIfPlaying()
@@ -60,14 +86,86 @@ final class Metronome {
         guard value != beatsPerBar, (1...12).contains(value) else { return }
         beatsPerBar = value
         defaults.set(value, forKey: "metronome.beats")
+        setAccents(Self.fit(accents, to: value))
+    }
+
+    /// Steps one beat through normal, accented and silent.
+    func cycleAccent(beat: Int) {
+        guard accents.indices.contains(beat) else { return }
+        var changed = accents
+        changed[beat] = changed[beat].next
+        setAccents(changed)
+    }
+
+    private func setAccents(_ value: [BeatAccent]) {
+        accents = value
+        defaults.set(value.map { String($0.rawValue) }.joined(), forKey: "metronome.accents")
         restartIfPlaying()
     }
 
-    func setAccentFirstBeat(_ value: Bool) {
-        guard value != accentFirstBeat else { return }
-        accentFirstBeat = value
-        defaults.set(value, forKey: "metronome.accent")
+    /// Keeps the pattern when the bar gets longer or shorter. New beats are normal.
+    static func fit(_ accents: [BeatAccent], to beats: Int) -> [BeatAccent] {
+        Array((accents + Array(repeating: .normal, count: max(0, beats - accents.count))).prefix(beats))
+    }
+
+    func setSubdivision(_ value: Subdivision) {
+        guard value != subdivision else { return }
+        subdivision = value
+        defaults.set(value.rawValue, forKey: "metronome.subdivision")
         restartIfPlaying()
+    }
+
+    // MARK: Tempo trainer
+
+    /// Raises the tempo by `step` every `bars` bars until it reaches `target`, starting the
+    /// click if needed. The whole ramp is scheduled as audio, so every change lands exactly
+    /// on a bar line.
+    func startTrainer(to target: Int, step: Int, bars: Int) {
+        let target = Self.clamp(target)
+        guard target > bpm, step > 0, bars > 0 else { return }
+        trainer = Trainer(target: target, step: step, bars: bars)
+        if isPlaying {
+            restartIfPlaying()
+        } else {
+            start()
+        }
+        guard isPlaying else { return endTrainer() }
+        trainerTask?.cancel()
+        trainerTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard let self, !Task.isCancelled, let trainer = self.trainer else { return }
+                if let playing = self.position()?.segment.bpm, playing != self.bpm {
+                    self.bpm = playing
+                    self.defaults.set(playing, forKey: "metronome.bpm")
+                }
+                if self.bpm >= trainer.target {
+                    self.trainer = nil
+                    return
+                }
+            }
+        }
+    }
+
+    /// Stops raising the tempo and keeps the click at the tempo reached.
+    func holdTempo() {
+        guard trainer != nil else { return }
+        endTrainer()
+        restartIfPlaying()
+    }
+
+    private func endTrainer() {
+        trainerTask?.cancel()
+        trainerTask = nil
+        trainer = nil
+    }
+
+    /// The tempos a trainer plays, from the start up to and including the target.
+    static func ramp(from start: Int, to target: Int, step: Int) -> [Int] {
+        guard target > start, step > 0 else { return [start] }
+        var tempos = Array(stride(from: start, to: target, by: step))
+        tempos.append(target)
+        return tempos
     }
 
     func setSound(_ value: ClickSound) {
@@ -135,6 +233,7 @@ final class Metronome {
         interruptionTask = nil
         configurationTask?.cancel()
         configurationTask = nil
+        endTrainer()
         if isWired { player.stop() }
         if engine.isRunning {
             engine.stop()
@@ -145,12 +244,21 @@ final class Metronome {
 
     /// The beat sounding now, counted from zero, or nil when stopped.
     func currentBeat() -> Int? {
-        guard isPlaying, framesPerBeat > 0, barFrames > 0,
+        guard let (segment, frame) = position(), segment.framesPerBeat > 0, segment.barFrames > 0
+        else { return nil }
+        let inBar = (frame - segment.start) % segment.barFrames
+        return min(Int(Double(inBar) / segment.framesPerBeat), beatsPerBar - 1)
+    }
+
+    /// Which stretch of the schedule is sounding, read from the audio clock.
+    private func position() -> (segment: Segment, frame: AVAudioFramePosition)? {
+        guard isPlaying,
             let nodeTime = player.lastRenderTime,
             let playerTime = player.playerTime(forNodeTime: nodeTime)
         else { return nil }
-        let frame = ((playerTime.sampleTime % barFrames) + barFrames) % barFrames
-        return min(Int(Double(frame) / framesPerBeat), beatsPerBar - 1)
+        let frame = max(0, playerTime.sampleTime)
+        guard let segment = segments.last(where: { $0.start <= frame }) else { return nil }
+        return (segment, frame)
     }
 
     private func restartIfPlaying() {
@@ -168,18 +276,37 @@ final class Metronome {
     }
 
     private func schedule(_ click: AVAudioPCMBuffer) throws {
-        guard let bar = Self.renderBar(
-            click: click, bpm: bpm, beats: beatsPerBar, accentFirstBeat: accentFirstBeat)
-        else { throw CocoaError(.fileReadCorruptFile) }
-        framesPerBeat = click.format.sampleRate * 60 / Double(bpm)
-        barFrames = AVAudioFramePosition(bar.frameLength)
-        player.scheduleBuffer(bar, at: nil, options: .loops)
+        let tempos = trainer.map { Self.ramp(from: bpm, to: $0.target, step: $0.step) } ?? [bpm]
+        var planned: [Segment] = []
+        var start: AVAudioFramePosition = 0
+        for (index, tempo) in tempos.enumerated() {
+            guard let bar = Self.renderBar(
+                click: click, bpm: tempo, accents: accents, subdivision: subdivision)
+            else { throw CocoaError(.fileReadCorruptFile) }
+            let frames = AVAudioFramePosition(bar.frameLength)
+            planned.append(Segment(
+                start: start, bpm: tempo,
+                framesPerBeat: click.format.sampleRate * 60 / Double(tempo), barFrames: frames))
+            if index == tempos.count - 1 {
+                // The last tempo, or the only one, repeats until stopped.
+                player.scheduleBuffer(bar, at: nil, options: .loops)
+            } else {
+                let bars = trainer?.bars ?? 1
+                for _ in 0..<bars {
+                    player.scheduleBuffer(bar, at: nil, options: [])
+                }
+                start += frames * AVAudioFramePosition(bars)
+            }
+        }
+        segments = planned
     }
 
-    /// One bar of clicks with silence between them.
+    /// One bar of clicks with silence between them. Each beat sounds at its accent's level;
+    /// the clicks between beats are quieter, and a silent beat silences them too.
     static func renderBar(
-        click: AVAudioPCMBuffer, bpm: Int, beats: Int, accentFirstBeat: Bool
+        click: AVAudioPCMBuffer, bpm: Int, accents: [BeatAccent], subdivision: Subdivision = .quarter
     ) -> AVAudioPCMBuffer? {
+        let beats = accents.count
         guard bpmRange.contains(bpm), (1...12).contains(beats),
             !click.format.isInterleaved, click.frameLength > 0 else { return nil }
         let framesPerBeat = click.format.sampleRate * 60 / Double(bpm)
@@ -194,14 +321,19 @@ final class Metronome {
         for channel in 0..<channels {
             target[channel].update(repeating: 0, count: Int(total))
         }
-        for beat in 0..<beats {
-            let offset = Int((framesPerBeat * Double(beat)).rounded())
-            let length = min(Int(click.frameLength), Int(total) - offset)
-            guard length > 0 else { continue }
-            let gain: Float = (accentFirstBeat && beat != 0) ? 0.5 : 1
-            for channel in 0..<channels {
-                for frame in 0..<length {
-                    target[channel][offset + frame] = source[channel][frame] * gain
+        let parts = subdivision.rawValue
+        for beat in 0..<beats where accents[beat] != .mute {
+            for part in 0..<parts {
+                let position = Double(beat) + Double(part) / Double(parts)
+                let offset = Int((framesPerBeat * position).rounded())
+                let length = min(Int(click.frameLength), Int(total) - offset)
+                guard length > 0 else { continue }
+                let gain: Float = part == 0 ? accents[beat].gain : 0.25
+                for channel in 0..<channels {
+                    // Added, not assigned: at fast tempos one click can run into the next.
+                    for frame in 0..<length {
+                        target[channel][offset + frame] += source[channel][frame] * gain
+                    }
                 }
             }
         }

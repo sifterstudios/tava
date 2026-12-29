@@ -6,61 +6,65 @@ struct MetronomeView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 22) {
-                BeatDots()
-                BPMStepper(bpm: metronome.bpm) { metronome.setBPM($0) }
-                Slider(
-                    value: Binding(
-                        get: { Double(metronome.bpm) },
-                        set: { metronome.setBPM(Int($0.rounded())) }
-                    ),
-                    in: Double(Metronome.bpmRange.lowerBound)...Double(Metronome.bpmRange.upperBound)
-                )
-                .tint(.tavaViolet)
-                .accessibilityLabel("Tempo")
-                .accessibilityValue("\(metronome.bpm) beats per minute")
+            ScrollView {
+                VStack(spacing: 20) {
+                    BeatDots()
+                    BPMStepper(bpm: metronome.bpm) { metronome.setBPM($0) }
+                    Slider(
+                        value: Binding(
+                            get: { Double(metronome.bpm) },
+                            set: { metronome.setBPM(Int($0.rounded())) }
+                        ),
+                        in: Double(Metronome.bpmRange.lowerBound)...Double(Metronome.bpmRange.upperBound)
+                    )
+                    .tint(.tavaViolet)
+                    .accessibilityLabel("Tempo")
+                    .accessibilityValue("\(metronome.bpm) beats per minute")
 
-                HStack(spacing: 12) {
-                    Button {
-                        metronome.tapTempo()
-                    } label: {
-                        Label("Tap", systemImage: "hand.tap")
-                            .frame(maxWidth: .infinity, minHeight: 36)
-                    }
-                    .buttonStyle(.glass)
+                    SubdivisionPicker()
 
-                    Menu {
-                        Picker("Beats per bar", selection: Binding(
-                            get: { metronome.beatsPerBar },
-                            set: { metronome.setBeatsPerBar($0) }
-                        )) {
-                            ForEach(1...9, id: \.self) { beats in
-                                Text("\(beats) beats").tag(beats)
-                            }
+                    HStack(spacing: 12) {
+                        Button {
+                            metronome.tapTempo()
+                        } label: {
+                            Label("Tap", systemImage: "hand.tap")
+                                .frame(maxWidth: .infinity, minHeight: 36)
                         }
+                        .buttonStyle(.glass)
+
+                        Menu {
+                            Picker("Beats per bar", selection: Binding(
+                                get: { metronome.beatsPerBar },
+                                set: { metronome.setBeatsPerBar($0) }
+                            )) {
+                                ForEach(1...12, id: \.self) { beats in
+                                    Text("\(beats) beats").tag(beats)
+                                }
+                            }
+                        } label: {
+                            Label("\(metronome.beatsPerBar) per bar", systemImage: "square.grid.3x1.below.line.grid.1x2")
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                        }
+                        .buttonStyle(.glass)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .controlSize(.large)
+
+                    Button {
+                        metronome.toggle()
                     } label: {
-                        Label("\(metronome.beatsPerBar) per bar", systemImage: "square.grid.3x1.below.line.grid.1x2")
+                        Label(metronome.isPlaying ? "Stop" : "Start", systemImage: metronome.isPlaying ? "stop.fill" : "play.fill")
+                            .font(.headline)
                             .frame(maxWidth: .infinity, minHeight: 36)
                     }
-                    .buttonStyle(.glass)
-                }
-                .font(.subheadline.weight(.semibold))
-                .controlSize(.large)
+                    .buttonStyle(.glassProminent)
+                    .tint(.tavaViolet)
+                    .controlSize(.large)
 
-                Button {
-                    metronome.toggle()
-                } label: {
-                    Label(metronome.isPlaying ? "Stop" : "Start", systemImage: metronome.isPlaying ? "stop.fill" : "play.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 36)
+                    TrainerCard(suggestedTarget: nil)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(.tavaViolet)
-                .controlSize(.large)
-
-                Spacer(minLength: 0)
+                .padding(20)
             }
-            .padding(20)
             .navigationTitle("Metronome")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -72,23 +76,124 @@ struct MetronomeView: View {
     }
 }
 
-/// One dot per beat in the bar; the sounding beat lights up, read from the audio clock.
+struct SubdivisionPicker: View {
+    @Environment(Metronome.self) private var metronome
+
+    var body: some View {
+        Picker("Clicks per beat", selection: Binding(
+            get: { metronome.subdivision },
+            set: { metronome.setSubdivision($0) }
+        )) {
+            ForEach(Subdivision.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+    }
+}
+
+/// One dot per beat in the bar. The sounding beat lights up, read from the audio clock.
+/// Tapping a dot steps that beat through normal, accented and silent.
 struct BeatDots: View {
     @Environment(Metronome.self) private var metronome
 
     var body: some View {
         TimelineView(.animation(paused: !metronome.isPlaying)) { _ in
             let current = metronome.currentBeat()
-            HStack(spacing: 10) {
-                ForEach(0..<metronome.beatsPerBar, id: \.self) { beat in
-                    Circle()
-                        .fill(beat == current ? Color.tavaViolet : Color.secondary.opacity(0.25))
-                        .frame(width: beat == 0 ? 16 : 12, height: beat == 0 ? 16 : 12)
-                        .scaleEffect(beat == current ? 1.3 : 1)
+            HStack(spacing: 0) {
+                ForEach(Array(metronome.accents.enumerated()), id: \.offset) { beat, accent in
+                    Button {
+                        metronome.cycleAccent(beat: beat)
+                    } label: {
+                        dot(accent, isSounding: beat == current)
+                            .frame(minWidth: 26, maxWidth: 44, minHeight: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Beat \(beat + 1)")
+                    .accessibilityValue(accent.title)
+                    .accessibilityHint("Changes how loud this beat is")
                 }
             }
-            .frame(height: 24)
         }
-        .accessibilityHidden(true)
+        .sensoryFeedback(.selection, trigger: metronome.accents)
+    }
+
+    @ViewBuilder
+    private func dot(_ accent: BeatAccent, isSounding: Bool) -> some View {
+        let color = isSounding ? Color.tavaViolet : Color.secondary.opacity(0.3)
+        switch accent {
+        case .accent:
+            Circle().fill(color).frame(width: 18, height: 18)
+                .scaleEffect(isSounding ? 1.25 : 1)
+        case .normal:
+            Circle().fill(color).frame(width: 11, height: 11)
+                .scaleEffect(isSounding ? 1.25 : 1)
+        case .mute:
+            Circle().strokeBorder(color, lineWidth: 1.5).frame(width: 11, height: 11)
+        }
+    }
+}
+
+/// Sets up and runs the tempo trainer: the click speeds up by itself towards a target.
+struct TrainerCard: View {
+    @Environment(Metronome.self) private var metronome
+    @AppStorage("trainer.target") private var storedTarget = 140
+    @AppStorage("trainer.step") private var step = 5
+    @AppStorage("trainer.bars") private var bars = 4
+
+    /// The exercise's target tempo when shown in a session.
+    let suggestedTarget: Int?
+
+    private var target: Int { suggestedTarget ?? storedTarget }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Speed up gradually", systemImage: "chart.line.uptrend.xyaxis")
+                .font(.headline)
+            if let trainer = metronome.trainer {
+                Text("Going up \(trainer.step) BPM every \(trainer.bars) \(trainer.bars == 1 ? "bar" : "bars") to \(trainer.target).")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                ProgressView(
+                    value: Double(min(metronome.bpm, trainer.target)),
+                    total: Double(trainer.target))
+                    .tint(.tavaViolet)
+                Button("Stay at this tempo") { metronome.holdTempo() }
+                    .font(.subheadline.weight(.semibold))
+            } else {
+                if suggestedTarget == nil {
+                    Stepper(value: $storedTarget, in: Metronome.bpmRange, step: 5) {
+                        LabeledContent("Up to", value: "\(storedTarget) BPM")
+                    }
+                }
+                HStack {
+                    Picker("Step", selection: $step) {
+                        ForEach([1, 2, 5, 10], id: \.self) { Text("+\($0) BPM").tag($0) }
+                    }
+                    Spacer()
+                    Picker("Every", selection: $bars) {
+                        ForEach([1, 2, 4, 8, 16], id: \.self) { Text("every \($0) \($0 == 1 ? "bar" : "bars")").tag($0) }
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                Button {
+                    metronome.startTrainer(to: target, step: step, bars: bars)
+                } label: {
+                    Label("Speed up to \(target)", systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                }
+                .buttonStyle(.glass)
+                .disabled(target <= metronome.bpm)
+                if target <= metronome.bpm {
+                    Text("The tempo is already at or above \(target).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.tertiarySystemGroupedBackground), in: .rect(cornerRadius: 18))
     }
 }

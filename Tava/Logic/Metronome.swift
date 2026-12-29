@@ -130,6 +130,9 @@ final class Metronome {
     func startTrainer(to target: Int, step: Int, bars: Int, entry: PracticeEntry? = nil) {
         let target = Self.clamp(target)
         guard target > bpm, step > 0, bars > 0 else { return }
+        // A long ramp in small steps would hold hundreds of megabytes of audio. Widen the
+        // step until the ramp fits the budget; the step shown is the one actually used.
+        let step = Self.affordableStep(from: bpm, to: target, step: step, beats: beatsPerBar)
         trainer = Trainer(target: target, step: step, bars: bars, entry: entry)
         if isPlaying {
             restartIfPlaying(resumingTrainer: false)
@@ -180,6 +183,24 @@ final class Metronome {
         trainerTask?.cancel()
         trainerTask = nil
         trainer = nil
+    }
+
+    /// Seconds of rendered audio a ramp may hold: one bar per tempo. At 44.1 kHz mono this
+    /// is about 40 MB.
+    static let rampBudgetSeconds = 240.0
+
+    /// The smallest step, at least the one asked for, whose ramp fits the audio budget.
+    static func affordableStep(
+        from start: Int, to target: Int, step: Int, beats: Int, budget: Double = rampBudgetSeconds
+    ) -> Int {
+        var step = max(1, step)
+        while step < target - start {
+            let seconds = ramp(from: start, to: target, step: step)
+                .reduce(0.0) { $0 + Double(beats) * 60 / Double($1) }
+            if seconds <= budget { break }
+            step += 1
+        }
+        return step
     }
 
     /// The tempos a trainer plays, from the start up to and including the target.

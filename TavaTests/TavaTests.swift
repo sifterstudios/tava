@@ -530,6 +530,22 @@ struct MetronomeTests {
         #expect(Metronome.ramp(from: 100, to: 90, step: 5) == [100])
     }
 
+    @Test func aLongRampInSmallStepsUsesBiggerStepsToStayInsideTheAudioBudget() {
+        // An ordinary ramp is left alone.
+        #expect(Metronome.affordableStep(from: 100, to: 160, step: 5, beats: 4) == 5)
+        #expect(Metronome.affordableStep(from: 60, to: 200, step: 2, beats: 4) == 2)
+
+        // The worst case: the whole range, one BPM at a time, twelve beats to the bar.
+        let step = Metronome.affordableStep(from: 30, to: 300, step: 1, beats: 12)
+        #expect(step > 1)
+        let seconds = Metronome.ramp(from: 30, to: 300, step: step)
+            .reduce(0.0) { $0 + 12 * 60 / Double($1) }
+        #expect(seconds <= Metronome.rampBudgetSeconds)
+        let finer = Metronome.ramp(from: 30, to: 300, step: step - 1)
+            .reduce(0.0) { $0 + 12 * 60 / Double($1) }
+        #expect(finer > Metronome.rampBudgetSeconds)
+    }
+
     @Test func theTrainerDoesNotStartWhenAlreadyAtTheTarget() {
         let metronome = Metronome(defaults: UserDefaults(suiteName: "MetronomeTests-\(UUID())")!)
         metronome.setBPM(120)

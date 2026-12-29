@@ -9,6 +9,9 @@ struct RootView: View {
     @AppStorage("autoWeather") private var autoWeather = false
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
 
+    @State private var pendingSummary: SessionSummary?
+    @State private var summary: SessionSummary?
+
     var body: some View {
         @Bindable var app = app
         TabView(selection: $app.tab) {
@@ -37,8 +40,15 @@ struct RootView: View {
                 SessionAccessory(session: session)
             }
         }
-        .fullScreenCover(isPresented: $app.isSessionPresented) {
-            SessionView()
+        .fullScreenCover(isPresented: $app.isSessionPresented, onDismiss: {
+            // Wait until the cover has released its presenter.
+            summary = pendingSummary
+            pendingSummary = nil
+        }) {
+            SessionView { pendingSummary = $0 }
+        }
+        .sheet(item: $summary) { summary in
+            SessionSummaryView(summary: summary)
         }
         .modifier(SessionActivitySync())
     }

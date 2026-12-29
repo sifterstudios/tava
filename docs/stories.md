@@ -117,3 +117,11 @@ about the clock.
 - When the session is finished the Lock Screen entry goes away.
 - A Home Screen widget shows today's practice time against my goal and my streak. The same
   is available as a small Lock Screen widget. After midnight it starts the day at zero.
+
+## S11. See what the session came to
+
+- When I finish a session, a summary shows the total time and each exercise with its time
+  and tempo.
+- A tempo above my previous best for that exercise is marked with how much it went up, and
+  the summary says how many new bests there were.
+- A session with nothing worth keeping shows no summary.

@@ -37,12 +37,25 @@ enum PracticeStore {
     static func startEntry(
         for exercise: Exercise, in session: PracticeSession, context: ModelContext, now: Date = .now
     ) -> PracticeEntry {
+        catchUpRoutine(session, context: context, now: now)
+        session.routine = nil
+        session.routineStepIDs = nil
+        session.routineRunnerID = nil
+        session.routinePosition = 0
+        return beginEntry(for: exercise, in: session, context: context, now: now)
+    }
+
+    private static func beginEntry(
+        for exercise: Exercise, in session: PracticeSession, plannedSeconds: TimeInterval? = nil,
+        context: ModelContext, now: Date
+    ) -> PracticeEntry {
         if let current = currentEntry(of: session) {
             finish(current, now: now)
         }
         let entry = PracticeEntry(
             exercise: exercise, name: exercise.name, category: exercise.category, startedAt: now)
         entry.resumedAt = now
+        entry.plannedSeconds = plannedSeconds
         entry.bpm = lastBPM(for: exercise) ?? exercise.targetBPM
         context.insert(entry)
         entry.session = session
@@ -76,6 +89,7 @@ enum PracticeStore {
     /// Ends the session. Entries shorter than five seconds are dropped as accidental, and a
     /// session left with nothing in it is deleted.
     static func finishSession(_ session: PracticeSession, context: ModelContext, now: Date = .now) {
+        catchUpRoutine(session, context: context, now: now)
         for entry in session.entries ?? [] {
             finish(entry, now: now)
             if entry.accumulated < 5 {
@@ -123,63 +137,107 @@ enum PracticeStore {
 
     // MARK: Routines
 
-    /// Starts a session that follows a routine, beginning with its first step. Returns nil
-    /// if the routine has no steps.
+    /// Local to this installation. Two phones observing the same synced session must
+    /// not both insert a new entry when the clock reaches a boundary.
+    static let runnerID: UUID = {
+        let key = "routineRunnerID"
+        if let value = UserDefaults.standard.string(forKey: key), let id = UUID(uuidString: value) {
+            return id
+        }
+        let id = UUID()
+        UserDefaults.standard.set(id.uuidString, forKey: key)
+        return id
+    }()
+
     @discardableResult
     static func startRoutine(
         _ routine: PracticeRoutine, context: ModelContext, now: Date = .now
     ) -> PracticeSession? {
-        guard let first = routine.sortedSteps.first, let exercise = first.exercise else { return nil }
-        let session = startSession(in: context, now: now)
+        let steps = routine.sortedSteps
+        guard let first = steps.first, let exercise = first.exercise,
+            activeSession(in: context) == nil
+        else { return nil }
+        let session = PracticeSession(startedAt: now)
+        context.insert(session)
         session.routine = routine
-        session.routinePosition = 0
-        let entry = startEntry(for: exercise, in: session, context: context, now: now)
-        entry.plannedSeconds = TimeInterval(first.minutes * 60)
-        context.saveJournal()
+        session.routineStepIDs = steps.map(\.id)
+        session.routineRunnerID = routine.autoAdvance ? runnerID : nil
+        _ = beginEntry(
+            for: exercise, in: session, plannedSeconds: TimeInterval(first.minutes * 60),
+            context: context, now: now)
         return session
     }
 
     static func nextRoutineStep(of session: PracticeSession) -> RoutineStep? {
-        guard let steps = session.routine?.sortedSteps else { return nil }
-        let next = session.routinePosition + 1
-        return next < steps.count ? steps[next] : nil
+        guard session.endedAt == nil, let ids = session.routineStepIDs,
+            ids.indices.contains(session.routinePosition), let steps = session.routine?.sortedSteps
+        else { return nil }
+        // A removed exercise or step is skipped without shifting the current position.
+        for id in ids.dropFirst(session.routinePosition + 1) {
+            if let step = steps.first(where: { $0.id == id }) { return step }
+        }
+        return nil
     }
 
-    /// Moves the session to the routine's next step. Returns nil at the end of the routine.
+    /// Next on the last step stops the clock but leaves the session open.
     @discardableResult
     static func advanceRoutine(
         _ session: PracticeSession, context: ModelContext, now: Date = .now
     ) -> PracticeEntry? {
-        guard let step = nextRoutineStep(of: session), let exercise = step.exercise else { return nil }
-        session.routinePosition += 1
-        let entry = startEntry(for: exercise, in: session, context: context, now: now)
-        entry.plannedSeconds = TimeInterval(step.minutes * 60)
-        context.saveJournal()
-        return entry
+        // If Next beat the timer after wake, honour the elapsed boundaries only once.
+        if catchUpRoutine(session, context: context, now: now) > 0 {
+            return currentEntry(of: session)
+        }
+        guard session.endedAt == nil, let current = currentEntry(of: session),
+            current.plannedSeconds != nil
+        else { return nil }
+        return moveOn(from: current, in: session, context: context, now: now)
     }
 
-    /// Moves on from every step whose planned time is up, for routines set to advance by
-    /// themselves. Each step ends at exactly its planned time, however late this is called,
-    /// so a phone that slept through a change still splits the time correctly. After the
-    /// last step the clock stops. Returns how many steps ended.
+    private static func moveOn(
+        from current: PracticeEntry, in session: PracticeSession, context: ModelContext, now: Date
+    ) -> PracticeEntry? {
+        guard let step = nextRoutineStep(of: session), let exercise = step.exercise,
+            let index = session.routineStepIDs?.firstIndex(of: step.id)
+        else {
+            finish(current, now: now)
+            context.saveJournal()
+            return nil
+        }
+        session.routinePosition = index
+        return beginEntry(
+            for: exercise, in: session, plannedSeconds: TimeInterval(step.minutes * 60),
+            context: context, now: now)
+    }
+
+    /// Split at the original deadlines even when the phone slept through several steps.
+    /// Only the starting phone runs the timer. Explicit user actions on either phone
+    /// settle any overdue steps before changing the clock.
     @discardableResult
     static func catchUpRoutine(
-        _ session: PracticeSession, context: ModelContext, now: Date = .now
+        _ session: PracticeSession, context: ModelContext, now: Date = .now, timerID: UUID? = nil
     ) -> Int {
-        guard session.routine?.autoAdvance == true else { return 0 }
+        guard session.endedAt == nil, let owner = session.routineRunnerID,
+            timerID == nil || timerID == owner
+        else { return 0 }
         var ended = 0
         while let current = currentEntry(of: session), current.isRunning,
             let planned = current.plannedSeconds, current.elapsed(at: now) >= planned
         {
             let boundary = now.addingTimeInterval(planned - current.elapsed(at: now))
             ended += 1
-            if advanceRoutine(session, context: context, now: boundary) == nil {
-                finish(current, now: boundary)
-                context.saveJournal()
-                break
-            }
+            if moveOn(from: current, in: session, context: context, now: boundary) == nil { break }
         }
         return ended
+    }
+
+    /// Pause the exercise actually in progress, including immediately after wake.
+    static func pauseCurrent(in session: PracticeSession, context: ModelContext, now: Date = .now) {
+        catchUpRoutine(session, context: context, now: now)
+        if let current = currentEntry(of: session) {
+            pause(current, now: now)
+            context.saveJournal()
+        }
     }
 
     /// Adds an exercise to the end of a routine.

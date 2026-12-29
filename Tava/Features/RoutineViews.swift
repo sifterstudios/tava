@@ -235,15 +235,23 @@ private struct StepRow: View {
 struct RoutineRunner: ViewModifier {
     @Environment(\.modelContext) private var context
     @Environment(Metronome.self) private var metronome
+    let session: PracticeSession?
 
     func body(content: Content) -> some View {
-        content.task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                guard let session = PracticeStore.activeSession(in: context) else { continue }
-                if PracticeStore.catchUpRoutine(session, context: context) > 0 {
+        // The full-screen cover can suspend the presenting view's task. Only the
+        // visible view owns the clock, and it checks immediately on presentation.
+        let running = session?.routineRunnerID == PracticeStore.runnerID ? session : nil
+        content.task(id: running?.id) {
+            guard let running else { return }
+            while !Task.isCancelled, running.modelContext != nil {
+                if PracticeStore.catchUpRoutine(running, context: context, timerID: PracticeStore.runnerID) > 0 {
+                    metronome.followSessionTempo(PracticeStore.currentEntry(of: running)?.bpm)
                     Cue.play()
-                    metronome.followSessionTempo(PracticeStore.currentEntry(of: session)?.bpm)
+                }
+                do {
+                    try await Task.sleep(for: .seconds(1))
+                } catch {
+                    return
                 }
             }
         }

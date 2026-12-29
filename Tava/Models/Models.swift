@@ -47,7 +47,12 @@ final class PracticeSession {
 
     /// The routine this session is following, if it was started from one.
     var routine: PracticeRoutine?
-    /// Which step of the routine is being practised, counted from zero.
+    /// Keep the original order even when steps are moved or deleted during practice.
+    var routineStepIDs: [UUID]?
+    /// Only the installation that started an automatic routine advances it on a timer.
+    /// Nil for manual routines and free practice.
+    var routineRunnerID: UUID?
+    /// Index in routineStepIDs, counted from zero.
     var routinePosition: Int = 0
 
     init(startedAt: Date = .now) {

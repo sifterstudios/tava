@@ -48,6 +48,7 @@ struct SessionView: View {
             }
         }
         .safeAreaInset(edge: .top) { SaveWarning() }
+        .modifier(RoutineRunner(session: session))
         .onAppear {
             // Keep the screen on: the phone sits on a stand while both hands are busy.
             UIApplication.shared.isIdleTimerDisabled = true
@@ -76,7 +77,7 @@ struct SessionView: View {
                         entry: current,
                         step: routineStep(of: session, for: current),
                         nextName: PracticeStore.nextRoutineStep(of: session)?.exercise?.name,
-                        onNext: { next(in: session) },
+                        onNext: { next(from: current, in: session) },
                         onChoose: { isPickerPresented = true }
                     )
                 } else {
@@ -122,20 +123,24 @@ struct SessionView: View {
 
     /// "Step 2 of 5" while the current entry is one of the routine's planned steps.
     private func routineStep(of session: PracticeSession, for entry: PracticeEntry) -> String? {
-        guard entry.plannedSeconds != nil, let count = session.routine?.sortedSteps.count else { return nil }
-        return "Step \(min(session.routinePosition + 1, count)) of \(count)"
+        guard entry.plannedSeconds != nil, let ids = session.routineStepIDs,
+            ids.indices.contains(session.routinePosition)
+        else { return nil }
+        return "Step \(session.routinePosition + 1) of \(ids.count)"
     }
 
     private func prompt(for session: PracticeSession, hasFinished: Bool) -> String {
-        if session.routine != nil, PracticeStore.nextRoutineStep(of: session) == nil, hasFinished {
+        if session.routineStepIDs != nil, PracticeStore.nextRoutineStep(of: session) == nil, hasFinished {
             return "Routine complete"
         }
         return hasFinished ? "What's next?" : "What are you practising?"
     }
 
     /// In a routine, Next goes straight to the next step. Otherwise it asks what to practise.
-    private func next(in session: PracticeSession) {
-        if PracticeStore.advanceRoutine(session, context: context) != nil {
+    private func next(from entry: PracticeEntry, in session: PracticeSession) {
+        guard PracticeStore.currentEntry(of: session) === entry else { return }
+        if entry.plannedSeconds != nil {
+            PracticeStore.advanceRoutine(session, context: context)
             finishedCount += 1
         } else {
             isPickerPresented = true
@@ -198,13 +203,13 @@ private struct CurrentEntryCard: View {
                     }
                     HStack(spacing: 12) {
                         Button {
-                            if entry.isRunning {
-                                PracticeStore.pause(entry)
+                            if entry.isRunning, let session = entry.session {
+                                PracticeStore.pauseCurrent(in: session, context: context)
                                 metronome.stop()
                             } else {
                                 PracticeStore.resume(entry)
+                                context.saveJournal()
                             }
-                            context.saveJournal()
                         } label: {
                             Label(entry.isRunning ? "Pause" : "Resume", systemImage: entry.isRunning ? "pause.fill" : "play.fill")
                                 .font(.headline)
@@ -220,10 +225,12 @@ private struct CurrentEntryCard: View {
                         .buttonStyle(.glassProminent)
                     }
                     .controlSize(.large)
-                    if let nextName {
+                    if entry.plannedSeconds != nil {
                         HStack {
-                            Text("Next: \(nextName)")
-                                .lineLimit(1)
+                            if let nextName {
+                                Text("Next: \(nextName)")
+                                    .lineLimit(1)
+                            }
                             Spacer()
                             Button("Choose another", action: onChoose)
                         }

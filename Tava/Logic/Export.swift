@@ -18,6 +18,10 @@ struct JournalExport: Codable {
         var id: UUID
         var startedAt: Date
         var endedAt: Date?
+        var routineID: UUID?
+        var routinePosition: Int?
+        var routineStepIDs: [UUID]?
+        var autoAdvance: Bool?
     }
 
     struct EntryRow: Codable {
@@ -28,6 +32,7 @@ struct JournalExport: Codable {
         var category: String
         var start: Date
         var seconds: Double
+        var plannedSeconds: Double?
         var accumulated: Double
         var resumedAt: Date?
         var isFinished: Bool
@@ -48,6 +53,7 @@ struct JournalExport: Codable {
 
     struct RoutineRow: Codable {
         struct Step: Codable {
+            var id: UUID
             var exerciseID: UUID?
             var exercise: String
             var minutes: Int
@@ -55,6 +61,7 @@ struct JournalExport: Codable {
 
         var id: UUID
         var name: String
+        var createdAt: Date
         var autoAdvance: Bool
         var steps: [Step]
     }
@@ -76,21 +83,26 @@ struct JournalExport: Codable {
         }
         routines = try context.fetch(FetchDescriptor<PracticeRoutine>(sortBy: [SortDescriptor(\.createdAt)])).map {
             RoutineRow(
-                id: $0.id, name: $0.name, autoAdvance: $0.autoAdvance,
+                id: $0.id, name: $0.name, createdAt: $0.createdAt, autoAdvance: $0.autoAdvance,
                 steps: $0.sortedSteps.map {
-                    RoutineRow.Step(exerciseID: $0.exercise?.id, exercise: $0.exercise?.name ?? "", minutes: $0.minutes)
+                    RoutineRow.Step(
+                        id: $0.id, exerciseID: $0.exercise?.id, exercise: $0.exercise?.name ?? "", minutes: $0.minutes)
                 })
         }
         sessions = try context.fetch(FetchDescriptor<PracticeSession>(sortBy: [SortDescriptor(\.startedAt)])).map {
-            SessionRow(id: $0.id, startedAt: $0.startedAt, endedAt: $0.endedAt)
+            SessionRow(
+                id: $0.id, startedAt: $0.startedAt, endedAt: $0.endedAt, routineID: $0.routine?.id,
+                routinePosition: $0.routineStepIDs == nil ? nil : $0.routinePosition,
+                routineStepIDs: $0.routineStepIDs,
+                autoAdvance: $0.routineStepIDs == nil ? nil : $0.routineRunnerID != nil)
         }
         entries = try context.fetch(FetchDescriptor<PracticeEntry>(sortBy: [SortDescriptor(\.startedAt)])).map {
             EntryRow(
                 id: $0.id, sessionID: $0.session?.id, exerciseID: $0.exercise?.id,
                 exercise: $0.exerciseName, category: $0.categoryRaw,
-                start: $0.startedAt, seconds: $0.elapsed(at: now), accumulated: $0.accumulated,
-                resumedAt: $0.resumedAt, isFinished: $0.isFinished, bpm: $0.bpm, rating: $0.rating,
-                note: $0.note)
+                start: $0.startedAt, seconds: $0.elapsed(at: now), plannedSeconds: $0.plannedSeconds,
+                accumulated: $0.accumulated, resumedAt: $0.resumedAt, isFinished: $0.isFinished,
+                bpm: $0.bpm, rating: $0.rating, note: $0.note)
         }
         days = try context.fetch(FetchDescriptor<DayLog>(sortBy: [SortDescriptor(\.day)])).map {
             DayRow(

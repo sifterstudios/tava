@@ -1401,3 +1401,67 @@ struct WidgetAndActivityTests {
         #expect(SharedFormat.clock(3847) == "1:04:07")
     }
 }
+
+@MainActor
+struct SessionSummaryTests {
+    let container = AppContainer.inMemory()
+    var context: ModelContext { container.mainContext }
+    let start = date(20)
+
+    @Test func aTempoAboveThePreviousBestCountsAsAGain() throws {
+        let paradiddle = Exercise(name: "Paradiddle", category: .rudiments, targetBPM: 160)
+        let shuffle = Exercise(name: "Shuffle", category: .grooves)
+        context.insert(paradiddle)
+        context.insert(shuffle)
+        PracticeStore.logPast(exercise: paradiddle, start: date(18), minutes: 10, bpm: 120, rating: nil, context: context)
+        PracticeStore.logPast(exercise: paradiddle, start: date(19), minutes: 10, bpm: 112, rating: nil, context: context)
+
+        let session = PracticeStore.startSession(in: context, now: start)
+        let first = PracticeStore.startEntry(for: paradiddle, in: session, context: context, now: start)
+        first.bpm = 126
+        let second = PracticeStore.startEntry(
+            for: shuffle, in: session, context: context, now: start.addingTimeInterval(600))
+        second.bpm = 90
+        PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(900))
+
+        let summary = SessionSummary(session: session, now: start.addingTimeInterval(5000))
+        #expect(summary.seconds == 900)
+        #expect(summary.lines.map(\.name) == ["Paradiddle", "Shuffle"])
+        #expect(summary.lines[0].previousBest == 120)
+        #expect(summary.lines[0].gain == 6)
+        // Nothing to compare with the first time a tempo is logged.
+        #expect(summary.lines[1].previousBest == nil)
+        #expect(summary.lines[1].gain == nil)
+        #expect(summary.bests == 1)
+    }
+
+    @Test func matchingOrMissingThePreviousBestIsNotAGain() throws {
+        let exercise = Exercise(name: "Flam accent", category: .rudiments)
+        context.insert(exercise)
+        PracticeStore.logPast(exercise: exercise, start: date(18), minutes: 10, bpm: 110, rating: nil, context: context)
+        let session = PracticeStore.startSession(in: context, now: start)
+        let same = PracticeStore.startEntry(for: exercise, in: session, context: context, now: start)
+        same.bpm = 110
+        let slower = PracticeStore.startEntry(
+            for: exercise, in: session, context: context, now: start.addingTimeInterval(60))
+        slower.bpm = 104
+        PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(120))
+        let summary = SessionSummary(session: session)
+        #expect(summary.lines.map(\.gain) == [nil, nil])
+        #expect(summary.bests == 0)
+    }
+
+    @Test func anExercisePractisedTwiceIsComparedWithBeforeTheSession() throws {
+        let exercise = Exercise(name: "Doubles", category: .technique)
+        context.insert(exercise)
+        PracticeStore.logPast(exercise: exercise, start: date(18), minutes: 10, bpm: 100, rating: nil, context: context)
+        let session = PracticeStore.startSession(in: context, now: start)
+        let first = PracticeStore.startEntry(for: exercise, in: session, context: context, now: start)
+        first.bpm = 104
+        let second = PracticeStore.startEntry(
+            for: exercise, in: session, context: context, now: start.addingTimeInterval(60))
+        second.bpm = 108
+        PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(120))
+        #expect(SessionSummary(session: session).lines.map(\.gain) == [4, 8])
+    }
+}

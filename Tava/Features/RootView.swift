@@ -40,6 +40,9 @@ struct RootView: View {
         .fullScreenCover(isPresented: $app.isSessionPresented) {
             SessionView()
         }
+        .sheet(item: $app.finishedSession) { session in
+            SessionSummaryView(session: session)
+        }
         .modifier(SessionActivitySync())
     }
 

@@ -38,6 +38,8 @@ final class AppModel {
 
     var tab: Tab = .today
     var isSessionPresented = false
+    /// The session whose summary is showing, right after it was finished.
+    var finishedSession: PracticeSession?
 
     init() {
         // Lets screenshots and UI tests open on a given tab.

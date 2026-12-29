@@ -55,13 +55,23 @@ final class AppModel {
         PracticeStore.startEntry(for: exercise, in: session, context: context)
         isSessionPresented = true
     }
+
+    /// Starts a routine from its first step and shows the session.
+    func practise(_ routine: PracticeRoutine, context: ModelContext) {
+        guard PracticeStore.startRoutine(routine, context: context) != nil else { return }
+        isSessionPresented = true
+    }
 }
 
 struct AppContainer {
     let store: ModelContainer
     let localOnly: Bool
 
-    static let schema = Schema([Exercise.self, PracticeSession.self, PracticeEntry.self, DayLog.self])
+    static let models: [any PersistentModel.Type] = [
+        Exercise.self, PracticeSession.self, PracticeEntry.self, DayLog.self,
+        PracticeRoutine.self, RoutineStep.self,
+    ]
+    static let schema = Schema(models)
 
     static func make() -> AppContainer? {
         if ProcessInfo.processInfo.arguments.contains("-demoData") {

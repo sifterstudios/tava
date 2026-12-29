@@ -242,32 +242,34 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            List {
+                if search.isEmpty {
+                    LibraryRoutinesSection()
+                }
                 if exercises.isEmpty {
                     EmptyLibrary { isCreating = true }
+                        .listRowBackground(Color.clear)
                 } else {
-                    List {
-                        ForEach(ExerciseCategory.allCases) { category in
-                            let rows = matches.filter { $0.category == category && !$0.isArchived }
-                            if !rows.isEmpty {
-                                Section(category.title) {
-                                    ForEach(rows) { row($0) }
-                                }
-                            }
-                        }
-                        let archived = matches.filter(\.isArchived)
-                        if !archived.isEmpty {
-                            Section("Archived") {
-                                ForEach(archived) { row($0) }
+                    ForEach(ExerciseCategory.allCases) { category in
+                        let rows = matches.filter { $0.category == category && !$0.isArchived }
+                        if !rows.isEmpty {
+                            Section(category.title) {
+                                ForEach(rows) { row($0) }
                             }
                         }
                     }
-                    .searchable(text: $search, prompt: "Search exercises")
-                    .overlay {
-                        if matches.isEmpty {
-                            ContentUnavailableView.search(text: search)
+                    let archived = matches.filter(\.isArchived)
+                    if !archived.isEmpty {
+                        Section("Archived") {
+                            ForEach(archived) { row($0) }
                         }
                     }
+                }
+            }
+            .searchable(text: $search, prompt: "Search exercises")
+            .overlay {
+                if !search.isEmpty && matches.isEmpty {
+                    ContentUnavailableView.search(text: search)
                 }
             }
             .navigationTitle("Library")
@@ -281,6 +283,9 @@ struct LibraryView: View {
             }
             .navigationDestination(for: Exercise.self) { exercise in
                 ExerciseDetailView(exercise: exercise)
+            }
+            .navigationDestination(for: PracticeRoutine.self) { routine in
+                RoutineEditorView(routine: routine)
             }
         }
     }

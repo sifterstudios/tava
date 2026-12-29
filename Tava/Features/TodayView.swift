@@ -55,6 +55,7 @@ struct TodayView: View {
         return ScrollView {
             VStack(spacing: 16) {
                 hero(todaySeconds: todaySeconds, streak: streak)
+                TodayRoutinesCard()
                 CheckInCard(day: today)
                     .id(today)
                 weekCard(week)

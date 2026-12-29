@@ -38,6 +38,7 @@ struct SessionView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Finish") { finishSession() }
                         .fontWeight(.semibold)
+                        .disabled(session.map { PracticeStore.hasRemoteTimer($0) } ?? false)
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -48,6 +49,7 @@ struct SessionView: View {
             }
         }
         .safeAreaInset(edge: .top) { SaveWarning() }
+        .modifier(RoutineRunner(session: session))
         .onAppear {
             // Keep the screen on: the phone sits on a stand while both hands are busy.
             UIApplication.shared.isIdleTimerDisabled = true
@@ -72,16 +74,35 @@ struct SessionView: View {
         return ScrollView {
             VStack(spacing: 16) {
                 if let current {
-                    CurrentEntryCard(entry: current) {
-                        isPickerPresented = true
+                    if current.plannedSeconds != nil, session.advancesAutomatically,
+                        session.routineRunnerID != PracticeStore.runnerID
+                    {
+                        Card {
+                            VStack(spacing: 8) {
+                                Text("To control this routine here, first stop using the timer on your other device.")
+                                    .font(.subheadline)
+                                Button("Run timer on this iPhone") {
+                                    PracticeStore.takeOverRoutine(session, context: context)
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                        }
                     }
+                    CurrentEntryCard(
+                        entry: current,
+                        step: routineStep(of: session, for: current),
+                        nextName: PracticeStore.nextRoutineStep(of: session)?.exercise?.name,
+                        onNext: { next(from: current, in: session) },
+                        onChoose: { isPickerPresented = true }
+                    )
+                    .disabled(PracticeStore.hasRemoteTimer(session))
                 } else {
                     Card {
                         VStack(spacing: 14) {
                             Image(systemName: "music.note.list")
                                 .font(.largeTitle)
                                 .foregroundStyle(.tint)
-                            Text(finished.isEmpty ? "What are you practising?" : "What's next?")
+                            Text(prompt(for: session, hasFinished: !finished.isEmpty))
                                 .font(.title3.weight(.semibold))
                             Button {
                                 isPickerPresented = true
@@ -116,6 +137,32 @@ struct SessionView: View {
         .background(Color(.systemGroupedBackground))
     }
 
+    /// "Step 2 of 5" while the current entry is one of the routine's planned steps.
+    private func routineStep(of session: PracticeSession, for entry: PracticeEntry) -> String? {
+        guard entry.plannedSeconds != nil, let ids = session.orderedStepIDs,
+            ids.indices.contains(session.routinePosition)
+        else { return nil }
+        return "Step \(session.routinePosition + 1) of \(ids.count)"
+    }
+
+    private func prompt(for session: PracticeSession, hasFinished: Bool) -> String {
+        if session.orderedStepIDs != nil, PracticeStore.nextRoutineStep(of: session) == nil, hasFinished {
+            return "Routine complete"
+        }
+        return hasFinished ? "What's next?" : "What are you practising?"
+    }
+
+    /// In a routine, Next goes straight to the next step. Otherwise it asks what to practise.
+    private func next(from entry: PracticeEntry, in session: PracticeSession) {
+        guard PracticeStore.currentEntry(of: session) === entry else { return }
+        if entry.plannedSeconds != nil {
+            PracticeStore.advanceRoutine(session, context: context)
+            finishedCount += 1
+        } else {
+            isPickerPresented = true
+        }
+    }
+
     private func start(_ exercise: Exercise) {
         guard let session else { return }
         PracticeStore.startEntry(for: exercise, in: session, context: context)
@@ -135,7 +182,10 @@ private struct CurrentEntryCard: View {
     @Environment(\.modelContext) private var context
     @Environment(Metronome.self) private var metronome
     @Bindable var entry: PracticeEntry
+    let step: String?
+    let nextName: String?
     let onNext: () -> Void
+    let onChoose: () -> Void
 
     var body: some View {
         VStack(spacing: 16) {
@@ -155,16 +205,27 @@ private struct CurrentEntryCard: View {
                             .lineLimit(1)
                             .opacity(entry.isRunning ? 1 : 0.45)
                             .accessibilityLabel("Exercise time \(Format.duration(entry.elapsed(at: timeline.date)))")
+                        if let planned = entry.plannedSeconds, let step {
+                            let elapsed = entry.elapsed(at: timeline.date)
+                            VStack(spacing: 6) {
+                                ProgressView(value: min(elapsed, planned), total: planned)
+                                Text("\(step) · \(Format.clock(max(0, planned - elapsed))) left of \(Format.duration(planned))")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("\(step), \(Format.duration(max(0, planned - elapsed))) left")
+                        }
                     }
                     HStack(spacing: 12) {
                         Button {
-                            if entry.isRunning {
-                                PracticeStore.pause(entry)
+                            if entry.isRunning, let session = entry.session {
+                                PracticeStore.pauseCurrent(in: session, context: context)
                                 metronome.stop()
                             } else {
                                 PracticeStore.resume(entry)
+                                context.saveJournal()
                             }
-                            context.saveJournal()
                         } label: {
                             Label(entry.isRunning ? "Pause" : "Resume", systemImage: entry.isRunning ? "pause.fill" : "play.fill")
                                 .font(.headline)
@@ -180,6 +241,18 @@ private struct CurrentEntryCard: View {
                         .buttonStyle(.glassProminent)
                     }
                     .controlSize(.large)
+                    if entry.plannedSeconds != nil {
+                        HStack {
+                            if let nextName {
+                                Text("Next: \(nextName)")
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Button("Choose another", action: onChoose)
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    }
                 }
                 .frame(maxWidth: .infinity)
             }

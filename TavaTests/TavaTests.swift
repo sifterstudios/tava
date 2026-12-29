@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import SwiftData
+import SwiftUI
 import Testing
 
 @testable import Tava
@@ -468,5 +469,434 @@ struct MetronomeTests {
         #expect(Format.duration(5100) == "1h 25m")
         #expect(Format.clock(247) == "04:07")
         #expect(Format.clock(3847) == "1:04:07")
+    }
+}
+
+@MainActor
+struct RoutineTests {
+    let container = AppContainer.inMemory()
+    var context: ModelContext { container.mainContext }
+    let start = date(1)
+
+    private func routine(_ minutes: [Int], autoAdvance: Bool = true) -> PracticeRoutine {
+        let routine = PracticeRoutine(name: "Warm-up")
+        routine.autoAdvance = autoAdvance
+        context.insert(routine)
+        for (index, minutes) in minutes.enumerated() {
+            let exercise = Exercise(name: "E\(index)", category: .rudiments, targetBPM: 100 + index)
+            context.insert(exercise)
+            PracticeStore.addStep(exercise, minutes: minutes, to: routine, context: context)
+        }
+        return routine
+    }
+
+    @Test func startingARoutineBeginsItsFirstStep() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([5, 10]), context: context, now: start))
+        let entry = try #require(PracticeStore.currentEntry(of: session))
+        #expect(entry.exerciseName == "E0")
+        #expect(entry.plannedSeconds == 300)
+        #expect(entry.bpm == 100)
+        #expect(PracticeStore.nextRoutineStep(of: session)?.exercise?.name == "E1")
+    }
+
+    @Test func anEmptyRoutineDoesNotStartASession() {
+        #expect(PracticeStore.startRoutine(routine([]), context: context, now: start) == nil)
+        #expect(PracticeStore.activeSession(in: context) == nil)
+    }
+
+    @Test func nothingMovesBeforeThePlannedTime() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([5, 10]), context: context, now: start))
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: start.addingTimeInterval(299)) == 0)
+        #expect(PracticeStore.currentEntry(of: session)?.exerciseName == "E0")
+    }
+
+    @Test func aStepEndsAtExactlyItsPlannedTimeEvenWhenNoticedLate() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([5, 10]), context: context, now: start))
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: start.addingTimeInterval(330)) == 1)
+        let entries = session.sortedEntries
+        #expect(entries.map(\.exerciseName) == ["E0", "E1"])
+        #expect(entries[0].isFinished)
+        #expect(entries[0].accumulated == 300)
+        #expect(entries[1].startedAt == start.addingTimeInterval(300))
+        #expect(entries[1].elapsed(at: start.addingTimeInterval(330)) == 30)
+        #expect(entries[1].plannedSeconds == 600)
+    }
+
+    @Test func aLongAbsenceMovesThroughSeveralStepsAndStopsAtTheEnd() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([5, 10, 5]), context: context, now: start))
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: start.addingTimeInterval(3 * 3600)) == 3)
+        #expect(session.sortedEntries.map(\.accumulated) == [300, 600, 300])
+        #expect(PracticeStore.currentEntry(of: session) == nil)
+        #expect(session.elapsed(at: start.addingTimeInterval(9 * 3600)) == 1200)
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: start.addingTimeInterval(4 * 3600)) == 0)
+    }
+
+    @Test func aPausedStepWaits() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([5, 10]), context: context, now: start))
+        let entry = try #require(PracticeStore.currentEntry(of: session))
+        PracticeStore.pause(entry, now: start.addingTimeInterval(60))
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: start.addingTimeInterval(3600)) == 0)
+        PracticeStore.resume(entry, now: start.addingTimeInterval(3600))
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: start.addingTimeInterval(3600 + 240)) == 1)
+        #expect(entry.accumulated == 300)
+    }
+
+    @Test func manualRoutinesOnlyMoveWhenAsked() throws {
+        let session = try #require(
+            PracticeStore.startRoutine(routine([5, 10], autoAdvance: false), context: context, now: start))
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: start.addingTimeInterval(900)) == 0)
+        let next = try #require(
+            PracticeStore.advanceRoutine(session, context: context, now: start.addingTimeInterval(900)))
+        #expect(next.exerciseName == "E1")
+        #expect(session.sortedEntries[0].accumulated == 900)
+        #expect(PracticeStore.advanceRoutine(session, context: context, now: start.addingTimeInterval(1000)) == nil)
+    }
+
+    @Test func anExercisePickedByHandIsNotTimedByTheRoutine() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([5, 10]), context: context, now: start))
+        let other = Exercise(name: "Other", category: .fills)
+        context.insert(other)
+        PracticeStore.startEntry(for: other, in: session, context: context, now: start.addingTimeInterval(60))
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: start.addingTimeInterval(7200)) == 0)
+        #expect(PracticeStore.currentEntry(of: session)?.exerciseName == "Other")
+    }
+
+    @Test func stepsKeepTheirOrderAfterAMove() throws {
+        let routine = routine([1, 2, 3])
+        var steps = routine.sortedSteps
+        steps.move(fromOffsets: [2], toOffset: 0)
+        PracticeStore.reorder(steps, context: context)
+        #expect(routine.sortedSteps.map(\.minutes) == [3, 1, 2])
+        #expect(routine.totalMinutes == 6)
+    }
+
+    @Test func deletingAnExerciseRemovesItFromRoutines() throws {
+        let routine = routine([5, 10])
+        let first = try #require(routine.sortedSteps.first?.exercise)
+        context.delete(first)
+        try context.save()
+        #expect(routine.sortedSteps.map(\.minutes) == [10])
+    }
+
+    @Test func deletingARoutineKeepsLoggedPractice() throws {
+        let routine = routine([5])
+        let session = try #require(PracticeStore.startRoutine(routine, context: context, now: start))
+        PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(120))
+        context.delete(routine)
+        try context.save()
+        #expect(try context.fetch(FetchDescriptor<PracticeEntry>()).count == 1)
+        #expect(try context.fetch(FetchDescriptor<RoutineStep>()).isEmpty)
+        #expect(try context.fetch(FetchDescriptor<Exercise>()).count == 1)
+    }
+
+    @Test func finishBeforeFirstTickAfterWakeSplitsTheTime() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1, 2]), context: context, now: start))
+        PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(90))
+        #expect(session.sortedEntries.map(\.accumulated) == [60, 30])
+    }
+
+    @Test func leavingThePlanAfterSleepSplitsElapsedStepsAndStaysFree() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1, 2, 3]), context: context, now: start))
+        let other = Exercise(name: "Other", category: .fills)
+        context.insert(other)
+        PracticeStore.startEntry(for: other, in: session, context: context, now: start.addingTimeInterval(90))
+        #expect(session.sortedEntries.map(\.accumulated) == [60, 30, 0])
+        #expect(PracticeStore.nextRoutineStep(of: session) == nil)
+        #expect(PracticeStore.advanceRoutine(session, context: context, now: start.addingTimeInterval(180)) == nil)
+        #expect(PracticeStore.currentEntry(of: session)?.exerciseName == "Other")
+    }
+
+    @Test func nextOnLastManualStepStopsItsClock() throws {
+        let session = try #require(
+            PracticeStore.startRoutine(routine([1], autoAdvance: false), context: context, now: start))
+        #expect(PracticeStore.advanceRoutine(session, context: context, now: start.addingTimeInterval(90)) == nil)
+        #expect(PracticeStore.currentEntry(of: session) == nil)
+        #expect(session.elapsed(at: start.addingTimeInterval(300)) == 90)
+    }
+
+    @Test func deletingCurrentExerciseDoesNotSkipItsSuccessor() throws {
+        let plan = routine([1, 2, 3])
+        let session = try #require(PracticeStore.startRoutine(plan, context: context, now: start))
+        context.delete(try #require(plan.sortedSteps.first?.exercise))
+        try context.save()
+        #expect(PracticeStore.nextRoutineStep(of: session)?.exercise?.name == "E1")
+        PracticeStore.catchUpRoutine(session, context: context, now: start.addingTimeInterval(500))
+        #expect(session.sortedEntries.map(\.exerciseName) == ["E0", "E1", "E2"])
+        #expect(session.sortedEntries.map(\.accumulated) == [60, 120, 180])
+    }
+
+    @Test func reorderingDoesNotRepeatTheCurrentExercise() throws {
+        let plan = routine([1, 2, 3])
+        let session = try #require(PracticeStore.startRoutine(plan, context: context, now: start))
+        var steps = plan.sortedSteps
+        steps.move(fromOffsets: [1], toOffset: 0)
+        PracticeStore.reorder(steps, context: context)
+        #expect(PracticeStore.nextRoutineStep(of: session)?.exercise?.name == "E1")
+    }
+
+    @Test func deletingRunningRoutineStillStopsTheCurrentTimer() throws {
+        let plan = routine([1, 2])
+        let session = try #require(PracticeStore.startRoutine(plan, context: context, now: start))
+        context.delete(plan)
+        try context.save()
+        PracticeStore.catchUpRoutine(session, context: context, now: start.addingTimeInterval(500))
+        #expect(session.elapsed(at: start.addingTimeInterval(500)) == 60)
+        #expect(PracticeStore.currentEntry(of: session) == nil)
+    }
+
+    @Test func staleStartCannotReplaceAnActiveSession() throws {
+        let session = PracticeStore.startSession(in: context, now: start)
+        let plan = routine([1, 2])
+        #expect(PracticeStore.startRoutine(plan, context: context, now: start) == nil)
+        #expect(session.routine == nil)
+    }
+
+    @Test func onlyTheStartingDeviceRunsTheAutomaticTimer() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1, 2]), context: context, now: start))
+        let now = start.addingTimeInterval(90)
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: now, timerID: UUID()) == 0)
+        let reopened = ModelContext(container)
+        let saved = try #require(PracticeStore.activeSession(in: reopened))
+        #expect(PracticeStore.catchUpRoutine(saved, context: reopened, now: now, timerID: PracticeStore.runnerID) == 1)
+        #expect(saved.sortedEntries.map(\.exerciseName) == ["E0", "E1"])
+    }
+
+    @Test func pauseAfterWakePausesTheRightExercise() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1, 2]), context: context, now: start))
+        PracticeStore.pauseCurrent(in: session, context: context, now: start.addingTimeInterval(90))
+        #expect(session.sortedEntries.map(\.accumulated) == [60, 30])
+        let paused = try #require(PracticeStore.currentEntry(of: session))
+        #expect(!paused.isRunning)
+        PracticeStore.resume(paused, now: start.addingTimeInterval(200))
+        PracticeStore.catchUpRoutine(session, context: context, now: start.addingTimeInterval(300))
+        #expect(session.sortedEntries.map(\.accumulated) == [60, 120])
+    }
+
+    @Test func nextAfterWakeDoesNotAdvanceTwice() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1, 2, 3]), context: context, now: start))
+        let next = PracticeStore.advanceRoutine(session, context: context, now: start.addingTimeInterval(90))
+        #expect(next?.exerciseName == "E1")
+        #expect(next?.elapsed(at: start.addingTimeInterval(90)) == 30)
+        #expect(session.sortedEntries.first?.accumulated == 60)
+    }
+
+    @Test func invalidPositionCannotSubscriptThePlan() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1, 2]), context: context, now: start))
+        for position in [-2, Int.max] {
+            session.routinePosition = position
+            #expect(PracticeStore.nextRoutineStep(of: session) == nil)
+        }
+    }
+
+    @Test func removedFutureStepIsSkippedAndManualTimeIsNotRewritten() throws {
+        let plan = routine([1, 2, 3], autoAdvance: false)
+        let session = try #require(PracticeStore.startRoutine(plan, context: context, now: start))
+        context.delete(plan.sortedSteps[1])
+        plan.autoAdvance = true
+        try context.save()
+        let now = start.addingTimeInterval(120)
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: now) == 0)
+        let next = PracticeStore.advanceRoutine(session, context: context, now: now)
+        #expect(next?.exerciseName == "E2")
+        #expect(session.sortedEntries.first?.accumulated == 120)
+    }
+
+    @Test func exportPreservesThePlanAndTheRunningStep() throws {
+        let plan = routine([1, 2])
+        let session = try #require(PracticeStore.startRoutine(plan, context: context, now: start))
+        let now = start.addingTimeInterval(90)
+        PracticeStore.catchUpRoutine(session, context: context, now: now)
+        let export = try JournalExport(context: context, now: now)
+        let data = try JSONEncoder().encode(export)
+        let decoded = try JSONDecoder().decode(JournalExport.self, from: data)
+        let routine = try #require(decoded.routines?.first)
+        #expect(routine.steps.map(\.minutes) == [1, 2])
+        #expect(decoded.sessions.first?.routineID == routine.id)
+        #expect(decoded.sessions.first?.routinePosition == 1)
+        #expect(decoded.sessions.first?.routineStepIDs == routine.steps.map(\.id))
+        #expect(decoded.sessions.first?.autoAdvance == true)
+        #expect(decoded.entries.map(\.plannedSeconds) == [60, 120])
+        #expect(decoded.entries.map(\.seconds) == [60, 30])
+    }
+
+    @Test func earlierRoutineSessionCanStillAdvanceManually() throws {
+        let plan = routine([1, 2], autoAdvance: false)
+        let session = try #require(PracticeStore.startRoutine(plan, context: context, now: start))
+        session.routineStepIDs = nil
+        try context.save()
+        let now = start.addingTimeInterval(90)
+        #expect(PracticeStore.nextRoutineStep(of: session)?.exercise?.name == "E1")
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: now) == 0)
+        let next = PracticeStore.advanceRoutine(session, context: context, now: now)
+        #expect(next?.exerciseName == "E1")
+        #expect(session.sortedEntries.first?.accumulated == 90)
+        #expect(session.routineRunnerID == nil)
+    }
+
+    @Test func earlierAutomaticSessionSplitsTimeBeforeFinish() throws {
+        let plan = routine([1, 2, 3])
+        let session = try #require(PracticeStore.startRoutine(plan, context: context, now: start))
+        session.routineStepIDs = nil
+        session.routineRunnerID = nil
+        try context.save()
+        PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(210))
+        #expect(session.sortedEntries.map(\.accumulated) == [60, 120, 30])
+    }
+
+    @Test func finishingManualRoutineAfterPauseKeepsAllPlayedTime() throws {
+        let session = try #require(
+            PracticeStore.startRoutine(routine([1, 2], autoAdvance: false), context: context, now: start))
+        PracticeStore.pauseCurrent(in: session, context: context, now: start.addingTimeInterval(90))
+        let first = try #require(PracticeStore.currentEntry(of: session))
+        PracticeStore.resume(first, now: start.addingTimeInterval(180))
+        PracticeStore.advanceRoutine(session, context: context, now: start.addingTimeInterval(210))
+        PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(360))
+        #expect(session.sortedEntries.map(\.accumulated) == [120, 150])
+    }
+
+    @Test func pauseAtExactBoundaryThenFinishDoesNotDoubleCount() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1, 2]), context: context, now: start))
+        let boundary = start.addingTimeInterval(60)
+        PracticeStore.pauseCurrent(in: session, context: context, now: boundary)
+        let second = try #require(PracticeStore.currentEntry(of: session))
+        #expect(second.exerciseName == "E1")
+        #expect(!second.isRunning)
+        PracticeStore.resume(second, now: start.addingTimeInterval(90))
+        PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(210))
+        #expect(session.sortedEntries.map(\.accumulated) == [60, 120])
+    }
+
+    @Test func runnerIdentityIsLocalPersistentAndExcludedFromBackup() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let id = try PracticeStore.loadRunnerID(in: directory)
+        #expect(try PracticeStore.loadRunnerID(in: directory) == id)
+        let file = directory.appending(path: "routine-runner-id")
+        let values = try file.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        #expect(values.isExcludedFromBackup == true)
+        try FileManager.default.removeItem(at: file)
+        #expect(try PracticeStore.loadRunnerID(in: directory) != id)
+    }
+
+    @Test func restoredSessionCanTransferItsTimerWithoutReplayingSteps() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1, 2, 3]), context: context, now: start))
+        let original = UUID()
+        session.routineRunnerID = original
+        let now = start.addingTimeInterval(210)
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: now, timerID: PracticeStore.runnerID) == 0)
+        #expect(session.routineRunnerID == original)
+        PracticeStore.takeOverRoutine(session, context: context)
+        let reopened = ModelContext(container)
+        let saved = try #require(PracticeStore.activeSession(in: reopened))
+        #expect(PracticeStore.catchUpRoutine(saved, context: reopened, now: now, timerID: original) == 0)
+        #expect(PracticeStore.catchUpRoutine(saved, context: reopened, now: now, timerID: PracticeStore.runnerID) == 2)
+        #expect(saved.sortedEntries.map(\.accumulated) == [60, 120, 0])
+        #expect(saved.elapsed(at: now) == 210)
+    }
+
+    @Test func explicitTakeoverRespectsManualAndPausedSessions() throws {
+        let plan = routine([1, 2], autoAdvance: false)
+        let session = try #require(PracticeStore.startRoutine(plan, context: context, now: start))
+        PracticeStore.takeOverRoutine(session, context: context)
+        #expect(session.routineRunnerID == nil)
+        let first = try #require(PracticeStore.currentEntry(of: session))
+        PracticeStore.pause(first, now: start.addingTimeInterval(30))
+        session.routineStepIDs = nil
+        plan.autoAdvance = true
+        #expect(PracticeStore.catchUpRoutine(session, context: context, timerID: PracticeStore.runnerID) == 0)
+        #expect(session.routineRunnerID == nil)
+        PracticeStore.takeOverRoutine(session, context: context)
+        #expect(session.routineRunnerID == PracticeStore.runnerID)
+        #expect(session.routineStepIDs == plan.sortedSteps.map(\.id))
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: start.addingTimeInterval(100)) == 0)
+        #expect(session.elapsed(at: start.addingTimeInterval(100)) == 30)
+    }
+
+    @Test func firstTypedCharacterPersistsBeforeLeavingTheEditor() throws {
+        let draft = PracticeRoutine()
+        var isDraft = true
+        PracticeStore.setRoutineName(" ", for: draft, isDraft: &isDraft, context: context)
+        #expect(isDraft)
+        #expect(try context.fetch(FetchDescriptor<PracticeRoutine>()).isEmpty)
+        PracticeStore.setRoutineName("M", for: draft, isDraft: &isDraft, context: context)
+        #expect(!isDraft)
+        let reopened = ModelContext(container)
+        #expect(try reopened.fetch(FetchDescriptor<PracticeRoutine>()).map(\.name) == ["M"])
+        PracticeStore.setRoutineName("Morning", for: draft, isDraft: &isDraft, context: context)
+        #expect(try context.fetch(FetchDescriptor<PracticeRoutine>()).map(\.name) == ["Morning"])
+        context.delete(draft)
+        try context.save()
+        PracticeStore.setRoutineName("Late edit", for: draft, isDraft: &isDraft, context: context)
+        #expect(try context.fetch(FetchDescriptor<PracticeRoutine>()).isEmpty)
+    }
+
+    @Test(arguments: ["pause", "next", "finish", "choose", "catchUp"])
+    func anotherPhoneCannotAdvanceBeforeTakingOver(_ action: String) throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1, 2, 3]), context: context, now: start))
+        let owner = UUID()
+        session.routineRunnerID = owner
+        let now = start.addingTimeInterval(90)
+        switch action {
+        case "pause": PracticeStore.pauseCurrent(in: session, context: context, now: now)
+        case "next": PracticeStore.advanceRoutine(session, context: context, now: now)
+        case "finish": PracticeStore.finishSession(session, context: context, now: now)
+        case "choose":
+            let other = Exercise(name: "Other", category: .fills)
+            context.insert(other)
+            PracticeStore.startEntry(for: other, in: session, context: context, now: now)
+        default: PracticeStore.catchUpRoutine(session, context: context, now: now)
+        }
+        #expect(session.routineRunnerID == owner)
+        #expect(session.endedAt == nil)
+        #expect(session.sortedEntries.count == 1)
+        #expect(session.sortedEntries.first?.isRunning == true)
+        #expect(session.routinePosition == 0)
+    }
+
+    @Test func existingRunnerFileIsExcludedEvenAfterInterruptedSetup() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appending(path: "routine-runner-id")
+        let id = UUID()
+        try id.uuidString.write(to: file, atomically: true, encoding: .utf8)
+        #expect(try PracticeStore.loadRunnerID(in: directory) == id)
+        #expect(try file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    }
+
+    @Test func unreadableRunnerFileIsNotOverwritten() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appending(path: "routine-runner-id")
+        let unreadable = Data([0xff, 0xff])
+        try unreadable.write(to: file)
+        #expect(throws: (any Error).self) { try PracticeStore.loadRunnerID(in: directory) }
+        #expect(try Data(contentsOf: file) == unreadable)
+        #expect(throws: (any Error).self) { try PracticeStore.loadRunnerID(in: file) }
+    }
+
+    @Test func pausedTimerNeedsTakeoverButCompletedRoutineDoesNot() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1]), context: context, now: start))
+        let entry = try #require(PracticeStore.currentEntry(of: session))
+        let now = start.addingTimeInterval(30)
+        PracticeStore.pauseCurrent(in: session, context: context, now: now)
+        session.routineRunnerID = UUID()
+        #expect(PracticeStore.hasRemoteTimer(session))
+        PracticeStore.resume(entry, now: now)
+        #expect(!entry.isRunning)
+        PracticeStore.takeOverRoutine(session, context: context)
+        #expect(!PracticeStore.hasRemoteTimer(session))
+        PracticeStore.resume(entry, now: now)
+        let end = start.addingTimeInterval(60)
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: end) == 1)
+        let owner = UUID()
+        session.routineRunnerID = owner
+        #expect(!PracticeStore.hasRemoteTimer(session))
+        PracticeStore.takeOverRoutine(session, context: context)
+        #expect(session.routineRunnerID == owner)
+        PracticeStore.finishSession(session, context: context, now: end)
+        #expect(session.endedAt == end)
+        #expect(entry.accumulated == 60)
     }
 }

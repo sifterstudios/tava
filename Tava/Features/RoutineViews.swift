@@ -1,0 +1,294 @@
+import AVFoundation
+import SwiftData
+import SwiftUI
+import UIKit
+
+/// The routines on Today: one tap starts a whole planned session.
+struct TodayRoutinesCard: View {
+    @Environment(\.modelContext) private var context
+    @Environment(AppModel.self) private var app
+    @Query(sort: \PracticeRoutine.createdAt) private var routines: [PracticeRoutine]
+    @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
+
+    var body: some View {
+        let startable = routines.filter { !$0.sortedSteps.isEmpty }
+        if !startable.isEmpty {
+            Card {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Routines")
+                        .font(.headline)
+                        .padding(.bottom, 6)
+                    ForEach(startable) { routine in
+                        Button {
+                            app.practise(routine, context: context)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "play.fill")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.tint)
+                                    .frame(width: 34, height: 34)
+                                    .background(.tint.opacity(0.15), in: .circle)
+                                RoutineSummary(routine: routine)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.vertical, 6)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!activeSessions.isEmpty)
+                        .accessibilityHint("Starts the routine")
+                        if routine.id != startable.last?.id {
+                            Divider()
+                        }
+                    }
+                    if !activeSessions.isEmpty {
+                        Text("Finish the running session to start a routine.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 4)
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct RoutineSummary: View {
+    let routine: PracticeRoutine
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(routine.name.isEmpty ? "Untitled routine" : routine.name)
+                .lineLimit(1)
+            let count = routine.sortedSteps.count
+            Text("\(count) \(count == 1 ? "exercise" : "exercises"), \(Format.duration(TimeInterval(routine.totalMinutes * 60)))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The routines at the top of the Library.
+struct LibraryRoutinesSection: View {
+    @Environment(\.modelContext) private var context
+    @Query(sort: \PracticeRoutine.createdAt) private var routines: [PracticeRoutine]
+
+    var body: some View {
+        Section {
+            ForEach(routines) { routine in
+                NavigationLink(value: routine) {
+                    RoutineSummary(routine: routine)
+                }
+                .swipeActions {
+                    Button("Delete", systemImage: "trash", role: .destructive) {
+                        context.delete(routine)
+                        context.saveJournal()
+                    }
+                }
+            }
+            NavigationLink {
+                RoutineEditorView()
+            } label: {
+                Label("New routine", systemImage: "plus")
+                    .foregroundStyle(.tint)
+            }
+        } header: {
+            Text("Routines")
+        } footer: {
+            if routines.isEmpty {
+                Text("A routine is a list of exercises with planned minutes. Start it from Today and Tava moves through it for you.")
+            }
+        }
+    }
+}
+
+/// Edits a routine in place: its name, its steps and their minutes.
+struct RoutineEditorView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
+    @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
+    @State private var routine: PracticeRoutine
+    @State private var isDraft: Bool
+    @State private var isPickerPresented = false
+    @State private var isConfirmingDelete = false
+    @FocusState private var isNameFocused: Bool
+
+    init(routine: PracticeRoutine? = nil) {
+        _routine = State(initialValue: routine ?? PracticeRoutine())
+        _isDraft = State(initialValue: routine == nil)
+    }
+
+    private var name: Binding<String> {
+        Binding(get: { routine.name }) { value in
+            PracticeStore.setRoutineName(value, for: routine, isDraft: &isDraft, context: context)
+        }
+    }
+
+    var body: some View {
+        let steps = routine.sortedSteps
+        Form {
+            Section {
+                TextField("Name, for example Morning warm-up", text: name)
+                    .focused($isNameFocused)
+            }
+
+            Section {
+                ForEach(steps) { step in
+                    StepRow(step: step)
+                }
+                .onMove { source, destination in
+                    guard steps == routine.sortedSteps, source.allSatisfy(steps.indices.contains),
+                        (0...steps.count).contains(destination)
+                    else { return }
+                    var moved = steps
+                    moved.move(fromOffsets: source, toOffset: destination)
+                    PracticeStore.reorder(moved, context: context)
+                }
+                .onDelete { offsets in
+                    guard steps == routine.sortedSteps, offsets.allSatisfy(steps.indices.contains) else { return }
+                    var kept = steps
+                    for index in offsets {
+                        context.delete(steps[index])
+                    }
+                    kept.remove(atOffsets: offsets)
+                    PracticeStore.reorder(kept, context: context)
+                }
+                Button("Add exercise", systemImage: "plus") { isPickerPresented = true }
+            } header: {
+                HStack {
+                    Text("Exercises")
+                    Spacer()
+                    if !steps.isEmpty {
+                        Text(Format.duration(TimeInterval(routine.totalMinutes * 60)))
+                    }
+                }
+            }
+
+            Section {
+                Toggle("Move on automatically", isOn: $routine.autoAdvance)
+            } footer: {
+                Text("When an exercise's time is up, Tava plays a short signal and starts the next one. Turn it off to move on yourself with Next.")
+            }
+
+            if !isDraft {
+                Section {
+                    Button("Delete routine", role: .destructive) { isConfirmingDelete = true }
+                } footer: {
+                    Text("Practice already logged stays in the journal.")
+                }
+            }
+        }
+        .navigationTitle(isDraft ? "New routine" : (routine.name.isEmpty ? "Untitled routine" : routine.name))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                EditButton()
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button {
+                app.practise(routine, context: context)
+            } label: {
+                Label("Start routine", systemImage: "play.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+            }
+            .buttonStyle(.glassProminent)
+            .controlSize(.large)
+            .disabled(steps.isEmpty || !activeSessions.isEmpty)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+        }
+        .sheet(isPresented: $isPickerPresented) {
+            ExercisePicker { exercise in
+                if isDraft {
+                    context.insert(routine)
+                    isDraft = false
+                }
+                guard routine.modelContext != nil, !routine.isDeleted else { return }
+                PracticeStore.addStep(exercise, to: routine, context: context)
+            }
+        }
+        .confirmationDialog("Delete this routine?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+            Button("Delete routine", role: .destructive) {
+                context.delete(routine)
+                context.saveJournal()
+                dismiss()
+            }
+        }
+        .onAppear {
+            if routine.name.isEmpty { isNameFocused = true }
+        }
+        .onChange(of: routine.autoAdvance) {
+            if routine.modelContext != nil { context.saveJournal() }
+        }
+    }
+}
+
+private struct StepRow: View {
+    @Environment(\.modelContext) private var context
+    @Bindable var step: RoutineStep
+
+    var body: some View {
+        Stepper(value: $step.minutes, in: 1...180) {
+            HStack(spacing: 12) {
+                if let exercise = step.exercise {
+                    Image(systemName: exercise.category.symbol)
+                        .font(.subheadline)
+                        .foregroundStyle(exercise.category.color)
+                        .frame(width: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(exercise.name)
+                            .lineLimit(1)
+                        Text(Format.duration(TimeInterval(step.minutes * 60)))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .onChange(of: step.minutes) { context.saveJournal() }
+        .accessibilityValue("\(step.minutes) minutes")
+    }
+}
+
+/// Keeps a running routine moving while the app is open, whichever screen is showing.
+struct RoutineRunner: ViewModifier {
+    @Environment(\.modelContext) private var context
+    @Environment(Metronome.self) private var metronome
+    let session: PracticeSession?
+
+    func body(content: Content) -> some View {
+        // The full-screen cover can suspend the presenting view's task. Only the
+        // visible view owns the clock, and it checks immediately on presentation.
+        let running = session?.routineRunnerID == PracticeStore.runnerID ? session : nil
+        content.task(id: running?.id) {
+            guard let running else { return }
+            while !Task.isCancelled, running.modelContext != nil {
+                if PracticeStore.catchUpRoutine(running, context: context, timerID: PracticeStore.runnerID) > 0 {
+                    metronome.followSessionTempo(PracticeStore.currentEntry(of: running)?.bpm)
+                    Cue.play()
+                }
+                do {
+                    try await Task.sleep(for: .seconds(1))
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+}
+
+/// The short signal that an exercise's time is up.
+enum Cue {
+    private static var player: AVAudioPlayer?
+
+    static func play() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        guard let url = Bundle.main.url(forResource: "digital", withExtension: "wav") else { return }
+        player = try? AVAudioPlayer(contentsOf: url)
+        player?.numberOfLoops = 2
+        player?.play()
+    }
+}

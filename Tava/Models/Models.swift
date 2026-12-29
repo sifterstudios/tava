@@ -18,6 +18,10 @@ final class Exercise {
     @Relationship(deleteRule: .nullify, inverse: \PracticeEntry.exercise)
     var entries: [PracticeEntry]? = []
 
+    /// Deleting an exercise takes it out of the routines that used it.
+    @Relationship(deleteRule: .cascade, inverse: \RoutineStep.exercise)
+    var routineSteps: [RoutineStep]? = []
+
     init(name: String, category: ExerciseCategory, targetBPM: Int? = nil, notes: String = "") {
         self.name = name
         self.categoryRaw = category.rawValue
@@ -41,8 +45,27 @@ final class PracticeSession {
     @Relationship(deleteRule: .cascade, inverse: \PracticeEntry.session)
     var entries: [PracticeEntry]? = []
 
+    /// The routine this session is following, if it was started from one.
+    var routine: PracticeRoutine?
+    /// Keep the original order even when steps are moved or deleted during practice.
+    var routineStepIDs: [UUID]?
+    /// The installation responsible for automatic changes, shared via CloudKit.
+    /// Nil for manual routines, free practice and sessions from older builds.
+    var routineRunnerID: UUID?
+    /// Index in routineStepIDs, counted from zero.
+    var routinePosition: Int = 0
+
     init(startedAt: Date = .now) {
         self.startedAt = startedAt
+    }
+
+    /// Early routine sessions only stored the position and the routine relationship.
+    var orderedStepIDs: [UUID]? {
+        routineStepIDs ?? routine?.sortedSteps.map(\.id)
+    }
+
+    var advancesAutomatically: Bool {
+        routineRunnerID != nil || (routineStepIDs == nil && routine?.autoAdvance == true)
     }
 
     var sortedEntries: [PracticeEntry] {
@@ -73,6 +96,8 @@ final class PracticeEntry {
     /// 1 (rough) to 5 (great).
     var rating: Int?
     var note: String = ""
+    /// How long a routine planned for this entry. Nil outside routines.
+    var plannedSeconds: Double?
 
     init(exercise: Exercise?, name: String, category: ExerciseCategory, startedAt: Date = .now) {
         self.exercise = exercise
@@ -129,4 +154,50 @@ final class DayLog {
     var isEmpty: Bool { mood == nil && weatherRaw == nil && note.isEmpty }
 
     var sample: DaySample { DaySample(day: day, mood: mood, weather: weather) }
+}
+
+/// A saved list of exercises with planned minutes, practised in order.
+@Model
+final class PracticeRoutine {
+    var id: UUID = UUID()
+    var name: String = ""
+    var createdAt: Date = Date.now
+    /// Move to the next step by itself when the planned time is up.
+    var autoAdvance: Bool = true
+
+    @Relationship(deleteRule: .cascade, inverse: \RoutineStep.routine)
+    var steps: [RoutineStep]? = []
+
+    @Relationship(deleteRule: .nullify, inverse: \PracticeSession.routine)
+    var sessions: [PracticeSession]? = []
+
+    init(name: String = "") {
+        self.name = name
+    }
+
+    /// Steps in order. A step whose exercise was deleted on another device is skipped.
+    var sortedSteps: [RoutineStep] {
+        (steps ?? [])
+            .filter { $0.exercise != nil }
+            .sorted { ($0.order, $0.id.uuidString) < ($1.order, $1.id.uuidString) }
+    }
+
+    var totalMinutes: Int {
+        sortedSteps.reduce(0) { $0 + $1.minutes }
+    }
+}
+
+@Model
+final class RoutineStep {
+    var id: UUID = UUID()
+    var order: Int = 0
+    var minutes: Int = 10
+    var routine: PracticeRoutine?
+    var exercise: Exercise?
+
+    init(exercise: Exercise, minutes: Int, order: Int) {
+        self.exercise = exercise
+        self.minutes = minutes
+        self.order = order
+    }
 }

@@ -7,7 +7,7 @@ struct SessionView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(Metronome.self) private var metronome
-    @Environment(AppModel.self) private var app
+    let onFinish: (SessionSummary) -> Void
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
     @State private var isPickerPresented = false
     @State private var finishedCount = 0
@@ -183,10 +183,8 @@ struct SessionView: View {
     private func finishSession() {
         metronome.stop()
         if let session {
-            PracticeStore.finishSession(session, context: context)
-            // A session with nothing worth keeping was deleted; there is nothing to sum up.
-            if session.endedAt != nil, !session.isDeleted {
-                app.finishedSession = session
+            if PracticeStore.finishSession(session, context: context) {
+                onFinish(SessionSummary(session: session))
             }
         }
         dismiss()

@@ -91,8 +91,10 @@ enum PracticeStore {
 
     /// Ends the session. Entries shorter than five seconds are dropped as accidental, and a
     /// session left with nothing in it is deleted.
-    static func finishSession(_ session: PracticeSession, context: ModelContext, now: Date = .now) {
-        guard !hasRemoteTimer(session) else { return }
+    /// Returns true only when this call ended a session worth keeping.
+    @discardableResult
+    static func finishSession(_ session: PracticeSession, context: ModelContext, now: Date = .now) -> Bool {
+        guard !hasRemoteTimer(session) else { return false }
         catchUpRoutine(session, context: context, now: now)
         for entry in session.entries ?? [] {
             finish(entry, now: now)
@@ -107,6 +109,7 @@ enum PracticeStore {
             session.endedAt = now
         }
         context.saveJournal()
+        return !kept.isEmpty
     }
 
     /// Records practice after the fact, as its own finished session.

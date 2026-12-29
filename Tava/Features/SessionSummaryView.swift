@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 
 /// What a finished session added up to, with each tempo compared to the best before it.
-struct SessionSummary: Equatable {
+struct SessionSummary: Equatable, Identifiable {
     struct Line: Equatable, Identifiable {
         var id: UUID
         var name: String
@@ -22,11 +22,13 @@ struct SessionSummary: Equatable {
     }
 
     var seconds: TimeInterval
+    var id: UUID
     var lines: [Line]
 
     var bests: Int { lines.filter { $0.gain != nil }.count }
 
     init(session: PracticeSession, now: Date = .now) {
+        id = session.id
         let entries = session.sortedEntries
         seconds = entries.reduce(0) { $0 + $1.elapsed(at: now) }
         // An exercise practised twice in the session is compared with what came before
@@ -46,10 +48,9 @@ struct SessionSummary: Equatable {
 
 struct SessionSummaryView: View {
     @Environment(\.dismiss) private var dismiss
-    let session: PracticeSession
+    let summary: SessionSummary
 
     var body: some View {
-        let summary = SessionSummary(session: session)
         NavigationStack {
             List {
                 Section {
@@ -113,7 +114,7 @@ struct SessionSummaryView: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .sensoryFeedback(.success, trigger: session.id)
+        .sensoryFeedback(.success, trigger: summary.id)
     }
 
     private func headline(_ summary: SessionSummary) -> String {

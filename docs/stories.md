@@ -109,3 +109,8 @@ about the clock.
   bar line.
 - While it speeds up I can stay at the tempo reached, and changing the tempo by hand also
   ends it. The tempo logged for the exercise is the one reached.
+## S10. Start without finding the app
+
+- "Start practice" is available to Siri, Spotlight, the Shortcuts app and the Action
+  button. It opens Tava on the session screen with a session started, or on the running
+  session if there is one.

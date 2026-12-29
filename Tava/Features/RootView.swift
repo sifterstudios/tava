@@ -32,6 +32,13 @@ struct RootView: View {
         }
         .safeAreaInset(edge: .top) { SaveWarning() }
         .modifier(RoutineRunner(session: app.isSessionPresented ? nil : activeSessions.first))
+        .onChange(of: IntentInbox.shared.wantsPractice, initial: true) { _, wanted in
+            guard wanted else { return }
+            IntentInbox.shared.wantsPractice = false
+            PracticeStore.startSession(in: context)
+            context.saveJournal()
+            app.isSessionPresented = true
+        }
         .tabViewBottomAccessory(isEnabled: activeSessions.first != nil) {
             if let session = activeSessions.first {
                 SessionAccessory(session: session)

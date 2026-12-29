@@ -98,28 +98,42 @@ struct BeatDots: View {
     var body: some View {
         TimelineView(.animation(paused: !metronome.isPlaying)) { _ in
             let current = metronome.currentBeat()
-            HStack(spacing: 0) {
-                ForEach(Array(metronome.accents.enumerated()), id: \.offset) { beat, accent in
-                    Button {
-                        metronome.cycleAccent(beat: beat)
-                    } label: {
-                        dot(accent, isSounding: beat == current)
-                            .frame(minWidth: 26, maxWidth: 44, minHeight: 44)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Beat \(beat + 1)")
-                    .accessibilityValue(accent.title)
-                    .accessibilityHint("Changes how loud this beat is")
+            let count = metronome.accents.count
+            ViewThatFits(in: .horizontal) {
+                row(0..<count, current: current)
+                VStack(spacing: 0) {
+                    let split = (count + 1) / 2
+                    row(0..<split, current: current)
+                    row(split..<count, current: current)
                 }
             }
         }
         .sensoryFeedback(.selection, trigger: metronome.accents)
     }
 
+    private func row(_ beats: Range<Int>, current: Int?) -> some View {
+        let accents = metronome.accents
+        return HStack(spacing: 0) {
+            ForEach(beats, id: \.self) { beat in
+                let accent = accents[beat]
+                Button {
+                    metronome.cycleAccent(beat: beat)
+                } label: {
+                    dot(accent, isSounding: beat == current)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Beat \(beat + 1)")
+                .accessibilityValue(accent.title)
+                .accessibilityHint("Changes how loud this beat is")
+            }
+        }
+    }
+
     @ViewBuilder
     private func dot(_ accent: BeatAccent, isSounding: Bool) -> some View {
-        let color = isSounding ? Color.tavaViolet : Color.secondary.opacity(0.3)
+        let color = isSounding ? Color.tavaViolet : Color.secondary
         switch accent {
         case .accent:
             Circle().fill(color).frame(width: 18, height: 18)

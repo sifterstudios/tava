@@ -495,6 +495,18 @@ struct MetronomeTests {
         #expect(Metronome(defaults: defaults).accents == [.mute, .accent, .normal, .normal])
     }
 
+    @Test func longBarsWrapToKeepBeatButtonsTappable() throws {
+        let m = Metronome(defaults: UserDefaults(suiteName: "MetronomeTests-\(UUID())")!)
+        for (beats, rows) in [(4, 1), (12, 2)] {
+            m.setBeatsPerBar(beats)
+            let renderer = ImageRenderer(content: BeatDots().environment(m))
+            renderer.proposedSize = ProposedViewSize(width: 300, height: nil)
+            let size = try #require(renderer.uiImage).size
+            #expect(size.width <= 300)
+            #expect(size.height == CGFloat(rows * 44))
+        }
+    }
+
     @Test func theAccentPatternFollowsTheBarLength() {
         let metronome = Metronome(defaults: UserDefaults(suiteName: "MetronomeTests-\(UUID())")!)
         metronome.cycleAccent(beat: 3)

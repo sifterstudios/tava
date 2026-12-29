@@ -13,6 +13,16 @@ struct SessionView: View {
 
     private var session: PracticeSession? { activeSessions.first }
 
+    private struct SessionTempo: Equatable {
+        let id: UUID
+        let bpm: Int?
+    }
+
+    private var sessionTempo: SessionTempo? {
+        guard let session, let entry = PracticeStore.currentEntry(of: session) else { return nil }
+        return SessionTempo(id: entry.id, bpm: entry.bpm)
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -58,9 +68,8 @@ struct SessionView: View {
             }
         }
         // Also covers Practise now from the Library and returning from the standalone click.
-        .onChange(of: session.flatMap { PracticeStore.currentEntry(of: $0) }?.bpm, initial: true) {
-            _, tempo in
-            metronome.followSessionTempo(tempo)
+        .onChange(of: sessionTempo, initial: true) { _, tempo in
+            metronome.followSessionTempo(tempo?.bpm, entryID: tempo?.id)
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
@@ -90,7 +99,7 @@ struct SessionView: View {
                     }
                     CurrentEntryCard(
                         entry: current,
-                        step: routineStep(of: session, for: current),
+                        stepLabel: routineStep(of: session, for: current),
                         nextName: PracticeStore.nextRoutineStep(of: session)?.exercise?.name,
                         onNext: { next(from: current, in: session) },
                         onChoose: { isPickerPresented = true }
@@ -165,6 +174,7 @@ struct SessionView: View {
 
     private func start(_ exercise: Exercise) {
         guard let session else { return }
+        metronome.updateTrainer()
         PracticeStore.startEntry(for: exercise, in: session, context: context)
         finishedCount += 1
     }
@@ -181,8 +191,10 @@ struct SessionView: View {
 private struct CurrentEntryCard: View {
     @Environment(\.modelContext) private var context
     @Environment(Metronome.self) private var metronome
+    @AppStorage("trainer.step") private var step = 5
+    @AppStorage("trainer.bars") private var bars = 4
     @Bindable var entry: PracticeEntry
-    let step: String?
+    let stepLabel: String?
     let nextName: String?
     let onNext: () -> Void
     let onChoose: () -> Void
@@ -205,16 +217,16 @@ private struct CurrentEntryCard: View {
                             .lineLimit(1)
                             .opacity(entry.isRunning ? 1 : 0.45)
                             .accessibilityLabel("Exercise time \(Format.duration(entry.elapsed(at: timeline.date)))")
-                        if let planned = entry.plannedSeconds, let step {
+                        if let planned = entry.plannedSeconds, let stepLabel {
                             let elapsed = entry.elapsed(at: timeline.date)
                             VStack(spacing: 6) {
                                 ProgressView(value: min(elapsed, planned), total: planned)
-                                Text("\(step) · \(Format.clock(max(0, planned - elapsed))) left of \(Format.duration(planned))")
+                                Text("\(stepLabel) · \(Format.clock(max(0, planned - elapsed))) left of \(Format.duration(planned))")
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(.secondary)
                             }
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("\(step), \(Format.duration(max(0, planned - elapsed))) left")
+                            .accessibilityLabel("\(stepLabel), \(Format.duration(max(0, planned - elapsed))) left")
                         }
                     }
                     HStack(spacing: 12) {
@@ -270,7 +282,6 @@ private struct CurrentEntryCard: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .onChange(of: entry.bpm) { context.saveJournal() }
         .onChange(of: entry.rating) { context.saveJournal() }
     }
 
@@ -288,9 +299,16 @@ private struct CurrentEntryCard: View {
                             .foregroundStyle(bpm >= target ? Color.green : Color.secondary)
                     }
                     Menu {
+                        Picker("Clicks per beat", selection: Binding(
+                            get: { metronome.subdivision },
+                            set: { metronome.setSubdivision($0) }
+                        )) {
+                            ForEach(Subdivision.allCases) { Text($0.title).tag($0) }
+                        }
                         Button("No tempo for this", systemImage: "xmark", role: .destructive) {
                             metronome.stop()
                             entry.bpm = nil
+                            context.saveJournal()
                         }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -305,6 +323,7 @@ private struct CurrentEntryCard: View {
                     Button {
                         if let tapped = metronome.tapTempo() {
                             entry.bpm = tapped
+                            context.saveJournal()
                         }
                     } label: {
                         Label("Tap", systemImage: "hand.tap")
@@ -313,7 +332,7 @@ private struct CurrentEntryCard: View {
                     .buttonStyle(.glass)
 
                     Button {
-                        metronome.setBPM(bpm)
+                        if !metronome.isPlaying { metronome.setBPM(bpm) }
                         metronome.toggle()
                     } label: {
                         Label(
@@ -326,6 +345,7 @@ private struct CurrentEntryCard: View {
                     .tint(.tavaViolet)
                 }
                 .font(.subheadline.weight(.semibold))
+                trainerRow(bpm: bpm)
             }
         } else {
             Button {
@@ -340,9 +360,36 @@ private struct CurrentEntryCard: View {
         }
     }
 
+    /// Offers to speed up to the exercise's target, or shows that it is happening.
+    @ViewBuilder
+    private func trainerRow(bpm: Int) -> some View {
+        if let trainer = metronome.trainer {
+            HStack {
+                Label("Speeding up to \(trainer.target) (+\(trainer.step) BPM)", systemImage: "chart.line.uptrend.xyaxis")
+                    .foregroundStyle(Color.tavaViolet)
+                Spacer()
+                Button("Stay here") { metronome.holdTempo() }
+            }
+            .font(.footnote.weight(.semibold))
+        } else if let target = entry.exercise?.targetBPM, target > bpm {
+            TrainerStepNotice(bpm: bpm, target: target, step: step)
+            Button {
+                metronome.setBPM(bpm)
+                metronome.startTrainer(to: target, step: step, bars: bars, entry: entry)
+            } label: {
+                Label("Speed up gradually to \(target)", systemImage: "chart.line.uptrend.xyaxis")
+                    .font(.footnote.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 28)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.tavaViolet)
+        }
+    }
+
     private func setBPM(_ value: Int) {
         let clamped = Metronome.clamp(value)
         entry.bpm = clamped
         metronome.setBPM(clamped)
+        context.saveJournal()
     }
 }

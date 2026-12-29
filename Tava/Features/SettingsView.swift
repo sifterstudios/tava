@@ -40,8 +40,6 @@ struct SettingsView: View {
                     Picker("Sound", selection: Binding(get: { metronome.sound }, set: { metronome.setSound($0) })) {
                         ForEach(ClickSound.allCases) { Text($0.title).tag($0) }
                     }
-                    Toggle("Accent the first beat", isOn: Binding(
-                        get: { metronome.accentFirstBeat }, set: { metronome.setAccentFirstBeat($0) }))
                 }
 
                 Section {

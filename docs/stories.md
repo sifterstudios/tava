@@ -98,3 +98,14 @@ about the clock.
 - After the last step the clock stops and the session says the routine is complete.
 - Deleting a routine keeps the practice already logged. Deleting an exercise removes it from
   routines.
+## S8. Shape the click to what I'm practising
+
+- Each beat of the bar is a dot. Tapping a dot steps that beat through normal, accented and
+  silent, so I can accent 2 and 4 or drop a beat to test my time.
+- I can have the click play eighths, triplets or sixteenths inside each beat. Those clicks
+  are quieter than the beat.
+- "Speed up gradually" raises the tempo by a step I choose every few bars until it reaches
+  a target. In a session the target is the exercise's target tempo. Every change lands on a
+  bar line.
+- While it speeds up I can stay at the tempo reached, and changing the tempo by hand also
+  ends it. The tempo logged for the exercise is the one reached.

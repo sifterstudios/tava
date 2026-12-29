@@ -94,7 +94,9 @@ enum PracticeStore {
     /// Returns true only when this call ended a session worth keeping.
     @discardableResult
     static func finishSession(_ session: PracticeSession, context: ModelContext, now: Date = .now) -> Bool {
-        guard !hasRemoteTimer(session) else { return false }
+        guard session.modelContext != nil, !session.isDeleted,
+            session.endedAt == nil, !hasRemoteTimer(session)
+        else { return false }
         catchUpRoutine(session, context: context, now: now)
         for entry in session.entries ?? [] {
             finish(entry, now: now)

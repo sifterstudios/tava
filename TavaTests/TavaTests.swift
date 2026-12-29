@@ -284,9 +284,22 @@ struct PracticeStoreTests {
         #expect(PracticeStore.activeSession(in: context) == nil)
     }
 
+    @Test func finishingTwiceOnlyReportsTheFirstFinish() {
+        let session = PracticeStore.startSession(in: context, now: start)
+        PracticeStore.startEntry(for: exercise("A"), in: session, context: context, now: start)
+        let end = start.addingTimeInterval(60)
+        let first = PracticeStore.finishSession(session, context: context, now: end)
+        let second = PracticeStore.finishSession(session, context: context, now: end.addingTimeInterval(1))
+        #expect(first)
+        #expect(!second)
+        #expect(session.endedAt == end)
+    }
+
     @Test func finishingAnEmptySessionDeletesIt() throws {
         let session = PracticeStore.startSession(in: context, now: start)
         let kept = PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(30))
+        let repeated = PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(31))
+        #expect(!repeated)
         #expect(!kept)
         #expect(try context.fetch(FetchDescriptor<PracticeSession>()).isEmpty)
     }

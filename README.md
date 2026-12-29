@@ -31,6 +31,16 @@ xcodebuild -project Tava.xcodeproj -scheme Tava \
 Launch with the argument `-demoData` to fill the app with 75 days of sample practice, kept in
 memory only. Add `-startTab journal`, `library` or `insights` to open on that tab.
 
+## Release to TestFlight
+
+```sh
+ASC_KEY_ID=... ASC_ISSUER_ID=... bin/testflight
+```
+
+Run it on a Mac from a clean checkout of `main`, in a normal login session rather than over
+SSH, with Xcode signed in to the team. The script header says what each part needs. The build
+number is the commit count, so it rises with every release.
+
 ## Layout
 
 | Folder | Holds |
@@ -40,7 +50,8 @@ memory only. Add `-startTab journal`, `library` or `insights` to open on that ta
 | `Tava/Features` | One file per screen |
 | `Tava/Support` | Colours, formatting, shared small views and the demo data |
 | `TavaTests` | Unit tests for the logic |
-| `Config` | `Info.plist` and the entitlements (iCloud, WeatherKit, push for sync) |
+| `Config` | `Info.plist`, the entitlements (iCloud, WeatherKit, push for sync) and export options |
+| `bin` | `testflight`, the release script |
 
 New files are picked up from these folders without editing the Xcode project.
 

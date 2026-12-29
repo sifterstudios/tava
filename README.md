@@ -61,6 +61,9 @@ New files are picked up from these folders without editing the Xcode project.
   optional, relationships must be optional, and nothing can be unique.
 - Once a version has shipped, a CloudKit schema can only grow. Add fields; don't rename or
   remove them.
+- After changing a model, run a debug build once with `-initCloudKitSchema` on a simulator
+  or device signed in to iCloud, then deploy the schema to production in the CloudKit
+  Console. Without that, the new fields fail to sync in TestFlight and App Store builds.
 - Two devices can each create a check-in for the same day before they sync. Code that reads
   check-ins takes the most recently changed one.
 

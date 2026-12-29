@@ -69,6 +69,11 @@ struct AppContainer {
             DemoData.seed(into: container.mainContext)
             return AppContainer(store: container, localOnly: true)
         }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-initCloudKitSchema") {
+            CloudSchema.initialize()
+        }
+        #endif
         return open { database in
             try ModelContainer(
                 for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: database))

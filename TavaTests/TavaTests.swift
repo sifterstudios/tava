@@ -382,6 +382,25 @@ struct PracticeStoreTests {
         #expect(decoded.entries.first?.bpm == 120)
     }
 
+    @Test func exportPreservesSessionsAndUnfinishedTimers() throws {
+        let item = exercise()
+        let session = PracticeStore.startSession(in: context, now: start)
+        let first = PracticeStore.startEntry(for: item, in: session, context: context, now: start)
+        let second = PracticeStore.startEntry(
+            for: item, in: session, context: context, now: start.addingTimeInterval(30))
+        PracticeStore.pause(second, now: start.addingTimeInterval(40))
+        PracticeStore.resume(second, now: start.addingTimeInterval(50))
+        let export = try JournalExport(context: context, now: start.addingTimeInterval(60))
+        #expect(export.sessions.map(\.id) == [session.id])
+        #expect(export.sessions.first?.endedAt == nil)
+        #expect(export.entries.map(\.sessionID) == [session.id, session.id])
+        #expect(export.entries.map(\.id) == [first.id, second.id])
+        #expect(export.entries.map(\.isFinished) == [true, false])
+        #expect(export.entries.last?.resumedAt == second.resumedAt)
+        #expect(export.entries.last?.accumulated == 10)
+        #expect(export.entries.last?.seconds == 20)
+    }
+
     @Test func demoDataFillsEveryScreen() throws {
         DemoData.seed(into: context, now: start, calendar: calendar)
         #expect(try context.fetch(FetchDescriptor<Exercise>()).count == PracticeStore.starterExercises.count)

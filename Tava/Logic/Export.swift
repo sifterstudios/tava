@@ -5,6 +5,7 @@ import SwiftData
 struct JournalExport: Codable {
     struct ExerciseRow: Codable {
         var id: UUID
+        var createdAt: Date
         var name: String
         var category: String
         var targetBPM: Int?
@@ -13,18 +14,31 @@ struct JournalExport: Codable {
         var isArchived: Bool
     }
 
+    struct SessionRow: Codable {
+        var id: UUID
+        var startedAt: Date
+        var endedAt: Date?
+    }
+
     struct EntryRow: Codable {
+        var id: UUID
+        var sessionID: UUID?
         var exerciseID: UUID?
         var exercise: String
         var category: String
         var start: Date
         var seconds: Double
+        var accumulated: Double
+        var resumedAt: Date?
+        var isFinished: Bool
         var bpm: Int?
         var rating: Int?
         var note: String
     }
 
     struct DayRow: Codable {
+        var id: UUID
+        var updatedAt: Date
         var day: Date
         var mood: Int?
         var weather: String?
@@ -34,6 +48,7 @@ struct JournalExport: Codable {
 
     var exportedAt: Date
     var exercises: [ExerciseRow]
+    var sessions: [SessionRow]
     var entries: [EntryRow]
     var days: [DayRow]
 
@@ -41,18 +56,24 @@ struct JournalExport: Codable {
         exportedAt = now
         exercises = try context.fetch(FetchDescriptor<Exercise>(sortBy: [SortDescriptor(\.name)])).map {
             ExerciseRow(
-                id: $0.id, name: $0.name, category: $0.categoryRaw, targetBPM: $0.targetBPM,
-                notes: $0.notes, isFavorite: $0.isFavorite, isArchived: $0.isArchived)
+                id: $0.id, createdAt: $0.createdAt, name: $0.name, category: $0.categoryRaw,
+                targetBPM: $0.targetBPM, notes: $0.notes, isFavorite: $0.isFavorite, isArchived: $0.isArchived)
+        }
+        sessions = try context.fetch(FetchDescriptor<PracticeSession>(sortBy: [SortDescriptor(\.startedAt)])).map {
+            SessionRow(id: $0.id, startedAt: $0.startedAt, endedAt: $0.endedAt)
         }
         entries = try context.fetch(FetchDescriptor<PracticeEntry>(sortBy: [SortDescriptor(\.startedAt)])).map {
             EntryRow(
-                exerciseID: $0.exercise?.id, exercise: $0.exerciseName, category: $0.categoryRaw,
-                start: $0.startedAt, seconds: $0.elapsed(at: now), bpm: $0.bpm, rating: $0.rating,
+                id: $0.id, sessionID: $0.session?.id, exerciseID: $0.exercise?.id,
+                exercise: $0.exerciseName, category: $0.categoryRaw,
+                start: $0.startedAt, seconds: $0.elapsed(at: now), accumulated: $0.accumulated,
+                resumedAt: $0.resumedAt, isFinished: $0.isFinished, bpm: $0.bpm, rating: $0.rating,
                 note: $0.note)
         }
         days = try context.fetch(FetchDescriptor<DayLog>(sortBy: [SortDescriptor(\.day)])).map {
             DayRow(
-                day: $0.day, mood: $0.mood, weather: $0.weatherRaw, temperatureC: $0.temperatureC,
+                id: $0.id, updatedAt: $0.updatedAt, day: $0.day,
+                mood: $0.mood, weather: $0.weatherRaw, temperatureC: $0.temperatureC,
                 note: $0.note)
         }
     }

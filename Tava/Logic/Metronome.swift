@@ -323,10 +323,14 @@ final class Metronome {
         }
         let parts = subdivision.rawValue
         for beat in 0..<beats where accents[beat] != .mute {
+            // At fast sixteenths the woodblock tail can reach the next beat.
+            let next = beat + 1
+            let end = next < beats && accents[next] == .mute
+                ? Int((framesPerBeat * Double(next)).rounded()) : Int(total)
             for part in 0..<parts {
                 let position = Double(beat) + Double(part) / Double(parts)
                 let offset = Int((framesPerBeat * position).rounded())
-                let length = min(Int(click.frameLength), Int(total) - offset)
+                let length = min(Int(click.frameLength), end - offset)
                 guard length > 0 else { continue }
                 let gain: Float = part == 0 ? accents[beat].gain : 0.25
                 for channel in 0..<channels {

@@ -472,6 +472,18 @@ struct MetronomeTests {
         #expect((0..<beat).filter { samples[$0] != 0 }.count == 4)
     }
 
+    @Test func aLongSixteenthDoesNotRingIntoASilentBeat() throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1))
+        let click = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 2646))
+        click.frameLength = 2646 // 60 ms, like the woodblock
+        try #require(click.floatChannelData)[0].update(repeating: 0.5, count: 2646)
+        let bar = try #require(Metronome.renderBar(
+            click: click, bpm: 300, accents: [.accent, .mute], subdivision: .sixteenth))
+        let samples = try #require(bar.floatChannelData)[0]
+        #expect(samples[8819] > 0)
+        #expect((8820..<17640).allSatisfy { samples[$0] == 0 })
+    }
+
     @Test func tappingABeatStepsThroughNormalAccentedAndSilent() {
         let defaults = UserDefaults(suiteName: "MetronomeTests-\(UUID())")!
         let metronome = Metronome(defaults: defaults)

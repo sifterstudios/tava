@@ -21,6 +21,7 @@ struct RootView: View {
                 InsightsView()
             }
         }
+        .safeAreaInset(edge: .top) { SaveWarning() }
         .tabViewBottomAccessory(isEnabled: activeSessions.first != nil) {
             if let session = activeSessions.first {
                 SessionAccessory(session: session)
@@ -60,5 +61,20 @@ private struct SessionAccessory: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Opens the running session")
+    }
+}
+
+struct SaveWarning: View {
+    @Environment(\.modelContext) private var context
+
+    var body: some View {
+        if JournalSave.shared.failed {
+            HStack {
+                Text("Changes haven’t been saved. Keep Tava open and check free space.")
+                Button("Retry") { context.saveJournal() }
+            }
+            .padding()
+            .background(.regularMaterial)
+        }
     }
 }

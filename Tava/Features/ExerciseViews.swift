@@ -222,7 +222,7 @@ struct ExerciseEditor: View {
         }
         saved.targetBPM = hasTarget ? target : nil
         saved.notes = notes
-        try? context.save()
+        context.saveJournal()
         onSave(saved)
         dismiss()
     }
@@ -292,12 +292,14 @@ struct LibraryView: View {
         .swipeActions(edge: .leading) {
             Button(exercise.isFavorite ? "Unfavourite" : "Favourite", systemImage: exercise.isFavorite ? "star.slash" : "star") {
                 exercise.isFavorite.toggle()
+                context.saveJournal()
             }
             .tint(.yellow)
         }
         .swipeActions(edge: .trailing) {
             Button(exercise.isArchived ? "Restore" : "Archive", systemImage: exercise.isArchived ? "tray.and.arrow.up" : "archivebox") {
                 exercise.isArchived.toggle()
+                context.saveJournal()
             }
             .tint(.gray)
         }
@@ -413,7 +415,7 @@ struct ExerciseDetailView: View {
         .confirmationDialog("Delete \(exercise.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
             Button("Delete exercise", role: .destructive) {
                 context.delete(exercise)
-                try? context.save()
+                context.saveJournal()
                 dismiss()
             }
         } message: {

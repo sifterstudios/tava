@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftData
 
 /// The rules for running a practice session. Timers are stored as timestamps, so a session
@@ -40,6 +41,7 @@ enum PracticeStore {
         entry.bpm = lastBPM(for: exercise) ?? exercise.targetBPM
         context.insert(entry)
         entry.session = session
+        context.saveJournal()
         return entry
     }
 
@@ -81,7 +83,7 @@ enum PracticeStore {
         } else {
             session.endedAt = now
         }
-        try? context.save()
+        context.saveJournal()
     }
 
     /// Records practice after the fact, as its own finished session.
@@ -101,7 +103,7 @@ enum PracticeStore {
         entry.rating = rating
         context.insert(entry)
         entry.session = session
-        try? context.save()
+        context.saveJournal()
         return entry
     }
 
@@ -111,7 +113,7 @@ enum PracticeStore {
         if let session, session.endedAt != nil, (session.entries ?? []).allSatisfy({ $0 === entry }) {
             context.delete(session)
         }
-        try? context.save()
+        context.saveJournal()
     }
 
     // MARK: Day log
@@ -161,6 +163,28 @@ enum PracticeStore {
         for (name, category, bpm) in starterExercises {
             context.insert(Exercise(name: name, category: category, targetBPM: bpm))
         }
-        try? context.save()
+        context.saveJournal()
+    }
+}
+
+extension ModelContext {
+    /// Keep pending edits for a retry, including the timer state when Finish failed.
+    func saveJournal() {
+        JournalSave.shared.attempt { try save() }
+    }
+}
+
+@Observable
+final class JournalSave {
+    static let shared = JournalSave()
+    private(set) var failed = false
+
+    func attempt(_ save: () throws -> Void) {
+        do {
+            try save()
+            failed = false
+        } catch {
+            failed = true
+        }
     }
 }

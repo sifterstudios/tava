@@ -162,6 +162,6 @@ struct CheckInCard: View {
         if log.isEmpty {
             context.delete(log)
         }
-        try? context.save()
+        context.saveJournal()
     }
 }

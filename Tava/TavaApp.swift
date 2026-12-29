@@ -3,19 +3,30 @@ import SwiftUI
 
 @main
 struct TavaApp: App {
-    private let container = AppContainer.make()
+    @State private var journal = AppContainer.make()
     @State private var app = AppModel()
     @State private var metronome = Metronome()
     @State private var weather = WeatherProvider()
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(app)
-                .environment(metronome)
-                .environment(weather)
+            if let journal {
+                RootView()
+                    .modelContainer(journal.store)
+                    .environment(\.localJournalOnly, journal.localOnly)
+                    .environment(app)
+                    .environment(metronome)
+                    .environment(weather)
+            } else {
+                ContentUnavailableView {
+                    Label("Couldn’t open your journal", systemImage: "externaldrive.badge.exclamationmark")
+                } description: {
+                    Text("Check the free space on this iPhone and try again. Don’t delete the app. It may contain unsynced practice.")
+                } actions: {
+                    Button("Try again") { journal = AppContainer.make() }
+                }
+            }
         }
-        .modelContainer(container)
     }
 }
 
@@ -46,27 +57,31 @@ final class AppModel {
     }
 }
 
-enum AppContainer {
+struct AppContainer {
+    let store: ModelContainer
+    let localOnly: Bool
+
     static let schema = Schema([Exercise.self, PracticeSession.self, PracticeEntry.self, DayLog.self])
 
-    static func make() -> ModelContainer {
+    static func make() -> AppContainer? {
         if ProcessInfo.processInfo.arguments.contains("-demoData") {
             let container = inMemory()
             DemoData.seed(into: container.mainContext)
-            return container
+            return AppContainer(store: container, localOnly: true)
         }
-        // iCloud sync when the person is signed in; the same store works without it.
-        if let synced = try? ModelContainer(
-            for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: .automatic))
-        {
-            return synced
+        return open { database in
+            try ModelContainer(
+                for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: database))
         }
-        if let local = try? ModelContainer(
-            for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: .none))
-        {
-            return local
+    }
+
+    /// Both attempts use the same on-disk store. Never accept real entries into a temporary journal.
+    static func open(using makeStore: (ModelConfiguration.CloudKitDatabase) throws -> ModelContainer) -> AppContainer? {
+        if let synced = try? makeStore(.automatic) {
+            return AppContainer(store: synced, localOnly: false)
         }
-        return inMemory()
+        guard let local = try? makeStore(.none) else { return nil }
+        return AppContainer(store: local, localOnly: true)
     }
 
     static func inMemory() -> ModelContainer {
@@ -75,4 +90,8 @@ enum AppContainer {
         // An in-memory store has no file to fail on.
         return try! ModelContainer(for: schema, configurations: configuration)
     }
+}
+
+extension EnvironmentValues {
+    @Entry var localJournalOnly = false
 }

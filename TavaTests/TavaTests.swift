@@ -151,6 +151,35 @@ struct PracticeStoreTests {
         return exercise
     }
 
+    @Test func failedDiskStoresNeverOpenATemporaryJournal() {
+        var attempts = 0
+        let result = AppContainer.open { _ in
+            attempts += 1
+            throw CocoaError(.fileReadUnknown)
+        }
+        #expect(result == nil)
+        #expect(attempts == 2)
+    }
+
+    @Test func localFallbackReportsUnavailableSync() {
+        var attempts = 0
+        let result = AppContainer.open { _ in
+            attempts += 1
+            if attempts == 1 { throw CocoaError(.fileReadUnknown) }
+            return container
+        }
+        #expect(result?.localOnly == true)
+        #expect(result?.store === container)
+    }
+
+    @Test func saveFailureRemainsVisibleUntilRetrySucceeds() {
+        let status = JournalSave()
+        status.attempt { throw CocoaError(.fileWriteOutOfSpace) }
+        #expect(status.failed)
+        status.attempt { try context.save() }
+        #expect(!status.failed)
+    }
+
     @Test func startingASessionTwiceReusesTheRunningOne() {
         let first = PracticeStore.startSession(in: context, now: start)
         let second = PracticeStore.startSession(in: context, now: start.addingTimeInterval(60))

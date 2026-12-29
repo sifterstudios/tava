@@ -5,6 +5,7 @@ import WeatherKit
 struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.localJournalOnly) private var localOnly
     @Environment(Metronome.self) private var metronome
     @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
     @AppStorage("autoWeather") private var autoWeather = false
@@ -65,9 +66,13 @@ struct SettingsView: View {
                 } header: {
                     Text("Your data")
                 } footer: {
-                    Text(exportFailed
-                        ? "The export couldn't be written. Try again."
-                        : "Your journal is stored on this iPhone and synced through your iCloud account. The export is a JSON file with every exercise, practice entry and check-in.")
+                    if exportFailed {
+                        Text("The export couldn't be written. Try again.")
+                    } else {
+                        Text(localOnly
+                            ? "iCloud sync is unavailable. Export a copy of your journal for safekeeping."
+                            : "Your journal is stored on this iPhone and syncs when iCloud is available. The export is a JSON file with every exercise, practice entry and check-in.")
+                    }
                 }
 
                 Section {

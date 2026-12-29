@@ -269,7 +269,7 @@ struct EntryEditor: View {
         entry.bpm = hasTempo ? bpm : nil
         entry.rating = rating
         entry.note = note
-        try? context.save()
+        context.saveJournal()
         dismiss()
     }
 }

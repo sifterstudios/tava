@@ -47,6 +47,7 @@ struct SessionView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .top) { SaveWarning() }
         .onAppear {
             // Keep the screen on: the phone sits on a stand while both hands are busy.
             UIApplication.shared.isIdleTimerDisabled = true
@@ -119,7 +120,6 @@ struct SessionView: View {
         } else {
             metronome.stop()
         }
-        try? context.save()
     }
 
     private func finishSession() {
@@ -164,7 +164,7 @@ private struct CurrentEntryCard: View {
                             } else {
                                 PracticeStore.resume(entry)
                             }
-                            try? context.save()
+                            context.saveJournal()
                         } label: {
                             Label(entry.isRunning ? "Pause" : "Resume", systemImage: entry.isRunning ? "pause.fill" : "play.fill")
                                 .font(.headline)
@@ -197,6 +197,8 @@ private struct CurrentEntryCard: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .onChange(of: entry.bpm) { context.saveJournal() }
+        .onChange(of: entry.rating) { context.saveJournal() }
     }
 
     @ViewBuilder

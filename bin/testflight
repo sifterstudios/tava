@@ -27,7 +27,10 @@ xcodebuild -project Tava.xcodeproj -scheme Tava -configuration Release \
   -destination generic/platform=iOS -archivePath "$out/Tava.xcarchive" \
   -allowProvisioningUpdates CURRENT_PROJECT_VERSION="$build" archive
 
-xcodebuild -exportArchive -archivePath "$out/Tava.xcarchive" -exportPath "$out" \
+# The export copies files with rsync and fails with "Copy failed" if a newer rsync, such
+# as Homebrew's, comes first on the PATH. Use the system one.
+env PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -exportArchive \
+  -archivePath "$out/Tava.xcarchive" -exportPath "$out" \
   -exportOptionsPlist Config/ExportOptions.plist -allowProvisioningUpdates
 
 xcrun altool --upload-app --type ios -f "$out/Tava.ipa" \

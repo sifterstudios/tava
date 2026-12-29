@@ -13,7 +13,9 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     var goalMinutes: Int
     /// Streak counted through the reported day.
     var streak: Int
-    var isRunning = false
+    /// Nil when stopped, distant future for free practice and manual routines.
+    var runningUntil: Date?
+    var isRunning: Bool { runningUntil != nil }
 
     /// The numbers as they stand on `date`. After midnight today's time is zero, and the
     /// streak is kept for one more day, until that day too passes without practice.
@@ -22,10 +24,12 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
         // A snapshot taken at the exact start still has yesterday's streak.
         let advancedStreak = isRunning && todaySeconds == 0 && date > asOf ? streak + 1 : streak
         if calendar.isDate(asOf, inSameDayAs: today) {
-            guard isRunning, date > asOf else { return self }
+            guard let runningUntil, date > asOf else { return self }
+            let through = min(date, runningUntil)
             return WidgetSnapshot(
-                asOf: date, todaySeconds: todaySeconds + date.timeIntervalSince(asOf),
-                goalMinutes: goalMinutes, streak: advancedStreak, isRunning: true)
+                asOf: through, todaySeconds: todaySeconds + through.timeIntervalSince(asOf),
+                goalMinutes: goalMinutes, streak: advancedStreak,
+                runningUntil: date < runningUntil ? runningUntil : nil)
         }
         let yesterday = calendar.date(byAdding: .day, value: -1, to: today)
         let keepsStreak = yesterday.map { calendar.isDate(asOf, inSameDayAs: $0) } == true
@@ -38,12 +42,13 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     func timelineDates(from now: Date, calendar: Calendar = .current) -> [Date] {
         guard let midnight = calendar.dateInterval(of: .day, for: now)?.end else { return [now] }
         var dates = [now]
-        if current(on: now, calendar: calendar).isRunning {
+        if let end = current(on: now, calendar: calendar).runningUntil {
             var next = now.addingTimeInterval(300)
-            while next < midnight {
+            while next < min(end, midnight) {
                 dates.append(next)
                 next = next.addingTimeInterval(300)
             }
+            if end < midnight { dates.append(end) }
         }
         dates.append(midnight)
         return dates

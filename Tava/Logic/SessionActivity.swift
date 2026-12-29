@@ -145,20 +145,35 @@ enum WidgetData {
         var practicedDays = Set<Date>()
         var seconds: TimeInterval = 0
         var latest = today
-        var running = false
+        var runningUntil: Date?
         for entry in entries {
-            let elapsed = entry.elapsed(at: now)
+            let end = timerEnd(for: entry)
+            let elapsed = entry.elapsed(at: min(now, end ?? now))
             guard elapsed > 0 || entry.isRunning else { continue }
             let day = calendar.startOfDay(for: entry.startedAt)
             if elapsed > 0 { practicedDays.insert(day) }
             guard day == today else { continue }
             seconds += elapsed
             latest = max(latest, entry.startedAt)
-            running = running || entry.isRunning
+            if let end, end > now { runningUntil = max(runningUntil ?? end, end) }
         }
         let streak = Stats.currentStreak(practicedDays: practicedDays, today: now, calendar: calendar)
         return WidgetSnapshot(
-            asOf: running ? now : latest, todaySeconds: seconds, goalMinutes: goalMinutes,
-            streak: streak, isRunning: running)
+            asOf: runningUntil == nil ? latest : now, todaySeconds: seconds, goalMinutes: goalMinutes,
+            streak: streak, runningUntil: runningUntil)
+    }
+
+    /// Match catchUpRoutine without changing the journal while the app is asleep.
+    private static func timerEnd(for entry: PracticeEntry) -> Date? {
+        guard entry.isRunning, let resumed = entry.resumedAt else { return nil }
+        guard let planned = entry.plannedSeconds, let session = entry.session,
+            session.advancesAutomatically else { return .distantFuture }
+        let boundary = resumed.addingTimeInterval(planned - entry.accumulated)
+        guard let ids = session.orderedStepIDs, ids.indices.contains(session.routinePosition),
+            let steps = session.routine?.sortedSteps else { return boundary }
+        // Follow the original order and skip removed steps, just like nextRoutineStep.
+        let remaining = Set(ids.dropFirst(session.routinePosition + 1))
+        let minutes = steps.filter { remaining.contains($0.id) }.reduce(0) { $0 + $1.minutes }
+        return boundary.addingTimeInterval(TimeInterval(minutes * 60))
     }
 }

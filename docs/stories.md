@@ -1,0 +1,81 @@
+# Experience stories
+
+Tava is a practice journal for a drummer who practises several hours most days and wants to
+see that the hours lead somewhere. Each story has an ID used in tests and pull requests.
+
+Assumptions are marked (assumption). They come from the first brief, not from watching anyone
+use the app.
+
+## S1. Log a practice session while playing
+
+I sit down at the kit with the phone on a stand. I want to start in one tap, say what I'm
+working on, and not touch the phone again until I change exercise.
+
+- From Today, "Start practice" opens the session and asks what I'm practising.
+- Picking an exercise starts its clock. The tempo starts from the last one I used for that
+  exercise, or its target if I have never logged one.
+- I can change the tempo with plus and minus, by holding either, or by tapping the beat.
+- "Start click" plays a metronome at that tempo. It keeps playing with the screen locked and
+  mixes with music from another app.
+- "Next" lets me pick the next exercise. The one I was on is saved with its time and tempo.
+- The screen stays on during a session.
+- If I leave the session screen, or the app is closed, the clock keeps counting. A bar above
+  the tab bar shows what is running and takes me back.
+- "Finish" ends the session. Anything under five seconds is dropped as a mistake.
+
+## S2. Check in on the day in a few seconds
+
+I don't want to write a diary. I want one tap for how I felt and to have the weather filled
+in for me, so I can later see whether either makes a difference.
+
+- Today shows five faces, from Rough to Great. One tap saves it; tapping the same face again
+  clears it.
+- The weather is one tap from a menu. "Use current weather" asks for my location once and,
+  from then on, fills in the weather by itself when I open the app.
+- If location is off or the weather can't be fetched, the card says so and I can still pick
+  it by hand.
+- A line of text is optional.
+- I can fill in or change the check-in for an earlier day from the Journal.
+
+## S3. See whether I'm improving
+
+After a few weeks I want to see where my time went and whether my tempos are going up.
+
+- Insights shows total time, time per day, days practised and my streak for the last week,
+  month, three months or year.
+- "Where the time went" splits the time by category, largest first.
+- "Tempo" shows the best tempo per day for one exercise, with its target as a dashed line.
+- "How you felt" and "Weather" show the average practice time and average rating for days
+  with each mood and each kind of weather. With under 14 days of check-ins the card says the
+  numbers are still thin.
+- Each exercise in the Library has its own tempo chart and history.
+
+## S4. Keep a library of what I practise
+
+- The Library lists exercises by category. A new one needs only a name and a category; a
+  target tempo and notes are optional.
+- With an empty library I can add a starter set of common drum exercises in one tap.
+- I can favourite an exercise so it comes first when I pick what to practise, and archive one
+  I no longer use without losing its history.
+- Deleting an exercise keeps the practice already logged.
+
+## S5. Fix the record afterwards
+
+- The Journal lists every day with practice or a check-in, newest first, with the month's
+  total.
+- I can add practice I did away from the phone, and change the time, tempo, rating and note
+  of any entry, or delete it.
+
+## S6. My data is mine
+
+- The journal is stored on the phone and syncs through my own iCloud account. There is no
+  Tava account and no Tava server.
+- Settings can export everything as one JSON file.
+
+## Open questions that need watching someone use it
+
+- Is one tap for "Next" enough at the kit, or does it need larger targets or a foot pedal or
+  headphone-button shortcut? (assumption: on-screen buttons are enough)
+- Are five moods the right grain, or would three be quicker? (assumption: five)
+- Do sleep and energy belong in the check-in? The first brief asked only for how the day felt
+  and the weather, so they are left out.

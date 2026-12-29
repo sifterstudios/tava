@@ -1,0 +1,132 @@
+import SwiftData
+import SwiftUI
+import WeatherKit
+
+struct SettingsView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.localJournalOnly) private var localOnly
+    @Environment(Metronome.self) private var metronome
+    @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
+    @AppStorage("autoWeather") private var autoWeather = false
+    @AppStorage("reminderOn") private var reminderOn = false
+    @AppStorage("reminderMinutes") private var reminderMinutes = 17 * 60
+    @State private var exportURL: URL?
+    @State private var exportFailed = false
+    @State private var reminderDenied = false
+    @State private var weatherLegalURL: URL?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Stepper(value: $goalMinutes, in: 5...600, step: 5) {
+                        LabeledContent("Daily goal", value: Format.duration(TimeInterval(goalMinutes * 60)))
+                    }
+                }
+
+                Section {
+                    Toggle("Daily reminder", isOn: $reminderOn)
+                    if reminderOn {
+                        DatePicker("Time", selection: reminderTime, displayedComponents: .hourAndMinute)
+                    }
+                } footer: {
+                    if reminderDenied {
+                        Text("Notifications are turned off for Tava. Allow them in the Settings app to get the reminder.")
+                    }
+                }
+
+                Section("Metronome") {
+                    Picker("Sound", selection: Binding(get: { metronome.sound }, set: { metronome.setSound($0) })) {
+                        ForEach(ClickSound.allCases) { Text($0.title).tag($0) }
+                    }
+                    Toggle("Accent the first beat", isOn: Binding(
+                        get: { metronome.accentFirstBeat }, set: { metronome.setAccentFirstBeat($0) }))
+                }
+
+                Section {
+                    Toggle("Fill in the weather automatically", isOn: $autoWeather)
+                } header: {
+                    Text("Weather")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Uses your location once a day, when you open Tava, to add the weather to your check-in. Your location is not stored.")
+                        if let weatherLegalURL {
+                            Link("Weather data from  Weather. Data sources", destination: weatherLegalURL)
+                        }
+                    }
+                }
+
+                Section {
+                    if let exportURL {
+                        ShareLink("Share export", item: exportURL)
+                    } else {
+                        Button("Export all data") { export() }
+                    }
+                } header: {
+                    Text("Your data")
+                } footer: {
+                    if exportFailed {
+                        Text("The export couldn't be written. Try again.")
+                    } else {
+                        Text(localOnly
+                            ? "iCloud sync is unavailable. Export a copy of your journal for safekeeping."
+                            : "Your journal is stored on this iPhone and syncs when iCloud is available. The export is a JSON file with every exercise, practice entry and check-in.")
+                    }
+                }
+
+                Section {
+                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .onChange(of: reminderOn) { _, _ in updateReminder() }
+            .onChange(of: reminderMinutes) { _, _ in updateReminder() }
+            .task {
+                weatherLegalURL = try? await WeatherService.shared.attribution.legalPageURL
+            }
+        }
+    }
+
+    private var reminderTime: Binding<Date> {
+        Binding(
+            get: {
+                Calendar.current.date(
+                    bySettingHour: reminderMinutes / 60, minute: reminderMinutes % 60, second: 0, of: .now) ?? .now
+            },
+            set: {
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
+                reminderMinutes = (parts.hour ?? 17) * 60 + (parts.minute ?? 0)
+            }
+        )
+    }
+
+    private func updateReminder() {
+        guard reminderOn else {
+            Reminder.cancel()
+            return
+        }
+        Task {
+            let allowed = await Reminder.schedule(hour: reminderMinutes / 60, minute: reminderMinutes % 60)
+            reminderDenied = !allowed
+            if !allowed {
+                reminderOn = false
+            }
+        }
+    }
+
+    private func export() {
+        do {
+            exportURL = try JournalExport(context: context).write()
+            exportFailed = false
+        } catch {
+            exportFailed = true
+        }
+    }
+}

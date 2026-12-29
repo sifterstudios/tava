@@ -1,0 +1,494 @@
+import Charts
+import SwiftData
+import SwiftUI
+
+// MARK: Picker
+
+/// Chooses what to practise next. Favourites come first, then the rest by category.
+struct ExercisePicker: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Query(filter: #Predicate<Exercise> { !$0.isArchived }, sort: \Exercise.name) private var exercises: [Exercise]
+    @State private var search = ""
+    @State private var isCreating = false
+
+    let onPick: (Exercise) -> Void
+
+    private var matches: [Exercise] {
+        search.isEmpty ? exercises : exercises.filter { $0.name.localizedStandardContains(search) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if exercises.isEmpty {
+                    EmptyLibrary { isCreating = true }
+                } else {
+                    List {
+                        let favourites = matches.filter(\.isFavorite)
+                        if !favourites.isEmpty {
+                            Section("Favourites") {
+                                ForEach(favourites) { row($0) }
+                            }
+                        }
+                        ForEach(ExerciseCategory.allCases) { category in
+                            let rows = matches.filter { $0.category == category && !$0.isFavorite }
+                            if !rows.isEmpty {
+                                Section(category.title) {
+                                    ForEach(rows) { row($0) }
+                                }
+                            }
+                        }
+                    }
+                    .searchable(text: $search, prompt: "Search exercises")
+                    .overlay {
+                        if matches.isEmpty {
+                            ContentUnavailableView.search(text: search)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Choose exercise")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("New exercise", systemImage: "plus") { isCreating = true }
+                }
+            }
+            .sheet(isPresented: $isCreating) {
+                ExerciseEditor(exercise: nil, suggestedName: search) { created in
+                    onPick(created)
+                    dismiss()
+                }
+            }
+        }
+    }
+
+    private func row(_ exercise: Exercise) -> some View {
+        Button {
+            onPick(exercise)
+            dismiss()
+        } label: {
+            ExerciseRow(exercise: exercise)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct ExerciseRow: View {
+    let exercise: Exercise
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: exercise.category.symbol)
+                .font(.subheadline)
+                .foregroundStyle(exercise.category.color)
+                .frame(width: 34, height: 34)
+                .background(exercise.category.color.opacity(0.15), in: .circle)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(exercise.name)
+                    .lineLimit(1)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            if exercise.isFavorite {
+                Image(systemName: "star.fill")
+                    .font(.caption)
+                    .foregroundStyle(.yellow)
+                    .accessibilityLabel("Favourite")
+            }
+        }
+        .contentShape(.rect)
+    }
+
+    private var subtitle: String? {
+        let last = PracticeStore.lastBPM(for: exercise)
+        switch (last, exercise.targetBPM) {
+        case let (last?, target?): return "\(last) BPM, target \(target)"
+        case let (last?, nil): return "\(last) BPM"
+        case let (nil, target?): return "Target \(target) BPM"
+        case (nil, nil): return nil
+        }
+    }
+}
+
+struct EmptyLibrary: View {
+    @Environment(\.modelContext) private var context
+    let onCreate: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("No exercises yet", systemImage: "music.note.list")
+        } description: {
+            Text("Add what you practise, or start from a set of common drum exercises and change them to fit.")
+        } actions: {
+            Button("Add starter exercises") {
+                PracticeStore.addStarterExercises(to: context)
+            }
+            .buttonStyle(.glassProminent)
+            Button("New exercise", action: onCreate)
+        }
+    }
+}
+
+// MARK: Editor
+
+struct ExerciseEditor: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var category: ExerciseCategory
+    @State private var hasTarget: Bool
+    @State private var target: Int
+    @State private var notes: String
+    @FocusState private var isNameFocused: Bool
+
+    let exercise: Exercise?
+    let onSave: (Exercise) -> Void
+
+    init(exercise: Exercise?, suggestedName: String = "", onSave: @escaping (Exercise) -> Void = { _ in }) {
+        self.exercise = exercise
+        self.onSave = onSave
+        _name = State(initialValue: exercise?.name ?? suggestedName)
+        _category = State(initialValue: exercise?.category ?? .rudiments)
+        _hasTarget = State(initialValue: exercise?.targetBPM != nil)
+        _target = State(initialValue: exercise?.targetBPM ?? 120)
+        _notes = State(initialValue: exercise?.notes ?? "")
+    }
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $name)
+                        .focused($isNameFocused)
+                    Picker("Category", selection: $category) {
+                        ForEach(ExerciseCategory.allCases) { category in
+                            Label(category.title, systemImage: category.symbol).tag(category)
+                        }
+                    }
+                }
+                Section {
+                    Toggle("Target tempo", isOn: $hasTarget.animation())
+                    if hasTarget {
+                        Stepper(value: $target, in: Metronome.bpmRange, step: 5) {
+                            Text("\(target) BPM")
+                                .monospacedDigit()
+                        }
+                    }
+                } footer: {
+                    Text("The tempo you're working towards. It shows as a line in the tempo chart.")
+                }
+                Section("Notes") {
+                    TextField("Sticking, book and page, things to watch", text: $notes, axis: .vertical)
+                        .lineLimit(2...6)
+                }
+            }
+            .navigationTitle(exercise == nil ? "New exercise" : "Edit exercise")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                        .disabled(trimmedName.isEmpty)
+                }
+            }
+            .onAppear {
+                if exercise == nil { isNameFocused = true }
+            }
+        }
+    }
+
+    private func save() {
+        let saved: Exercise
+        if let exercise {
+            exercise.name = trimmedName
+            exercise.category = category
+            saved = exercise
+        } else {
+            saved = Exercise(name: trimmedName, category: category)
+            context.insert(saved)
+        }
+        saved.targetBPM = hasTarget ? target : nil
+        saved.notes = notes
+        context.saveJournal()
+        onSave(saved)
+        dismiss()
+    }
+}
+
+// MARK: Library
+
+struct LibraryView: View {
+    @Environment(\.modelContext) private var context
+    @Query(sort: \Exercise.name) private var exercises: [Exercise]
+    @State private var search = ""
+    @State private var isCreating = false
+
+    private var matches: [Exercise] {
+        search.isEmpty ? exercises : exercises.filter { $0.name.localizedStandardContains(search) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if exercises.isEmpty {
+                    EmptyLibrary { isCreating = true }
+                } else {
+                    List {
+                        ForEach(ExerciseCategory.allCases) { category in
+                            let rows = matches.filter { $0.category == category && !$0.isArchived }
+                            if !rows.isEmpty {
+                                Section(category.title) {
+                                    ForEach(rows) { row($0) }
+                                }
+                            }
+                        }
+                        let archived = matches.filter(\.isArchived)
+                        if !archived.isEmpty {
+                            Section("Archived") {
+                                ForEach(archived) { row($0) }
+                            }
+                        }
+                    }
+                    .searchable(text: $search, prompt: "Search exercises")
+                    .overlay {
+                        if matches.isEmpty {
+                            ContentUnavailableView.search(text: search)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Library")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("New exercise", systemImage: "plus") { isCreating = true }
+                }
+            }
+            .sheet(isPresented: $isCreating) {
+                ExerciseEditor(exercise: nil)
+            }
+            .navigationDestination(for: Exercise.self) { exercise in
+                ExerciseDetailView(exercise: exercise)
+            }
+        }
+    }
+
+    private func row(_ exercise: Exercise) -> some View {
+        NavigationLink(value: exercise) {
+            ExerciseRow(exercise: exercise)
+        }
+        .swipeActions(edge: .leading) {
+            Button(exercise.isFavorite ? "Unfavourite" : "Favourite", systemImage: exercise.isFavorite ? "star.slash" : "star") {
+                exercise.isFavorite.toggle()
+                context.saveJournal()
+            }
+            .tint(.yellow)
+        }
+        .swipeActions(edge: .trailing) {
+            Button(exercise.isArchived ? "Restore" : "Archive", systemImage: exercise.isArchived ? "tray.and.arrow.up" : "archivebox") {
+                exercise.isArchived.toggle()
+                context.saveJournal()
+            }
+            .tint(.gray)
+        }
+    }
+}
+
+// MARK: Detail
+
+struct ExerciseDetailView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
+    @State private var isEditing = false
+    @State private var isConfirmingDelete = false
+    @State private var editingEntry: PracticeEntry?
+
+    let exercise: Exercise
+
+    var body: some View {
+        let now = Date.now
+        let entries = (exercise.entries ?? []).sorted { $0.startedAt > $1.startedAt }
+        let samples = entries.map { $0.sample(at: now) }
+        let series = Stats.bpmSeries(samples, exerciseID: exercise.id, calendar: .current)
+        let total = samples.reduce(0) { $0 + $1.seconds }
+
+        List {
+            Section {
+                HStack {
+                    StatTile(title: "Total time", value: Format.duration(total))
+                    StatTile(title: "Best tempo", value: series.map(\.bpm).max().map { "\($0)" } ?? "–")
+                    StatTile(title: "Times", value: "\(entries.count)")
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+
+            Section("Tempo") {
+                if series.isEmpty {
+                    Text("Log a tempo while practising this and the progress shows here.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    BPMChart(series: series, target: exercise.targetBPM)
+                        .frame(height: 200)
+                        .padding(.vertical, 8)
+                }
+            }
+
+            if !exercise.notes.isEmpty {
+                Section("Notes") {
+                    Text(exercise.notes)
+                }
+            }
+
+            if !entries.isEmpty {
+                Section("History") {
+                    ForEach(entries.prefix(30)) { entry in
+                        Button {
+                            editingEntry = entry
+                        } label: {
+                            HStack {
+                                Text(entry.startedAt.formatted(.dateTime.day().month().year()))
+                                Spacer()
+                                if let bpm = entry.bpm {
+                                    Text("\(bpm) BPM")
+                                        .foregroundStyle(Color.tavaViolet)
+                                }
+                                Text(Format.duration(entry.elapsed(at: now)))
+                                    .foregroundStyle(.secondary)
+                                    .frame(minWidth: 56, alignment: .trailing)
+                            }
+                            .font(.subheadline.monospacedDigit())
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!entry.isFinished)
+                    }
+                }
+            }
+
+            Section {
+                Button("Delete exercise", role: .destructive) { isConfirmingDelete = true }
+            } footer: {
+                Text("Practice already logged stays in the journal.")
+            }
+        }
+        .navigationTitle(exercise.name)
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Edit") { isEditing = true }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button {
+                app.practise(exercise, context: context)
+            } label: {
+                Label("Practise now", systemImage: "play.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+            }
+            .buttonStyle(.glassProminent)
+            .controlSize(.large)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+        }
+        .sheet(isPresented: $isEditing) {
+            ExerciseEditor(exercise: exercise)
+        }
+        .sheet(item: $editingEntry) { entry in
+            EntryEditor(entry: entry)
+        }
+        .confirmationDialog("Delete \(exercise.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+            Button("Delete exercise", role: .destructive) {
+                context.delete(exercise)
+                context.saveJournal()
+                dismiss()
+            }
+        } message: {
+            Text("Practice already logged stays in the journal.")
+        }
+    }
+}
+
+struct StatTile: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.title3.weight(.bold))
+                .fontDesign(.rounded)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Highest tempo per day for one exercise, with the target as a dashed line.
+struct BPMChart: View {
+    let series: [BPMPoint]
+    let target: Int?
+
+    var body: some View {
+        let values = series.map(\.bpm) + (target.map { [$0] } ?? [])
+        let low = (values.min() ?? 60) - 8
+        let high = (values.max() ?? 120) + 8
+        Chart {
+            ForEach(series) { point in
+                LineMark(x: .value("Day", point.day, unit: .day), y: .value("BPM", point.bpm))
+                    .interpolationMethod(.monotone)
+                    .foregroundStyle(Color.tavaViolet)
+                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                if series.count <= 40 {
+                    PointMark(x: .value("Day", point.day, unit: .day), y: .value("BPM", point.bpm))
+                        .symbolSize(28)
+                        .foregroundStyle(Color.tavaViolet)
+                }
+            }
+            if let target {
+                RuleMark(y: .value("Target", target))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    .foregroundStyle(.secondary)
+                    .annotation(position: .top, alignment: .trailing) {
+                        Text("Target \(target)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+            }
+        }
+        .chartYScale(domain: low...high)
+        .chartYAxis {
+            AxisMarks(position: .leading, values: .automatic(desiredCount: 4))
+        }
+        .accessibilityLabel("Tempo over time")
+        .accessibilityValue(summary)
+    }
+
+    private var summary: String {
+        guard let first = series.first, let last = series.last else { return "No data" }
+        return "From \(first.bpm) to \(last.bpm) beats per minute"
+    }
+}

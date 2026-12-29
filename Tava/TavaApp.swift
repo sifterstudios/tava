@@ -1,0 +1,102 @@
+import SwiftData
+import SwiftUI
+
+@main
+struct TavaApp: App {
+    @State private var journal = AppContainer.make()
+    @State private var app = AppModel()
+    @State private var metronome = Metronome()
+    @State private var weather = WeatherProvider()
+
+    var body: some Scene {
+        WindowGroup {
+            if let journal {
+                RootView()
+                    .modelContainer(journal.store)
+                    .environment(\.localJournalOnly, journal.localOnly)
+                    .environment(app)
+                    .environment(metronome)
+                    .environment(weather)
+            } else {
+                ContentUnavailableView {
+                    Label("Couldn’t open your journal", systemImage: "externaldrive.badge.exclamationmark")
+                } description: {
+                    Text("Check the free space on this iPhone and try again. Don’t delete the app. It may contain unsynced practice.")
+                } actions: {
+                    Button("Try again") { journal = AppContainer.make() }
+                }
+            }
+        }
+    }
+}
+
+@Observable
+final class AppModel {
+    enum Tab: Hashable {
+        case today, journal, library, insights
+    }
+
+    var tab: Tab = .today
+    var isSessionPresented = false
+
+    init() {
+        // Lets screenshots and UI tests open on a given tab.
+        switch UserDefaults.standard.string(forKey: "startTab") {
+        case "journal": tab = .journal
+        case "library": tab = .library
+        case "insights": tab = .insights
+        default: break
+        }
+    }
+
+    /// Starts timing an exercise, opening a session if none is running, and shows it.
+    func practise(_ exercise: Exercise, context: ModelContext) {
+        let session = PracticeStore.startSession(in: context)
+        PracticeStore.startEntry(for: exercise, in: session, context: context)
+        isSessionPresented = true
+    }
+}
+
+struct AppContainer {
+    let store: ModelContainer
+    let localOnly: Bool
+
+    static let schema = Schema([Exercise.self, PracticeSession.self, PracticeEntry.self, DayLog.self])
+
+    static func make() -> AppContainer? {
+        if ProcessInfo.processInfo.arguments.contains("-demoData") {
+            let container = inMemory()
+            DemoData.seed(into: container.mainContext)
+            return AppContainer(store: container, localOnly: true)
+        }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-initCloudKitSchema") {
+            CloudSchema.initialize()
+        }
+        #endif
+        return open { database in
+            try ModelContainer(
+                for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: database))
+        }
+    }
+
+    /// Both attempts use the same on-disk store. Never accept real entries into a temporary journal.
+    static func open(using makeStore: (ModelConfiguration.CloudKitDatabase) throws -> ModelContainer) -> AppContainer? {
+        if let synced = try? makeStore(.automatic) {
+            return AppContainer(store: synced, localOnly: false)
+        }
+        guard let local = try? makeStore(.none) else { return nil }
+        return AppContainer(store: local, localOnly: true)
+    }
+
+    static func inMemory() -> ModelContainer {
+        let configuration = ModelConfiguration(
+            schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        // An in-memory store has no file to fail on.
+        return try! ModelContainer(for: schema, configurations: configuration)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var localJournalOnly = false
+}

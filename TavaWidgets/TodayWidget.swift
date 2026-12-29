@@ -21,7 +21,7 @@ struct TodayEntry: TimelineEntry {
 
 struct TodayProvider: TimelineProvider {
     private static let sample = WidgetSnapshot(
-        day: Calendar.current.startOfDay(for: .now), todaySeconds: 45 * 60, goalMinutes: 60, streak: 5)
+        asOf: Calendar.current.startOfDay(for: .now), todaySeconds: 45 * 60, goalMinutes: 60, streak: 5)
 
     func placeholder(in context: Context) -> TodayEntry {
         TodayEntry(date: .now, snapshot: Self.sample)
@@ -31,20 +31,19 @@ struct TodayProvider: TimelineProvider {
         completion(TodayEntry(date: .now, snapshot: context.isPreview ? Self.sample : stored(on: .now)))
     }
 
-    /// One entry for now and one for midnight, when today's time goes back to zero.
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodayEntry>) -> Void) {
         let now = Date.now
         let calendar = Calendar.current
-        var entries = [TodayEntry(date: now, snapshot: stored(on: now))]
-        if let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) {
-            entries.append(TodayEntry(date: midnight, snapshot: stored(on: midnight)))
+        let snapshot = stored(on: now)
+        let entries = snapshot.timelineDates(from: now, calendar: calendar).map { date in
+            TodayEntry(date: date, snapshot: snapshot.current(on: date, calendar: calendar))
         }
         completion(Timeline(entries: entries, policy: .atEnd))
     }
 
     private func stored(on date: Date) -> WidgetSnapshot {
         let empty = WidgetSnapshot(
-            day: Calendar.current.startOfDay(for: date), todaySeconds: 0, goalMinutes: 60, streak: 0)
+            asOf: Calendar.current.startOfDay(for: date), todaySeconds: 0, goalMinutes: 60, streak: 0)
         return (WidgetSnapshot.load() ?? empty).current(on: date)
     }
 }
@@ -54,27 +53,41 @@ struct TodayWidgetView: View {
     let snapshot: WidgetSnapshot
 
     var body: some View {
+        let duration = SharedFormat.duration(snapshot.todaySeconds)
+        let goal = SharedFormat.duration(Double(snapshot.goalMinutes * 60))
+        let streak = "\(snapshot.streak)-day streak"
         switch family {
         case .accessoryCircular:
             Gauge(value: snapshot.progress) {
                 Image(systemName: "music.note")
             } currentValueLabel: {
-                Text(SharedFormat.duration(snapshot.todaySeconds))
+                VStack(spacing: 0) {
+                    Text(duration)
+                    HStack(spacing: 1) {
+                        Image(systemName: "flame.fill")
+                        Text("\(snapshot.streak)")
+                    }
+                    .font(.caption2)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             }
             .gaugeStyle(.accessoryCircularCapacity)
             .accessibilityLabel("Practice today")
-            .accessibilityValue(SharedFormat.duration(snapshot.todaySeconds))
+            .accessibilityValue("\(duration) of \(goal), \(streak)")
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
-                Label("Tava", systemImage: "music.note")
+                Label(streak, systemImage: "flame.fill")
                     .font(.caption.weight(.semibold))
-                Text("\(SharedFormat.duration(snapshot.todaySeconds)) of \(SharedFormat.duration(Double(snapshot.goalMinutes * 60)))")
+                Text("\(duration) of \(goal)")
                     .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Gauge(value: snapshot.progress) { EmptyView() }
                     .gaugeStyle(.accessoryLinearCapacity)
             }
         default:
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 3) {
                 ZStack {
                     Circle()
                         .stroke(Color.tavaTeal.opacity(0.2), lineWidth: 9)
@@ -86,21 +99,21 @@ struct TodayWidgetView: View {
                         .font(.headline)
                         .foregroundStyle(Color.tavaTeal)
                 }
-                .frame(width: 58, height: 58)
+                .frame(width: 48, height: 48)
                 Spacer(minLength: 0)
-                Text(SharedFormat.duration(snapshot.todaySeconds))
+                Text(duration)
                     .font(.system(.title, design: .rounded).weight(.bold))
-                    .minimumScaleFactor(0.7)
+                Text("of \(goal) today")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 if snapshot.streak > 0 {
-                    Label("\(snapshot.streak)-day streak", systemImage: "flame.fill")
+                    Label(streak, systemImage: "flame.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.orange)
-                } else {
-                    Text("of \(SharedFormat.duration(Double(snapshot.goalMinutes * 60))) today")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
         }

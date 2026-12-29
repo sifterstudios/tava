@@ -6,22 +6,47 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     static let appGroup = "group.no.sifterstudios.tava"
     private static let key = "widgetSnapshot"
 
-    /// Start of the day the numbers are for.
-    var day: Date
+    /// A practice timestamp on the reported day, or the measurement time while running.
+    /// Using the entry time instead of midnight avoids rolling back a day on a westward trip.
+    var asOf: Date
     var todaySeconds: TimeInterval
     var goalMinutes: Int
-    /// Streak counted through `day`.
+    /// Streak counted through the reported day.
     var streak: Int
+    var isRunning = false
 
     /// The numbers as they stand on `date`. After midnight today's time is zero, and the
     /// streak is kept for one more day, until that day too passes without practice.
     func current(on date: Date, calendar: Calendar = .current) -> WidgetSnapshot {
         let today = calendar.startOfDay(for: date)
-        if calendar.isDate(day, inSameDayAs: today) { return self }
+        // A snapshot taken at the exact start still has yesterday's streak.
+        let advancedStreak = isRunning && todaySeconds == 0 && date > asOf ? streak + 1 : streak
+        if calendar.isDate(asOf, inSameDayAs: today) {
+            guard isRunning, date > asOf else { return self }
+            return WidgetSnapshot(
+                asOf: date, todaySeconds: todaySeconds + date.timeIntervalSince(asOf),
+                goalMinutes: goalMinutes, streak: advancedStreak, isRunning: true)
+        }
         let yesterday = calendar.date(byAdding: .day, value: -1, to: today)
-        let practisedOnDay = todaySeconds > 0
-        let keepsStreak = yesterday.map { calendar.isDate(day, inSameDayAs: $0) } == true && practisedOnDay
-        return WidgetSnapshot(day: today, todaySeconds: 0, goalMinutes: goalMinutes, streak: keepsStreak ? streak : 0)
+        let keepsStreak = yesterday.map { calendar.isDate(asOf, inSameDayAs: $0) } == true
+            && (todaySeconds > 0 || isRunning)
+        return WidgetSnapshot(
+            asOf: today, todaySeconds: 0, goalMinutes: goalMinutes, streak: keepsStreak ? advancedStreak : 0)
+    }
+
+    /// Advance a running total without waking the app or requesting a reload each time.
+    func timelineDates(from now: Date, calendar: Calendar = .current) -> [Date] {
+        guard let midnight = calendar.dateInterval(of: .day, for: now)?.end else { return [now] }
+        var dates = [now]
+        if current(on: now, calendar: calendar).isRunning {
+            var next = now.addingTimeInterval(300)
+            while next < midnight {
+                dates.append(next)
+                next = next.addingTimeInterval(300)
+            }
+        }
+        dates.append(midnight)
+        return dates
     }
 
     var progress: Double {
@@ -36,8 +61,9 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// Returns true if the stored numbers changed.
     @discardableResult
     func save(to defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) -> Bool {
-        guard Self.load(from: defaults) != self, let data = try? JSONEncoder().encode(self) else { return false }
-        defaults?.set(data, forKey: Self.key)
+        guard let defaults, Self.load(from: defaults) != self,
+              let data = try? JSONEncoder().encode(self) else { return false }
+        defaults.set(data, forKey: Self.key)
         return true
     }
 }

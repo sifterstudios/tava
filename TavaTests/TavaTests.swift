@@ -1258,41 +1258,78 @@ struct WidgetAndActivityTests {
         #expect(SessionActivity.presentation(for: session) == nil)
     }
 
-    @Test func theWidgetNumbersComeFromTheJournal() {
+    @Test func theWidgetNumbersComeFromTheJournal() throws {
         let exercise = Exercise(name: "Shuffle", category: .grooves)
         context.insert(exercise)
         for day in [8, 9, 10] {
             PracticeStore.logPast(
                 exercise: exercise, start: date(day), minutes: 20 + day, bpm: nil, rating: nil, context: context)
         }
-        let snapshot = WidgetData.snapshot(in: context, goalMinutes: 60, now: date(10, hour: 20), calendar: calendar)
+        let snapshot = try WidgetData.snapshot(in: context, goalMinutes: 60, now: date(10, hour: 20), calendar: calendar)
         #expect(snapshot.todaySeconds == 1800)
         #expect(snapshot.streak == 3)
         #expect(snapshot.progress == 0.5)
     }
 
+    @Test func widgetAdvancesOnlyWhileRunningAndStopsAtLocalMidnight() throws {
+        let exercise = Exercise(name: "Shuffle", category: .grooves)
+        context.insert(exercise)
+        let session = PracticeStore.startSession(in: context, now: start)
+        let entry = PracticeStore.startEntry(for: exercise, in: session, context: context, now: start)
+        let initial = try WidgetData.snapshot(in: context, goalMinutes: 60, now: start, calendar: calendar)
+        #expect(initial.streak == 0)
+        let now = start.addingTimeInterval(60)
+        #expect(initial.current(on: now, calendar: calendar).streak == 1)
+        let running = try WidgetData.snapshot(in: context, goalMinutes: 60, now: now, calendar: calendar)
+        let dates = running.timelineDates(from: now, calendar: calendar)
+        #expect(dates.first == now)
+        #expect(dates.last == date(11, hour: 0))
+        #expect(running.current(on: dates[1], calendar: calendar).todaySeconds == 360)
+        let tomorrow = running.current(on: date(11, hour: 0), calendar: calendar)
+        #expect(tomorrow.todaySeconds == 0)
+        #expect(!tomorrow.isRunning)
+        #expect(tomorrow.streak == 1)
+
+        PracticeStore.pause(entry, now: now)
+        let paused = try WidgetData.snapshot(in: context, goalMinutes: 60, now: now, calendar: calendar)
+        #expect(paused.timelineDates(from: now, calendar: calendar) == [now, date(11, hour: 0)])
+        #expect(paused.current(on: dates[1], calendar: calendar).todaySeconds == 60)
+    }
+
+    @Test func aWestwardTimeZoneChangeDoesNotLoseAfternoonPractice() throws {
+        let exercise = Exercise(name: "Shuffle", category: .grooves)
+        context.insert(exercise)
+        PracticeStore.logPast(exercise: exercise, start: start, minutes: 10, bpm: nil, rating: nil, context: context)
+        let now = date(10, hour: 16)
+        let snapshot = try WidgetData.snapshot(in: context, goalMinutes: 60, now: now, calendar: calendar)
+        var london = calendar
+        london.timeZone = try #require(TimeZone(identifier: "Europe/London"))
+        #expect(snapshot.current(on: now, calendar: london).todaySeconds == 600)
+    }
+
     @Test func afterMidnightTheWidgetStartsTheDayAtZeroAndKeepsTheStreakOneDay() {
         let snapshot = WidgetSnapshot(
-            day: calendar.startOfDay(for: date(10)), todaySeconds: 3600, goalMinutes: 60, streak: 4)
+            asOf: calendar.startOfDay(for: date(10)), todaySeconds: 3600, goalMinutes: 60, streak: 4)
         #expect(snapshot.current(on: date(10, hour: 23), calendar: calendar) == snapshot)
 
         let nextDay = snapshot.current(on: date(11, hour: 1), calendar: calendar)
         #expect(nextDay.todaySeconds == 0)
         #expect(nextDay.streak == 4)
-        #expect(nextDay.day == calendar.startOfDay(for: date(11)))
+        #expect(nextDay.asOf == calendar.startOfDay(for: date(11)))
 
         #expect(snapshot.current(on: date(12, hour: 1), calendar: calendar).streak == 0)
     }
 
     @Test func aDayWithoutPracticeDoesNotCarryAStreakForward() {
         let rest = WidgetSnapshot(
-            day: calendar.startOfDay(for: date(10)), todaySeconds: 0, goalMinutes: 60, streak: 4)
+            asOf: calendar.startOfDay(for: date(10)), todaySeconds: 0, goalMinutes: 60, streak: 4)
         #expect(rest.current(on: date(11), calendar: calendar).streak == 0)
     }
 
     @Test func theSnapshotIsOnlyRewrittenWhenItChanges() {
         let defaults = UserDefaults(suiteName: "WidgetTests-\(UUID())")!
-        let snapshot = WidgetSnapshot(day: date(10), todaySeconds: 60, goalMinutes: 60, streak: 1)
+        let snapshot = WidgetSnapshot(asOf: date(10), todaySeconds: 60, goalMinutes: 60, streak: 1)
+        #expect(!snapshot.save(to: nil))
         #expect(snapshot.save(to: defaults))
         #expect(!snapshot.save(to: defaults))
         #expect(WidgetSnapshot.load(from: defaults) == snapshot)

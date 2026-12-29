@@ -115,7 +115,11 @@ struct SessionActivitySync: ViewModifier {
                 writeSnapshot()
             }
             .onChange(of: presentation?.sessionID) { writeSnapshot() }
+            .onChange(of: presentation?.state.runningSince) { writeSnapshot() }
             .onChange(of: goalMinutes) { writeSnapshot() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                writeSnapshot()
+            }
             .onOpenURL { url in
                 if url.scheme == "tava", url.host() == "session", PracticeStore.activeSession(in: context) != nil {
                     app.isSessionPresented = true
@@ -124,8 +128,8 @@ struct SessionActivitySync: ViewModifier {
     }
 
     private func writeSnapshot() {
-        let snapshot = WidgetData.snapshot(in: context, goalMinutes: goalMinutes)
-        if snapshot.save() {
+        // A failed fetch shouldn't replace a valid snapshot with an empty day.
+        if let snapshot = try? WidgetData.snapshot(in: context, goalMinutes: goalMinutes), snapshot.save() {
             WidgetCenter.shared.reloadAllTimelines()
         }
     }
@@ -135,13 +139,26 @@ enum WidgetData {
     /// Today's time and the streak, from the journal.
     static func snapshot(
         in context: ModelContext, goalMinutes: Int, now: Date = .now, calendar: Calendar = .current
-    ) -> WidgetSnapshot {
-        let entries = (try? context.fetch(FetchDescriptor<PracticeEntry>())) ?? []
-        let samples = entries.map { $0.sample(at: now) }
+    ) throws -> WidgetSnapshot {
+        let entries = try context.fetch(FetchDescriptor<PracticeEntry>())
         let today = calendar.startOfDay(for: now)
-        let todaySeconds = Stats.secondsByDay(samples, calendar: calendar)[today] ?? 0
-        let streak = Stats.currentStreak(
-            practicedDays: Stats.practicedDays(samples, calendar: calendar), today: now, calendar: calendar)
-        return WidgetSnapshot(day: today, todaySeconds: todaySeconds, goalMinutes: goalMinutes, streak: streak)
+        var practicedDays = Set<Date>()
+        var seconds: TimeInterval = 0
+        var latest = today
+        var running = false
+        for entry in entries {
+            let elapsed = entry.elapsed(at: now)
+            guard elapsed > 0 || entry.isRunning else { continue }
+            let day = calendar.startOfDay(for: entry.startedAt)
+            if elapsed > 0 { practicedDays.insert(day) }
+            guard day == today else { continue }
+            seconds += elapsed
+            latest = max(latest, entry.startedAt)
+            running = running || entry.isRunning
+        }
+        let streak = Stats.currentStreak(practicedDays: practicedDays, today: now, calendar: calendar)
+        return WidgetSnapshot(
+            asOf: running ? now : latest, todaySeconds: seconds, goalMinutes: goalMinutes,
+            streak: streak, isRunning: running)
     }
 }

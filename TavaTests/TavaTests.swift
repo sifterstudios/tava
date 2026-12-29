@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import SwiftData
 import Testing
@@ -187,6 +188,28 @@ struct PracticeStoreTests {
         #expect(PracticeStore.activeSession(in: context) === first)
     }
 
+    @Test func syncedSessionsUseTheSameOrderForDisplayAndEditing() throws {
+        let older = PracticeSession(startedAt: start)
+        let newer = PracticeSession(startedAt: start.addingTimeInterval(10))
+        context.insert(older)
+        context.insert(newer)
+        try context.save()
+        let sessions = try context.fetch(PracticeStore.activeSessions)
+        #expect(sessions.first === newer)
+        #expect(PracticeStore.startSession(in: context) === newer)
+        #expect(sessions.last === older)
+    }
+
+    @Test func libraryStartIsImmediatelyVisibleToAnotherContext() throws {
+        let item = exercise()
+        AppModel().practise(item, context: context)
+        let reopened = ModelContext(container)
+        let session = try #require(PracticeStore.activeSession(in: reopened))
+        let current = try #require(PracticeStore.currentEntry(of: session))
+        #expect(current.exerciseName == item.name)
+        #expect(current.isRunning)
+    }
+
     @Test func timerCountsOnlyWhileRunning() {
         let session = PracticeStore.startSession(in: context, now: start)
         let entry = PracticeStore.startEntry(for: exercise(), in: session, context: context, now: start)
@@ -329,6 +352,33 @@ struct PracticeStoreTests {
 
 @MainActor
 struct MetronomeTests {
+    @Test func sessionTempoReplacesStandaloneTempo() {
+        let metronome = Metronome(defaults: UserDefaults(suiteName: "MetronomeTests-\(UUID())")!)
+        metronome.setBPM(90)
+        metronome.followSessionTempo(132)
+        #expect(metronome.bpm == 132)
+        #expect(!metronome.isPlaying)
+    }
+
+    @Test func barPlacesAccentsAtRoundedFrameOffsetsWithSilenceBetween() throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2))
+        let click = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1))
+        click.frameLength = 1
+        let source = try #require(click.floatChannelData)
+        source[0][0] = 1
+        source[1][0] = 0.5
+        let bar = try #require(Metronome.renderBar(click: click, bpm: 137, beats: 3, accentFirstBeat: true))
+        let samples = try #require(bar.floatChannelData)
+        let frames = 44100.0 * 60 / 137
+        #expect(bar.frameLength == UInt32((frames * 3).rounded()))
+        #expect(samples[0][0] == 1)
+        #expect(samples[0][1] == 0)
+        #expect(samples[0][Int(frames.rounded())] == 0.5)
+        #expect(samples[1][Int((2 * frames).rounded())] == 0.25)
+        #expect(samples[1][Int(bar.frameLength) - 1] == 0)
+        #expect(Metronome.renderBar(click: click, bpm: 0, beats: 3, accentFirstBeat: false) == nil)
+    }
+
     @Test func tempoComesFromTheAverageGapBetweenTaps() {
         let taps = [0, 0.5, 1.0, 1.5].map { Date(timeIntervalSinceReferenceDate: $0) }
         #expect(Metronome.tempo(fromTaps: taps) == 120)

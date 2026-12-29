@@ -3,7 +3,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
-    @Query(filter: #Predicate<PracticeSession> { $0.endedAt == nil }) private var activeSessions: [PracticeSession]
+    @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
 
     var body: some View {
         @Bindable var app = app

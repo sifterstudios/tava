@@ -7,7 +7,7 @@ struct TodayView: View {
     @Environment(AppModel.self) private var app
     @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
     @Query(sort: \PracticeEntry.startedAt, order: .reverse) private var entries: [PracticeEntry]
-    @Query(filter: #Predicate<PracticeSession> { $0.endedAt == nil }) private var activeSessions: [PracticeSession]
+    @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
     @State private var isMetronomePresented = false
     @State private var isSettingsPresented = false
     @State private var editing: PracticeEntry?

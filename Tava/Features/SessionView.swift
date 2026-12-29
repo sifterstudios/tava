@@ -7,7 +7,7 @@ struct SessionView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(Metronome.self) private var metronome
-    @Query(filter: #Predicate<PracticeSession> { $0.endedAt == nil }) private var activeSessions: [PracticeSession]
+    @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
     @State private var isPickerPresented = false
     @State private var finishedCount = 0
 
@@ -54,6 +54,11 @@ struct SessionView: View {
             if let session, session.sortedEntries.isEmpty {
                 isPickerPresented = true
             }
+        }
+        // Also covers Practise now from the Library and returning from the standalone click.
+        .onChange(of: session.flatMap { PracticeStore.currentEntry(of: $0) }?.bpm, initial: true) {
+            _, tempo in
+            metronome.followSessionTempo(tempo)
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
@@ -113,13 +118,8 @@ struct SessionView: View {
 
     private func start(_ exercise: Exercise) {
         guard let session else { return }
-        let entry = PracticeStore.startEntry(for: exercise, in: session, context: context)
+        PracticeStore.startEntry(for: exercise, in: session, context: context)
         finishedCount += 1
-        if let bpm = entry.bpm {
-            metronome.setBPM(bpm)
-        } else {
-            metronome.stop()
-        }
     }
 
     private func finishSession() {

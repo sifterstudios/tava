@@ -21,6 +21,7 @@ final class Metronome {
     @ObservationIgnored private var barFrames: AVAudioFramePosition = 0
     @ObservationIgnored private var taps: [Date] = []
     @ObservationIgnored private var interruptionTask: Task<Void, Never>?
+    @ObservationIgnored private var configurationTask: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -28,7 +29,7 @@ final class Metronome {
         let storedBPM = defaults.integer(forKey: "metronome.bpm")
         bpm = storedBPM == 0 ? 100 : Self.clamp(storedBPM)
         let storedBeats = defaults.integer(forKey: "metronome.beats")
-        beatsPerBar = storedBeats == 0 ? 4 : storedBeats
+        beatsPerBar = (1...12).contains(storedBeats) ? storedBeats : 4
         accentFirstBeat = defaults.object(forKey: "metronome.accent") as? Bool ?? true
         sound = ClickSound(rawValue: defaults.string(forKey: "metronome.sound") ?? "") ?? .wood
     }
@@ -38,6 +39,14 @@ final class Metronome {
     }
 
     // MARK: Settings
+
+    func followSessionTempo(_ tempo: Int?) {
+        if let tempo {
+            setBPM(tempo)
+        } else if isPlaying {
+            stop()
+        }
+    }
 
     func setBPM(_ value: Int) {
         let clamped = Self.clamp(value)
@@ -112,7 +121,7 @@ final class Metronome {
             if !engine.isRunning {
                 try engine.start()
             }
-            schedule(click)
+            try schedule(click)
             player.play()
             isPlaying = true
             observeInterruptions()
@@ -122,7 +131,11 @@ final class Metronome {
     }
 
     func stop() {
-        player.stop()
+        interruptionTask?.cancel()
+        interruptionTask = nil
+        configurationTask?.cancel()
+        configurationTask = nil
+        if isWired { player.stop() }
         if engine.isRunning {
             engine.stop()
         }
@@ -141,16 +154,23 @@ final class Metronome {
     }
 
     private func restartIfPlaying() {
-        guard isPlaying, let click = try? loadClick() else { return }
-        player.stop()
-        schedule(click)
-        player.play()
+        guard isPlaying else { return }
+        // A route change can stop the engine before its notification reaches the main actor.
+        guard engine.isRunning else { return stop() }
+        do {
+            let click = try loadClick()
+            player.stop()
+            try schedule(click)
+            player.play()
+        } catch {
+            stop()
+        }
     }
 
-    private func schedule(_ click: AVAudioPCMBuffer) {
+    private func schedule(_ click: AVAudioPCMBuffer) throws {
         guard let bar = Self.renderBar(
             click: click, bpm: bpm, beats: beatsPerBar, accentFirstBeat: accentFirstBeat)
-        else { return }
+        else { throw CocoaError(.fileReadCorruptFile) }
         framesPerBeat = click.format.sampleRate * 60 / Double(bpm)
         barFrames = AVAudioFramePosition(bar.frameLength)
         player.scheduleBuffer(bar, at: nil, options: .loops)
@@ -160,6 +180,8 @@ final class Metronome {
     static func renderBar(
         click: AVAudioPCMBuffer, bpm: Int, beats: Int, accentFirstBeat: Bool
     ) -> AVAudioPCMBuffer? {
+        guard bpmRange.contains(bpm), (1...12).contains(beats),
+            !click.format.isInterleaved, click.frameLength > 0 else { return nil }
         let framesPerBeat = click.format.sampleRate * 60 / Double(bpm)
         let total = AVAudioFrameCount((framesPerBeat * Double(beats)).rounded())
         guard total > 0,
@@ -202,12 +224,22 @@ final class Metronome {
 
     private func observeInterruptions() {
         guard interruptionTask == nil else { return }
+        configurationTask = Task { [weak self, engine] in
+            let changes = NotificationCenter.default
+                .notifications(named: .AVAudioEngineConfigurationChange, object: engine)
+                .map { _ in () }
+            for await _ in changes {
+                guard !Task.isCancelled else { return }
+                if !engine.isRunning { self?.stop() }
+            }
+        }
         interruptionTask = Task { [weak self] in
             let began = NotificationCenter.default
                 .notifications(named: AVAudioSession.interruptionNotification)
                 .compactMap { $0.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt }
                 .filter { $0 == AVAudioSession.InterruptionType.began.rawValue }
             for await _ in began {
+                guard !Task.isCancelled else { return }
                 self?.stop()
             }
         }

@@ -5,11 +5,16 @@ import SwiftData
 /// The rules for running a practice session. Timers are stored as timestamps, so a session
 /// keeps counting while the app is in the background and survives the app being closed.
 enum PracticeStore {
-    static func activeSession(in context: ModelContext) -> PracticeSession? {
-        var descriptor = FetchDescriptor<PracticeSession>(
+    // Two devices can start sessions offline. Show the same one that startSession will reuse.
+    static var activeSessions: FetchDescriptor<PracticeSession> {
+        FetchDescriptor<PracticeSession>(
             predicate: #Predicate { $0.endedAt == nil },
-            sortBy: [SortDescriptor(\.startedAt, order: .reverse)]
+            sortBy: [SortDescriptor(\.startedAt, order: .reverse), SortDescriptor(\.id)]
         )
+    }
+
+    static func activeSession(in context: ModelContext) -> PracticeSession? {
+        var descriptor = activeSessions
         descriptor.fetchLimit = 1
         return try? context.fetch(descriptor).first
     }

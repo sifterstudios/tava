@@ -365,13 +365,14 @@ private struct CurrentEntryCard: View {
     private func trainerRow(bpm: Int) -> some View {
         if let trainer = metronome.trainer {
             HStack {
-                Label("Speeding up to \(trainer.target)", systemImage: "chart.line.uptrend.xyaxis")
+                Label("Speeding up to \(trainer.target) (+\(trainer.step) BPM)", systemImage: "chart.line.uptrend.xyaxis")
                     .foregroundStyle(Color.tavaViolet)
                 Spacer()
                 Button("Stay here") { metronome.holdTempo() }
             }
             .font(.footnote.weight(.semibold))
         } else if let target = entry.exercise?.targetBPM, target > bpm {
+            TrainerStepNotice(bpm: bpm, target: target, step: step)
             Button {
                 metronome.setBPM(bpm)
                 metronome.startTrainer(to: target, step: step, bars: bars, entry: entry)

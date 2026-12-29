@@ -22,7 +22,7 @@ final class Metronome {
         var target: Int
         var step: Int
         var bars: Int
-        var entry: PracticeEntry?
+        var entryID: UUID?
     }
 
     /// A stretch of the scheduled audio played at one tempo.
@@ -39,6 +39,7 @@ final class Metronome {
     @ObservationIgnored private var isWired = false
     @ObservationIgnored private var click: AVAudioPCMBuffer?
     @ObservationIgnored private var segments: [Segment] = []
+    @ObservationIgnored private weak var trainerContext: ModelContext?
     @ObservationIgnored private var trainerTask: Task<Void, Never>?
     @ObservationIgnored private var taps: [Date] = []
     @ObservationIgnored private var interruptionTask: Task<Void, Never>?
@@ -72,7 +73,7 @@ final class Metronome {
         if let tempo {
             // An echo from this trainer must not end it. A new exercise at the same
             // tempo, or a standalone trainer, must not inherit the old target.
-            if let trainer, trainer.entry?.id == entryID, tempo == bpm { return }
+            if let trainer, trainer.entryID == entryID, tempo == bpm { return }
             setBPM(tempo)
         } else if isPlaying {
             stop()
@@ -130,10 +131,8 @@ final class Metronome {
     func startTrainer(to target: Int, step: Int, bars: Int, entry: PracticeEntry? = nil) {
         let target = Self.clamp(target)
         guard target > bpm, step > 0, bars > 0 else { return }
-        // A long ramp in small steps would hold hundreds of megabytes of audio. Widen the
-        // step until the ramp fits the budget; the step shown is the one actually used.
-        let step = Self.affordableStep(from: bpm, to: target, step: step, beats: beatsPerBar)
-        trainer = Trainer(target: target, step: step, bars: bars, entry: entry)
+        trainerContext = entry?.modelContext
+        trainer = Trainer(target: target, step: step, bars: bars, entryID: entry?.id)
         if isPlaying {
             restartIfPlaying(resumingTrainer: false)
         } else {
@@ -156,11 +155,7 @@ final class Metronome {
     func updateTrainer() -> Int {
         guard let trainer, let (segment, frame) = position() else { return 0 }
         if segment.bpm > bpm {
-            // SessionView can be minimised while the click keeps playing.
-            if let entry = trainer.entry, !entry.isFinished, entry.bpm == bpm {
-                entry.bpm = segment.bpm
-                entry.modelContext?.saveJournal()
-            }
+            if let id = trainer.entryID { recordTempo(segment.bpm, for: id) }
             bpm = segment.bpm
             defaults.set(bpm, forKey: "metronome.bpm")
         }
@@ -169,6 +164,22 @@ final class Metronome {
             return 0
         }
         return segment.previousBars + Int((frame - segment.start) / segment.barFrames)
+    }
+
+    // A minimised session can finish or be deleted while the click keeps playing.
+    // Resolve the entry at each step without retaining it or its context between steps.
+    private func recordTempo(_ tempo: Int, for id: UUID) {
+        guard let context = trainerContext else { return }
+        let descriptor = FetchDescriptor<PracticeEntry>(predicate: #Predicate { $0.id == id })
+        guard let entry = try? context.fetch(descriptor).first, !entry.isDeleted, !entry.isFinished,
+            let session = entry.session, !session.isDeleted, session.endedAt == nil,
+            entry.bpm == bpm
+        else {
+            trainerContext = nil
+            return
+        }
+        entry.bpm = tempo
+        context.saveJournal()
     }
 
     /// Stops raising the tempo and keeps the click at the tempo reached.
@@ -182,6 +193,7 @@ final class Metronome {
     private func endTrainer() {
         trainerTask?.cancel()
         trainerTask = nil
+        trainerContext = nil
         trainer = nil
     }
 
@@ -190,14 +202,14 @@ final class Metronome {
     static let rampBudgetSeconds = 240.0
 
     /// The smallest step, at least the one asked for, whose ramp fits the audio budget.
-    static func affordableStep(
-        from start: Int, to target: Int, step: Int, beats: Int, budget: Double = rampBudgetSeconds
-    ) -> Int {
+    /// At the widest step only two bars remain. Even at 30 BPM and 12 beats
+    /// each, those take at most 48 seconds, well within the fixed budget.
+    static func affordableStep(from start: Int, to target: Int, step: Int, beats: Int) -> Int {
         var step = max(1, step)
         while step < target - start {
             let seconds = ramp(from: start, to: target, step: step)
                 .reduce(0.0) { $0 + Double(beats) * 60 / Double($1) }
-            if seconds <= budget { break }
+            if seconds <= rampBudgetSeconds { break }
             step += 1
         }
         return step
@@ -328,6 +340,11 @@ final class Metronome {
     }
 
     private func schedule(_ click: AVAudioPCMBuffer, completedBars: Int = 0) throws {
+        // A meter change can make a previously affordable ramp too large.
+        if let current = trainer {
+            trainer?.step = Self.affordableStep(
+                from: bpm, to: current.target, step: current.step, beats: beatsPerBar)
+        }
         let tempos = trainer.map { Self.ramp(from: bpm, to: $0.target, step: $0.step) } ?? [bpm]
         var planned: [Segment] = []
         var start: AVAudioFramePosition = 0

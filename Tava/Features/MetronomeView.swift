@@ -147,6 +147,24 @@ struct BeatDots: View {
     }
 }
 
+/// Explain when the ramp needs a larger step than the saved preference.
+struct TrainerStepNotice: View {
+    @Environment(Metronome.self) private var metronome
+    let bpm: Int
+    let target: Int
+    let step: Int
+
+    var body: some View {
+        let actual = Metronome.affordableStep(
+            from: bpm, to: Metronome.clamp(target), step: step, beats: metronome.beatsPerBar)
+        if actual > step {
+            Text("For this range and bar length, the step will be +\(actual) BPM.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
 /// Sets up and runs the tempo trainer: the click speeds up by itself towards a target.
 struct TrainerCard: View {
     @Environment(Metronome.self) private var metronome
@@ -190,6 +208,7 @@ struct TrainerCard: View {
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
+                TrainerStepNotice(bpm: metronome.bpm, target: target, step: step)
                 Button {
                     metronome.startTrainer(to: target, step: step, bars: bars)
                 } label: {

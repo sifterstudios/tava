@@ -580,6 +580,67 @@ struct MetronomeTests {
         }
     }
 
+    @Test func changingMeterRechecksTheBudgetAndKeepsCompletedBars() throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        m.setBeatsPerBar(1)
+        m.startTrainer(to: 200, step: 1, bars: 2)
+        #expect(m.trainer?.step == 1)
+        try click.render(22050 + 100)
+        m.setBeatsPerBar(12)
+        let step = Metronome.affordableStep(from: 120, to: 200, step: 1, beats: 12)
+        #expect(step > 1)
+        #expect(m.trainer?.step == step)
+        m.cycleAccent(beat: 2)
+        try click.render(22050 * 12 - 1)
+        m.updateTrainer()
+        #expect(m.bpm == 120)
+        try click.render(1)
+        m.updateTrainer()
+        #expect(m.bpm == 120 + step)
+    }
+
+    @Test func trainerSkipsClosedAndDeletedJournalRecords() throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        let container = AppContainer.inMemory()
+        let context = container.mainContext
+        let exercise = Exercise(name: "Roll", category: .rudiments, targetBPM: 120)
+        context.insert(exercise)
+        let session = PracticeStore.startSession(in: context)
+        let entry = PracticeStore.startEntry(for: exercise, in: session, context: context)
+        m.startTrainer(to: 140, step: 5, bars: 1, entry: entry)
+        entry.isFinished = true
+        try click.render(44100)
+        m.updateTrainer()
+        #expect(entry.bpm == 120)
+
+        entry.isFinished = false
+        m.setBPM(120)
+        m.startTrainer(to: 140, step: 5, bars: 1, entry: entry)
+        session.endedAt = .now
+        try click.render(44100)
+        m.updateTrainer()
+        #expect(entry.bpm == 120)
+        #expect(context.hasChanges)
+
+        session.endedAt = nil
+        entry.bpm = 120
+        try context.save()
+        m.setBPM(120)
+        m.startTrainer(to: 140, step: 5, bars: 1, entry: entry)
+        context.delete(entry)
+        try click.render(44100)
+        m.updateTrainer()
+        #expect(context.hasChanges)
+        try context.save()
+        try click.render(42336)
+        m.updateTrainer()
+        #expect(try context.fetchCount(FetchDescriptor<PracticeEntry>()) == 0)
+    }
+
     @Test func trainerUsesThePlayerClockThroughEditsAndTargetLoops() throws {
         let click = try OfflineClick()
         let m = click.metronome
@@ -634,6 +695,16 @@ struct MetronomeTests {
         m.startTrainer(to: 150, step: 5, bars: 1)
         m.followSessionTempo(125, entryID: entry.id)
         #expect(m.trainer == nil)
+
+        // A manual edit can match the next step before the view observes it.
+        m.startTrainer(to: 150, step: 5, bars: 1, entry: entry)
+        entry.bpm = 130
+        try click.render(42336)
+        m.updateTrainer()
+        try click.render(40708)
+        m.updateTrainer()
+        #expect(m.bpm == 135)
+        #expect(entry.bpm == 130)
     }
 
     @Test func trainerCapturesStepsBetweenPollsAndRespectsManualTempo() throws {
@@ -656,8 +727,12 @@ struct MetronomeTests {
         #expect(m.trainer == nil)
         #expect(m.bpm == 115)
         m.setBPM(120)
-        let entry = PracticeEntry(exercise: nil, name: "Roll", category: .rudiments)
-        entry.bpm = 120
+        let container = AppContainer.inMemory()
+        let context = container.mainContext
+        let exercise = Exercise(name: "Roll", category: .rudiments, targetBPM: 120)
+        context.insert(exercise)
+        let session = PracticeStore.startSession(in: context)
+        let entry = PracticeStore.startEntry(for: exercise, in: session, context: context)
         m.startTrainer(to: 140, step: 5, bars: 1, entry: entry)
         try click.render(44100 + 100)
         m.stop()

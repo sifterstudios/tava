@@ -20,8 +20,7 @@ enum CloudSchema {
                 containerIdentifier: containerIdentifier)
             description.shouldAddStoreAsynchronously = false
 
-            guard let model = NSManagedObjectModel.makeManagedObjectModel(
-                for: [Exercise.self, PracticeSession.self, PracticeEntry.self, DayLog.self])
+            guard let model = NSManagedObjectModel.makeManagedObjectModel(for: AppContainer.models)
             else {
                 print("CloudSchema: could not build the model")
                 return

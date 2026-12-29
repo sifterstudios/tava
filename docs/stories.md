@@ -79,3 +79,22 @@ After a few weeks I want to see where my time went and whether my tempos are goi
 - Are five moods the right grain, or would three be quicker? (assumption: five)
 - Do sleep and energy belong in the check-in? The first brief asked only for how the day felt
   and the weather, so they are left out.
+
+## S7. Practise a planned routine
+
+Most days I work through the same blocks. I want to set them up once and then not think
+about the clock.
+
+- In the Library I can make a routine: a name and a list of exercises, each with planned
+  minutes. I can reorder and remove steps.
+- Routines with at least one exercise show on Today. One tap starts the first step.
+- The session shows which step I'm on and how much of its time is left.
+- When a step's time is up, a short signal plays and the next step starts, with its own
+  tempo. Each step is logged with exactly its planned time, also if the phone was asleep
+  when the change was due.
+- With "Move on automatically" off, nothing changes until I press Next, which goes straight
+  to the next step.
+- I can leave the plan at any point with "Choose another". That exercise is timed freely.
+- After the last step the clock stops and the session says the routine is complete.
+- Deleting a routine keeps the practice already logged. Deleting an exercise removes it from
+  routines.

@@ -72,16 +72,20 @@ struct SessionView: View {
         return ScrollView {
             VStack(spacing: 16) {
                 if let current {
-                    CurrentEntryCard(entry: current) {
-                        isPickerPresented = true
-                    }
+                    CurrentEntryCard(
+                        entry: current,
+                        step: routineStep(of: session, for: current),
+                        nextName: PracticeStore.nextRoutineStep(of: session)?.exercise?.name,
+                        onNext: { next(in: session) },
+                        onChoose: { isPickerPresented = true }
+                    )
                 } else {
                     Card {
                         VStack(spacing: 14) {
                             Image(systemName: "music.note.list")
                                 .font(.largeTitle)
                                 .foregroundStyle(.tint)
-                            Text(finished.isEmpty ? "What are you practising?" : "What's next?")
+                            Text(prompt(for: session, hasFinished: !finished.isEmpty))
                                 .font(.title3.weight(.semibold))
                             Button {
                                 isPickerPresented = true
@@ -116,6 +120,28 @@ struct SessionView: View {
         .background(Color(.systemGroupedBackground))
     }
 
+    /// "Step 2 of 5" while the current entry is one of the routine's planned steps.
+    private func routineStep(of session: PracticeSession, for entry: PracticeEntry) -> String? {
+        guard entry.plannedSeconds != nil, let count = session.routine?.sortedSteps.count else { return nil }
+        return "Step \(min(session.routinePosition + 1, count)) of \(count)"
+    }
+
+    private func prompt(for session: PracticeSession, hasFinished: Bool) -> String {
+        if session.routine != nil, PracticeStore.nextRoutineStep(of: session) == nil, hasFinished {
+            return "Routine complete"
+        }
+        return hasFinished ? "What's next?" : "What are you practising?"
+    }
+
+    /// In a routine, Next goes straight to the next step. Otherwise it asks what to practise.
+    private func next(in session: PracticeSession) {
+        if PracticeStore.advanceRoutine(session, context: context) != nil {
+            finishedCount += 1
+        } else {
+            isPickerPresented = true
+        }
+    }
+
     private func start(_ exercise: Exercise) {
         guard let session else { return }
         PracticeStore.startEntry(for: exercise, in: session, context: context)
@@ -135,7 +161,10 @@ private struct CurrentEntryCard: View {
     @Environment(\.modelContext) private var context
     @Environment(Metronome.self) private var metronome
     @Bindable var entry: PracticeEntry
+    let step: String?
+    let nextName: String?
     let onNext: () -> Void
+    let onChoose: () -> Void
 
     var body: some View {
         VStack(spacing: 16) {
@@ -155,6 +184,17 @@ private struct CurrentEntryCard: View {
                             .lineLimit(1)
                             .opacity(entry.isRunning ? 1 : 0.45)
                             .accessibilityLabel("Exercise time \(Format.duration(entry.elapsed(at: timeline.date)))")
+                        if let planned = entry.plannedSeconds, let step {
+                            let elapsed = entry.elapsed(at: timeline.date)
+                            VStack(spacing: 6) {
+                                ProgressView(value: min(elapsed, planned), total: planned)
+                                Text("\(step) · \(Format.clock(max(0, planned - elapsed))) left of \(Format.duration(planned))")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("\(step), \(Format.duration(max(0, planned - elapsed))) left")
+                        }
                     }
                     HStack(spacing: 12) {
                         Button {
@@ -180,6 +220,16 @@ private struct CurrentEntryCard: View {
                         .buttonStyle(.glassProminent)
                     }
                     .controlSize(.large)
+                    if let nextName {
+                        HStack {
+                            Text("Next: \(nextName)")
+                                .lineLimit(1)
+                            Spacer()
+                            Button("Choose another", action: onChoose)
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    }
                 }
                 .frame(maxWidth: .infinity)
             }

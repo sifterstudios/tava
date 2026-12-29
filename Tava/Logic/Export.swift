@@ -46,7 +46,22 @@ struct JournalExport: Codable {
         var note: String
     }
 
+    struct RoutineRow: Codable {
+        struct Step: Codable {
+            var exerciseID: UUID?
+            var exercise: String
+            var minutes: Int
+        }
+
+        var id: UUID
+        var name: String
+        var autoAdvance: Bool
+        var steps: [Step]
+    }
+
     var exportedAt: Date
+    /// Missing in exports made before routines existed.
+    var routines: [RoutineRow]?
     var exercises: [ExerciseRow]
     var sessions: [SessionRow]
     var entries: [EntryRow]
@@ -58,6 +73,13 @@ struct JournalExport: Codable {
             ExerciseRow(
                 id: $0.id, createdAt: $0.createdAt, name: $0.name, category: $0.categoryRaw,
                 targetBPM: $0.targetBPM, notes: $0.notes, isFavorite: $0.isFavorite, isArchived: $0.isArchived)
+        }
+        routines = try context.fetch(FetchDescriptor<PracticeRoutine>(sortBy: [SortDescriptor(\.createdAt)])).map {
+            RoutineRow(
+                id: $0.id, name: $0.name, autoAdvance: $0.autoAdvance,
+                steps: $0.sortedSteps.map {
+                    RoutineRow.Step(exerciseID: $0.exercise?.id, exercise: $0.exercise?.name ?? "", minutes: $0.minutes)
+                })
         }
         sessions = try context.fetch(FetchDescriptor<PracticeSession>(sortBy: [SortDescriptor(\.startedAt)])).map {
             SessionRow(id: $0.id, startedAt: $0.startedAt, endedAt: $0.endedAt)

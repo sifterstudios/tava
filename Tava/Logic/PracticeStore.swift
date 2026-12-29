@@ -121,6 +121,88 @@ enum PracticeStore {
         context.saveJournal()
     }
 
+    // MARK: Routines
+
+    /// Starts a session that follows a routine, beginning with its first step. Returns nil
+    /// if the routine has no steps.
+    @discardableResult
+    static func startRoutine(
+        _ routine: PracticeRoutine, context: ModelContext, now: Date = .now
+    ) -> PracticeSession? {
+        guard let first = routine.sortedSteps.first, let exercise = first.exercise else { return nil }
+        let session = startSession(in: context, now: now)
+        session.routine = routine
+        session.routinePosition = 0
+        let entry = startEntry(for: exercise, in: session, context: context, now: now)
+        entry.plannedSeconds = TimeInterval(first.minutes * 60)
+        context.saveJournal()
+        return session
+    }
+
+    static func nextRoutineStep(of session: PracticeSession) -> RoutineStep? {
+        guard let steps = session.routine?.sortedSteps else { return nil }
+        let next = session.routinePosition + 1
+        return next < steps.count ? steps[next] : nil
+    }
+
+    /// Moves the session to the routine's next step. Returns nil at the end of the routine.
+    @discardableResult
+    static func advanceRoutine(
+        _ session: PracticeSession, context: ModelContext, now: Date = .now
+    ) -> PracticeEntry? {
+        guard let step = nextRoutineStep(of: session), let exercise = step.exercise else { return nil }
+        session.routinePosition += 1
+        let entry = startEntry(for: exercise, in: session, context: context, now: now)
+        entry.plannedSeconds = TimeInterval(step.minutes * 60)
+        context.saveJournal()
+        return entry
+    }
+
+    /// Moves on from every step whose planned time is up, for routines set to advance by
+    /// themselves. Each step ends at exactly its planned time, however late this is called,
+    /// so a phone that slept through a change still splits the time correctly. After the
+    /// last step the clock stops. Returns how many steps ended.
+    @discardableResult
+    static func catchUpRoutine(
+        _ session: PracticeSession, context: ModelContext, now: Date = .now
+    ) -> Int {
+        guard session.routine?.autoAdvance == true else { return 0 }
+        var ended = 0
+        while let current = currentEntry(of: session), current.isRunning,
+            let planned = current.plannedSeconds, current.elapsed(at: now) >= planned
+        {
+            let boundary = now.addingTimeInterval(planned - current.elapsed(at: now))
+            ended += 1
+            if advanceRoutine(session, context: context, now: boundary) == nil {
+                finish(current, now: boundary)
+                context.saveJournal()
+                break
+            }
+        }
+        return ended
+    }
+
+    /// Adds an exercise to the end of a routine.
+    @discardableResult
+    static func addStep(
+        _ exercise: Exercise, minutes: Int = 10, to routine: PracticeRoutine, context: ModelContext
+    ) -> RoutineStep {
+        let order = ((routine.steps ?? []).map(\.order).max() ?? -1) + 1
+        let step = RoutineStep(exercise: exercise, minutes: minutes, order: order)
+        context.insert(step)
+        step.routine = routine
+        context.saveJournal()
+        return step
+    }
+
+    /// Writes the order of the steps back after a move or delete.
+    static func reorder(_ steps: [RoutineStep], context: ModelContext) {
+        for (index, step) in steps.enumerated() {
+            step.order = index
+        }
+        context.saveJournal()
+    }
+
     // MARK: Day log
 
     static var latestFirst: [SortDescriptor<DayLog>] {

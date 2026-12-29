@@ -235,18 +235,22 @@ struct LibraryView: View {
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @State private var search = ""
     @State private var isCreating = false
+    @State private var path = NavigationPath()
 
     private var matches: [Exercise] {
         search.isEmpty ? exercises : exercises.filter { $0.name.localizedStandardContains(search) }
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if exercises.isEmpty {
                     EmptyLibrary { isCreating = true }
                 } else {
                     List {
+                        if search.isEmpty {
+                            LibraryRoutinesSection(path: $path)
+                        }
                         ForEach(ExerciseCategory.allCases) { category in
                             let rows = matches.filter { $0.category == category && !$0.isArchived }
                             if !rows.isEmpty {
@@ -281,6 +285,9 @@ struct LibraryView: View {
             }
             .navigationDestination(for: Exercise.self) { exercise in
                 ExerciseDetailView(exercise: exercise)
+            }
+            .navigationDestination(for: PracticeRoutine.self) { routine in
+                RoutineEditorView(routine: routine)
             }
         }
     }

@@ -31,6 +31,7 @@ struct RootView: View {
             refreshWeather()
         }
         .safeAreaInset(edge: .top) { SaveWarning() }
+        .modifier(RoutineRunner())
         .tabViewBottomAccessory(isEnabled: activeSessions.first != nil) {
             if let session = activeSessions.first {
                 SessionAccessory(session: session)

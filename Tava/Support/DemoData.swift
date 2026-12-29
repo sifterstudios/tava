@@ -13,6 +13,12 @@ enum DemoData {
         exercises[0].isFavorite = true
         exercises[2].isFavorite = true
 
+        let warmUp = PracticeRoutine(name: "Morning warm-up")
+        context.insert(warmUp)
+        for (index, minutes) in [(0, 5), (2, 10), (4, 15)] {
+            PracticeStore.addStep(exercises[index], minutes: minutes, to: warmUp, context: context)
+        }
+
         let today = calendar.startOfDay(for: now)
         let weathers: [WeatherKind] = [.clear, .partlyCloudy, .cloudy, .rain, .snow, .cloudy, .rain, .clear]
 

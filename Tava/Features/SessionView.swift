@@ -73,6 +73,20 @@ struct SessionView: View {
         return ScrollView {
             VStack(spacing: 16) {
                 if let current {
+                    if current.plannedSeconds != nil, session.advancesAutomatically,
+                        session.routineRunnerID != PracticeStore.runnerID
+                    {
+                        Card {
+                            VStack(spacing: 8) {
+                                Text("If the timer has stopped on your other device, you can continue here.")
+                                    .font(.subheadline)
+                                Button("Run timer on this iPhone") {
+                                    PracticeStore.takeOverRoutine(session, context: context)
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                        }
+                    }
                     CurrentEntryCard(
                         entry: current,
                         step: routineStep(of: session, for: current),
@@ -123,14 +137,14 @@ struct SessionView: View {
 
     /// "Step 2 of 5" while the current entry is one of the routine's planned steps.
     private func routineStep(of session: PracticeSession, for entry: PracticeEntry) -> String? {
-        guard entry.plannedSeconds != nil, let ids = session.routineStepIDs,
+        guard entry.plannedSeconds != nil, let ids = session.orderedStepIDs,
             ids.indices.contains(session.routinePosition)
         else { return nil }
         return "Step \(session.routinePosition + 1) of \(ids.count)"
     }
 
     private func prompt(for session: PracticeSession, hasFinished: Bool) -> String {
-        if session.routineStepIDs != nil, PracticeStore.nextRoutineStep(of: session) == nil, hasFinished {
+        if session.orderedStepIDs != nil, PracticeStore.nextRoutineStep(of: session) == nil, hasFinished {
             return "Routine complete"
         }
         return hasFinished ? "What's next?" : "What are you practising?"

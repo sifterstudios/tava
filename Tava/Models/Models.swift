@@ -49,14 +49,23 @@ final class PracticeSession {
     var routine: PracticeRoutine?
     /// Keep the original order even when steps are moved or deleted during practice.
     var routineStepIDs: [UUID]?
-    /// Only the installation that started an automatic routine advances it on a timer.
-    /// Nil for manual routines and free practice.
+    /// The installation responsible for automatic changes, shared via CloudKit.
+    /// Nil for manual routines, free practice and sessions from older builds.
     var routineRunnerID: UUID?
     /// Index in routineStepIDs, counted from zero.
     var routinePosition: Int = 0
 
     init(startedAt: Date = .now) {
         self.startedAt = startedAt
+    }
+
+    /// Early routine sessions only stored the position and the routine relationship.
+    var orderedStepIDs: [UUID]? {
+        routineStepIDs ?? routine?.sortedSteps.map(\.id)
+    }
+
+    var advancesAutomatically: Bool {
+        routineRunnerID != nil || (routineStepIDs == nil && routine?.autoAdvance == true)
     }
 
     var sortedEntries: [PracticeEntry] {

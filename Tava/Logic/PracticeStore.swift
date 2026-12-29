@@ -137,17 +137,34 @@ enum PracticeStore {
 
     // MARK: Routines
 
-    /// Local to this installation. Two phones observing the same synced session must
-    /// not both insert a new entry when the clock reaches a boundary.
-    static let runnerID: UUID = {
-        let key = "routineRunnerID"
-        if let value = UserDefaults.standard.string(forKey: key), let id = UUID(uuidString: value) {
+    /// Keep the local ID out of backups so restoring to another phone cannot
+    /// duplicate the timer owner. If storage is unavailable, use a process-local ID.
+    static let runnerID = (try? loadRunnerID(in: .applicationSupportDirectory)) ?? UUID()
+
+    static func loadRunnerID(in directory: URL) throws -> UUID {
+        var url = directory.appending(path: "routine-runner-id")
+        if let value = try? String(contentsOf: url, encoding: .utf8), let id = UUID(uuidString: value) {
             return id
         }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let id = UUID()
-        UserDefaults.standard.set(id.uuidString, forKey: key)
+        try id.uuidString.write(to: url, atomically: true, encoding: .utf8)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try url.setResourceValues(values)
         return id
-    }()
+    }
+
+    /// Opening a synced session is passive. A user can explicitly take over after
+    /// a reinstall or when moving to another phone. The runner then catches up.
+    static func takeOverRoutine(_ session: PracticeSession, context: ModelContext) {
+        guard session.endedAt == nil, session.advancesAutomatically,
+            currentEntry(of: session)?.plannedSeconds != nil
+        else { return }
+        session.routineRunnerID = runnerID
+        if session.routineStepIDs == nil { session.routineStepIDs = session.orderedStepIDs }
+        context.saveJournal()
+    }
 
     @discardableResult
     static func startRoutine(
@@ -169,7 +186,7 @@ enum PracticeStore {
     }
 
     static func nextRoutineStep(of session: PracticeSession) -> RoutineStep? {
-        guard session.endedAt == nil, let ids = session.routineStepIDs,
+        guard session.endedAt == nil, let ids = session.orderedStepIDs,
             ids.indices.contains(session.routinePosition), let steps = session.routine?.sortedSteps
         else { return nil }
         // A removed exercise or step is skipped without shifting the current position.
@@ -211,15 +228,24 @@ enum PracticeStore {
     }
 
     /// Split at the original deadlines even when the phone slept through several steps.
-    /// Only the starting phone runs the timer. Explicit user actions on either phone
+    /// Only the current owner runs the timer. Explicit user actions on either phone
     /// settle any overdue steps before changing the clock.
     @discardableResult
     static func catchUpRoutine(
         _ session: PracticeSession, context: ModelContext, now: Date = .now, timerID: UUID? = nil
     ) -> Int {
-        guard session.endedAt == nil, let owner = session.routineRunnerID,
-            timerID == nil || timerID == owner
-        else { return 0 }
+        guard session.endedAt == nil else { return 0 }
+        if let timerID, timerID != session.routineRunnerID { return 0 }
+        // An explicit action upgrades a pre-snapshot session. Its first timer
+        // must still be claimed explicitly, never by an observing phone.
+        if session.routineStepIDs == nil, session.routine != nil,
+            currentEntry(of: session)?.plannedSeconds != nil
+        {
+            if session.advancesAutomatically { session.routineRunnerID = runnerID }
+            session.routineStepIDs = session.orderedStepIDs
+            context.saveJournal()
+        }
+        guard session.routineRunnerID != nil else { return 0 }
         var ended = 0
         while let current = currentEntry(of: session), current.isRunning,
             let planned = current.plannedSeconds, current.elapsed(at: now) >= planned
@@ -238,6 +264,23 @@ enum PracticeStore {
             pause(current, now: now)
             context.saveJournal()
         }
+    }
+
+    /// Persist the first meaningful keystroke before SwiftUI can dismiss the editor.
+    /// A detached, previously saved routine may have been deleted on another phone.
+    static func setRoutineName(
+        _ name: String, for routine: PracticeRoutine, isDraft: inout Bool, context: ModelContext
+    ) {
+        if isDraft {
+            routine.name = name
+            guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            context.insert(routine)
+            isDraft = false
+        } else {
+            guard routine.modelContext != nil, !routine.isDeleted else { return }
+            routine.name = name
+        }
+        context.saveJournal()
     }
 
     /// Adds an exercise to the end of a routine.

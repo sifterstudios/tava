@@ -92,9 +92,9 @@ struct JournalExport: Codable {
         sessions = try context.fetch(FetchDescriptor<PracticeSession>(sortBy: [SortDescriptor(\.startedAt)])).map {
             SessionRow(
                 id: $0.id, startedAt: $0.startedAt, endedAt: $0.endedAt, routineID: $0.routine?.id,
-                routinePosition: $0.routineStepIDs == nil ? nil : $0.routinePosition,
-                routineStepIDs: $0.routineStepIDs,
-                autoAdvance: $0.routineStepIDs == nil ? nil : $0.routineRunnerID != nil)
+                routinePosition: $0.orderedStepIDs == nil ? nil : $0.routinePosition,
+                routineStepIDs: $0.orderedStepIDs,
+                autoAdvance: $0.orderedStepIDs == nil ? nil : $0.advancesAutomatically)
         }
         entries = try context.fetch(FetchDescriptor<PracticeEntry>(sortBy: [SortDescriptor(\.startedAt)])).map {
             EntryRow(

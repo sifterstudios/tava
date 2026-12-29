@@ -119,21 +119,17 @@ struct RoutineEditorView: View {
         _isDraft = State(initialValue: routine == nil)
     }
 
-    /// Backing out of an untouched draft leaves no saved row. A saved routine
-    /// deleted on another device must never be inserted again as a new draft.
-    private func prepareForSave() -> Bool {
-        if isDraft {
-            context.insert(routine)
-            isDraft = false
+    private var name: Binding<String> {
+        Binding(get: { routine.name }) { value in
+            PracticeStore.setRoutineName(value, for: routine, isDraft: &isDraft, context: context)
         }
-        return routine.modelContext != nil && !routine.isDeleted
     }
 
     var body: some View {
         let steps = routine.sortedSteps
         Form {
             Section {
-                TextField("Name, for example Morning warm-up", text: $routine.name)
+                TextField("Name, for example Morning warm-up", text: name)
                     .focused($isNameFocused)
             }
 
@@ -183,7 +179,7 @@ struct RoutineEditorView: View {
                 }
             }
         }
-        .navigationTitle(routine.name.isEmpty ? "New routine" : routine.name)
+        .navigationTitle(isDraft ? "New routine" : (routine.name.isEmpty ? "Untitled routine" : routine.name))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -206,7 +202,11 @@ struct RoutineEditorView: View {
         }
         .sheet(isPresented: $isPickerPresented) {
             ExercisePicker { exercise in
-                guard prepareForSave() else { return }
+                if isDraft {
+                    context.insert(routine)
+                    isDraft = false
+                }
+                guard routine.modelContext != nil, !routine.isDeleted else { return }
                 PracticeStore.addStep(exercise, to: routine, context: context)
             }
         }
@@ -219,10 +219,6 @@ struct RoutineEditorView: View {
         }
         .onAppear {
             if routine.name.isEmpty { isNameFocused = true }
-        }
-        .onChange(of: routine.name) {
-            if isDraft && routine.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
-            if prepareForSave() { context.saveJournal() }
         }
         .onChange(of: routine.autoAdvance) {
             if routine.modelContext != nil { context.saveJournal() }

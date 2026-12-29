@@ -1,0 +1,273 @@
+import SwiftData
+import SwiftUI
+import UIKit
+
+/// The running practice session: pick an exercise, watch the clock, set the tempo.
+struct SessionView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Environment(Metronome.self) private var metronome
+    @Query(filter: #Predicate<PracticeSession> { $0.endedAt == nil }) private var activeSessions: [PracticeSession]
+    @State private var isPickerPresented = false
+    @State private var finishedCount = 0
+
+    private var session: PracticeSession? { activeSessions.first }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let session {
+                    sessionBody(session)
+                } else {
+                    ContentUnavailableView("No session running", systemImage: "music.note")
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Minimise", systemImage: "chevron.down") { dismiss() }
+                }
+                ToolbarItem(placement: .principal) {
+                    if let session {
+                        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                            Text(Format.clock(session.elapsed(at: timeline.date)))
+                                .font(.headline.monospacedDigit())
+                                .accessibilityLabel("Session time \(Format.duration(session.elapsed(at: timeline.date)))")
+                        }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Finish") { finishSession() }
+                        .fontWeight(.semibold)
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $isPickerPresented) {
+                ExercisePicker { exercise in
+                    start(exercise)
+                }
+            }
+        }
+        .onAppear {
+            // Keep the screen on: the phone sits on a stand while both hands are busy.
+            UIApplication.shared.isIdleTimerDisabled = true
+            if let session, session.sortedEntries.isEmpty {
+                isPickerPresented = true
+            }
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        .sensoryFeedback(.success, trigger: finishedCount)
+    }
+
+    private func sessionBody(_ session: PracticeSession) -> some View {
+        let current = PracticeStore.currentEntry(of: session)
+        let finished = session.sortedEntries.filter(\.isFinished).reversed()
+        return ScrollView {
+            VStack(spacing: 16) {
+                if let current {
+                    CurrentEntryCard(entry: current) {
+                        isPickerPresented = true
+                    }
+                } else {
+                    Card {
+                        VStack(spacing: 14) {
+                            Image(systemName: "music.note.list")
+                                .font(.largeTitle)
+                                .foregroundStyle(.tint)
+                            Text(finished.isEmpty ? "What are you practising?" : "What's next?")
+                                .font(.title3.weight(.semibold))
+                            Button {
+                                isPickerPresented = true
+                            } label: {
+                                Label("Choose exercise", systemImage: "plus")
+                                    .font(.headline)
+                                    .frame(maxWidth: .infinity, minHeight: 36)
+                            }
+                            .buttonStyle(.glassProminent)
+                            .controlSize(.large)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                    }
+                }
+
+                if !finished.isEmpty {
+                    Card {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Done this session")
+                                .font(.headline)
+                                .padding(.bottom, 6)
+                            ForEach(Array(finished)) { entry in
+                                EntryRow(entry: entry, now: .now, showsChevron: false)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .background(Color(.systemGroupedBackground))
+    }
+
+    private func start(_ exercise: Exercise) {
+        guard let session else { return }
+        let entry = PracticeStore.startEntry(for: exercise, in: session, context: context)
+        finishedCount += 1
+        if let bpm = entry.bpm {
+            metronome.setBPM(bpm)
+        } else {
+            metronome.stop()
+        }
+        try? context.save()
+    }
+
+    private func finishSession() {
+        metronome.stop()
+        if let session {
+            PracticeStore.finishSession(session, context: context)
+        }
+        dismiss()
+    }
+}
+
+private struct CurrentEntryCard: View {
+    @Environment(\.modelContext) private var context
+    @Environment(Metronome.self) private var metronome
+    @Bindable var entry: PracticeEntry
+    let onNext: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Card {
+                VStack(spacing: 10) {
+                    Label(entry.category.title, systemImage: entry.category.symbol)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(entry.category.color)
+                    Text(entry.exerciseName)
+                        .font(.title2.weight(.bold))
+                        .multilineTextAlignment(.center)
+                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                        Text(Format.clock(entry.elapsed(at: timeline.date)))
+                            .font(.system(size: 64, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .minimumScaleFactor(0.6)
+                            .lineLimit(1)
+                            .opacity(entry.isRunning ? 1 : 0.45)
+                            .accessibilityLabel("Exercise time \(Format.duration(entry.elapsed(at: timeline.date)))")
+                    }
+                    HStack(spacing: 12) {
+                        Button {
+                            if entry.isRunning {
+                                PracticeStore.pause(entry)
+                                metronome.stop()
+                            } else {
+                                PracticeStore.resume(entry)
+                            }
+                            try? context.save()
+                        } label: {
+                            Label(entry.isRunning ? "Pause" : "Resume", systemImage: entry.isRunning ? "pause.fill" : "play.fill")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                        }
+                        .buttonStyle(.glass)
+
+                        Button(action: onNext) {
+                            Label("Next", systemImage: "forward.fill")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                        }
+                        .buttonStyle(.glassProminent)
+                    }
+                    .controlSize(.large)
+                }
+                .frame(maxWidth: .infinity)
+            }
+
+            Card {
+                tempo
+            }
+
+            Card {
+                VStack(spacing: 6) {
+                    Text("How is it going?")
+                        .font(.headline)
+                    RatingPicker(rating: $entry.rating)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var tempo: some View {
+        if let bpm = entry.bpm {
+            VStack(spacing: 14) {
+                HStack {
+                    Text("Tempo")
+                        .font(.headline)
+                    Spacer()
+                    if let target = entry.exercise?.targetBPM {
+                        Text("Target \(target)")
+                            .font(.subheadline)
+                            .foregroundStyle(bpm >= target ? Color.green : Color.secondary)
+                    }
+                    Menu {
+                        Button("No tempo for this", systemImage: "xmark", role: .destructive) {
+                            metronome.stop()
+                            entry.bpm = nil
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
+                    }
+                    .accessibilityLabel("Tempo options")
+                }
+                BPMStepper(bpm: bpm) { setBPM($0) }
+                BeatDots()
+                HStack(spacing: 12) {
+                    Button {
+                        if let tapped = metronome.tapTempo() {
+                            entry.bpm = tapped
+                        }
+                    } label: {
+                        Label("Tap", systemImage: "hand.tap")
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                    }
+                    .buttonStyle(.glass)
+
+                    Button {
+                        metronome.setBPM(bpm)
+                        metronome.toggle()
+                    } label: {
+                        Label(
+                            metronome.isPlaying ? "Stop click" : "Start click",
+                            systemImage: metronome.isPlaying ? "stop.fill" : "metronome.fill"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(.tavaViolet)
+                }
+                .font(.subheadline.weight(.semibold))
+            }
+        } else {
+            Button {
+                setBPM(entry.exercise?.targetBPM ?? metronome.bpm)
+            } label: {
+                Label("Add tempo", systemImage: "metronome")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.tavaViolet)
+        }
+    }
+
+    private func setBPM(_ value: Int) {
+        let clamped = Metronome.clamp(value)
+        entry.bpm = clamped
+        metronome.setBPM(clamped)
+    }
+}

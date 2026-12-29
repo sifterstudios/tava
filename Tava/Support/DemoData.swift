@@ -1,0 +1,75 @@
+import Foundation
+import SwiftData
+
+/// Sample data for screenshots and UI tests, used when the app is launched with
+/// `-demoData`. It is kept in memory and never touches the real journal.
+enum DemoData {
+    static func seed(into context: ModelContext, now: Date = .now, calendar: Calendar = .current) {
+        var random = SeededGenerator(seed: 42)
+        let exercises = PracticeStore.starterExercises.map { name, category, bpm in
+            Exercise(name: name, category: category, targetBPM: bpm)
+        }
+        exercises.forEach(context.insert)
+        exercises[0].isFavorite = true
+        exercises[2].isFavorite = true
+
+        let today = calendar.startOfDay(for: now)
+        let weathers: [WeatherKind] = [.clear, .partlyCloudy, .cloudy, .rain, .snow, .cloudy, .rain, .clear]
+
+        for offset in (0..<75).reversed() {
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { continue }
+            let weather = weathers[(offset / 2) % weathers.count]
+            let mood = min(5, max(1, 3 + Int.random(in: -2...2, using: &random) + (weather == .clear ? 1 : 0)))
+            let log = DayLog(day: day)
+            log.mood = mood
+            log.weather = weather
+            log.temperatureC = Double(Int.random(in: -6...9, using: &random))
+            context.insert(log)
+
+            // A rest day now and then, never today.
+            if offset != 0, Int.random(in: 0..<7, using: &random) == 0 { continue }
+
+            let session = PracticeSession(startedAt: day.addingTimeInterval(17 * 3600))
+            context.insert(session)
+            var clock = session.startedAt
+            let count = offset == 0 ? 2 : Int.random(in: 2...5, using: &random)
+            for index in exercises.indices.shuffled(using: &random).prefix(count) {
+                let exercise = exercises[index]
+                let minutes = Int.random(in: 8...35, using: &random) + mood * 3
+                let entry = PracticeEntry(
+                    exercise: exercise, name: exercise.name, category: exercise.category, startedAt: clock)
+                entry.accumulated = TimeInterval(minutes * 60)
+                entry.isFinished = true
+                if let target = exercise.targetBPM {
+                    // Tempo creeps up over the weeks, with good days a little ahead.
+                    let progress = Double(75 - offset) / 75
+                    let base = Double(target) * (0.62 + 0.36 * progress)
+                    entry.bpm = Int(base) + mood * 2 + Int.random(in: -4...4, using: &random)
+                }
+                entry.rating = min(5, max(1, mood + Int.random(in: -1...1, using: &random)))
+                context.insert(entry)
+                entry.session = session
+                clock = clock.addingTimeInterval(TimeInterval(minutes * 60))
+            }
+            session.endedAt = clock
+        }
+        try? context.save()
+    }
+}
+
+/// A small deterministic generator, so demo data is the same on every launch.
+struct SeededGenerator: RandomNumberGenerator {
+    private var state: UInt64
+
+    init(seed: UInt64) {
+        state = seed
+    }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}

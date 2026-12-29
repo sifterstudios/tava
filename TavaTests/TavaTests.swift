@@ -1,0 +1,332 @@
+import Foundation
+import SwiftData
+import Testing
+
+@testable import Tava
+
+private let calendar: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Europe/Oslo")!
+    return calendar
+}()
+
+private func date(_ day: Int, hour: Int = 12, month: Int = 3) -> Date {
+    calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour))!
+}
+
+private func sample(
+    day: Int, minutes: Double, category: ExerciseCategory = .rudiments, exercise: UUID? = nil,
+    bpm: Int? = nil, rating: Int? = nil
+) -> EntrySample {
+    EntrySample(
+        start: date(day), seconds: minutes * 60, category: category, exerciseID: exercise,
+        name: "x", bpm: bpm, rating: rating)
+}
+
+@MainActor
+struct StatsTests {
+    @Test func dailyTotalsFillEmptyDaysWithZero() {
+        let totals = Stats.dailyTotals(
+            [sample(day: 1, minutes: 30), sample(day: 1, minutes: 15), sample(day: 3, minutes: 20)],
+            from: date(1), through: date(4), calendar: calendar)
+        #expect(totals.map(\.minutes) == [45, 0, 20, 0])
+        #expect(totals.first?.day == calendar.startOfDay(for: date(1)))
+    }
+
+    @Test func entriesLateAtNightCountOnTheirOwnDay() {
+        let late = EntrySample(start: date(1, hour: 23), seconds: 600, category: .grooves, name: "x")
+        let early = EntrySample(start: date(2, hour: 0), seconds: 300, category: .grooves, name: "x")
+        let totals = Stats.dailyTotals([late, early], from: date(1), through: date(2), calendar: calendar)
+        #expect(totals.map(\.seconds) == [600, 300])
+    }
+
+    @Test func streakCountsBackFromToday() {
+        let days = Set([5, 6, 7].map { calendar.startOfDay(for: date($0)) })
+        #expect(Stats.currentStreak(practicedDays: days, today: date(7), calendar: calendar) == 3)
+    }
+
+    @Test func streakSurvivesUntilTodayIsOver() {
+        let days = Set([5, 6].map { calendar.startOfDay(for: date($0)) })
+        #expect(Stats.currentStreak(practicedDays: days, today: date(7), calendar: calendar) == 2)
+        #expect(Stats.currentStreak(practicedDays: days, today: date(8), calendar: calendar) == 0)
+    }
+
+    @Test func streakIsZeroWithNoPractice() {
+        #expect(Stats.currentStreak(practicedDays: [], today: date(7), calendar: calendar) == 0)
+        #expect(Stats.longestStreak(practicedDays: [], calendar: calendar) == 0)
+    }
+
+    @Test func longestStreakFindsTheLongestRun() {
+        let days = Set([1, 2, 4, 5, 6, 7, 10].map { calendar.startOfDay(for: date($0)) })
+        #expect(Stats.longestStreak(practicedDays: days, calendar: calendar) == 4)
+    }
+
+    @Test func streakCrossesTheDaylightSavingChange() {
+        // Clocks go forward in Oslo on 29 March 2026.
+        let days = Set([28, 29, 30].map { calendar.startOfDay(for: date($0)) })
+        #expect(Stats.currentStreak(practicedDays: days, today: date(30), calendar: calendar) == 3)
+        #expect(Stats.longestStreak(practicedDays: days, calendar: calendar) == 3)
+    }
+
+    @Test func zeroLengthEntriesDoNotCountAsPractice() {
+        #expect(Stats.practicedDays([sample(day: 1, minutes: 0)], calendar: calendar).isEmpty)
+    }
+
+    @Test func categoryTotalsAreSortedLargestFirst() {
+        let totals = Stats.categoryTotals([
+            sample(day: 1, minutes: 10, category: .fills),
+            sample(day: 1, minutes: 40, category: .grooves),
+            sample(day: 2, minutes: 15, category: .fills),
+            sample(day: 2, minutes: 0, category: .reading),
+        ])
+        #expect(totals.map(\.category) == [.grooves, .fills])
+        #expect(totals.map(\.seconds) == [2400, 1500])
+    }
+
+    @Test func bpmSeriesKeepsTheBestTempoPerDay() {
+        let id = UUID()
+        let series = Stats.bpmSeries(
+            [
+                sample(day: 2, minutes: 5, exercise: id, bpm: 110),
+                sample(day: 1, minutes: 5, exercise: id, bpm: 100),
+                sample(day: 2, minutes: 5, exercise: id, bpm: 104),
+                sample(day: 3, minutes: 5, exercise: id),
+                sample(day: 3, minutes: 5, exercise: UUID(), bpm: 200),
+            ], exerciseID: id, calendar: calendar)
+        #expect(series.map(\.bpm) == [100, 110])
+        #expect(series.map(\.day) == [1, 2].map { calendar.startOfDay(for: date($0)) })
+    }
+
+    @Test func moodBreakdownAveragesOverDaysIncludingRestDays() {
+        let days = [
+            DaySample(day: date(1), mood: 4),
+            DaySample(day: date(2), mood: 4),
+            DaySample(day: date(3), mood: 2),
+            DaySample(day: date(4), mood: nil),
+        ]
+        let rows = Stats.moodBreakdown(
+            [
+                sample(day: 1, minutes: 60, rating: 5),
+                sample(day: 1, minutes: 30, rating: 4),
+                sample(day: 3, minutes: 20),
+                sample(day: 4, minutes: 500, rating: 1),
+            ], days: days, calendar: calendar)
+        #expect(rows.map(\.key) == [2, 4])
+        #expect(rows[0].days == 1)
+        #expect(rows[0].averageMinutes == 20)
+        #expect(rows[0].averageRating == nil)
+        #expect(rows[1].days == 2)
+        #expect(rows[1].averageMinutes == 45)
+        #expect(rows[1].averageRating == 4.5)
+    }
+
+    @Test func weatherBreakdownSortsByAverageTime() {
+        let days = [
+            DaySample(day: date(1), weather: .rain),
+            DaySample(day: date(2), weather: .clear),
+        ]
+        let rows = Stats.weatherBreakdown(
+            [sample(day: 1, minutes: 90), sample(day: 2, minutes: 30)], days: days, calendar: calendar)
+        #expect(rows.map(\.key) == [.rain, .clear])
+    }
+
+    @Test func duplicateDayLogsCountAsOneDay() {
+        let days = [DaySample(day: date(1), mood: 3), DaySample(day: date(1, hour: 0), mood: 3)]
+        let rows = Stats.moodBreakdown([sample(day: 1, minutes: 30)], days: days, calendar: calendar)
+        #expect(rows.count == 1)
+        #expect(rows[0].days == 1)
+        #expect(rows[0].averageMinutes == 30)
+    }
+}
+
+@MainActor
+struct PracticeStoreTests {
+    let container = AppContainer.inMemory()
+    var context: ModelContext { container.mainContext }
+    let start = date(1)
+
+    private func exercise(_ name: String = "Paradiddle", target: Int? = 160) -> Exercise {
+        let exercise = Exercise(name: name, category: .rudiments, targetBPM: target)
+        context.insert(exercise)
+        return exercise
+    }
+
+    @Test func startingASessionTwiceReusesTheRunningOne() {
+        let first = PracticeStore.startSession(in: context, now: start)
+        let second = PracticeStore.startSession(in: context, now: start.addingTimeInterval(60))
+        #expect(first === second)
+        #expect(PracticeStore.activeSession(in: context) === first)
+    }
+
+    @Test func timerCountsOnlyWhileRunning() {
+        let session = PracticeStore.startSession(in: context, now: start)
+        let entry = PracticeStore.startEntry(for: exercise(), in: session, context: context, now: start)
+        #expect(entry.elapsed(at: start.addingTimeInterval(90)) == 90)
+
+        PracticeStore.pause(entry, now: start.addingTimeInterval(100))
+        #expect(entry.elapsed(at: start.addingTimeInterval(500)) == 100)
+        #expect(!entry.isRunning)
+
+        PracticeStore.resume(entry, now: start.addingTimeInterval(600))
+        #expect(entry.elapsed(at: start.addingTimeInterval(630)) == 130)
+
+        PracticeStore.finish(entry, now: start.addingTimeInterval(660))
+        #expect(entry.isFinished)
+        #expect(entry.elapsed(at: start.addingTimeInterval(9999)) == 160)
+    }
+
+    @Test func pausingTwiceDoesNotCountTimeTwice() {
+        let session = PracticeStore.startSession(in: context, now: start)
+        let entry = PracticeStore.startEntry(for: exercise(), in: session, context: context, now: start)
+        PracticeStore.pause(entry, now: start.addingTimeInterval(50))
+        PracticeStore.pause(entry, now: start.addingTimeInterval(80))
+        #expect(entry.accumulated == 50)
+    }
+
+    @Test func startingTheNextExerciseFinishesTheCurrentOne() {
+        let session = PracticeStore.startSession(in: context, now: start)
+        let first = PracticeStore.startEntry(for: exercise("A"), in: session, context: context, now: start)
+        let second = PracticeStore.startEntry(
+            for: exercise("B"), in: session, context: context, now: start.addingTimeInterval(300))
+        #expect(first.isFinished)
+        #expect(first.accumulated == 300)
+        #expect(PracticeStore.currentEntry(of: session) === second)
+        #expect(session.elapsed(at: start.addingTimeInterval(360)) == 360)
+    }
+
+    @Test func tempoStartsFromTheLastOneUsedThenTheTarget() {
+        let paradiddle = exercise()
+        let session = PracticeStore.startSession(in: context, now: start)
+        let first = PracticeStore.startEntry(for: paradiddle, in: session, context: context, now: start)
+        #expect(first.bpm == 160)
+        first.bpm = 132
+        let second = PracticeStore.startEntry(
+            for: paradiddle, in: session, context: context, now: start.addingTimeInterval(120))
+        #expect(second.bpm == 132)
+
+        let free = PracticeStore.startEntry(
+            for: exercise("Free play", target: nil), in: session, context: context,
+            now: start.addingTimeInterval(240))
+        #expect(free.bpm == nil)
+    }
+
+    @Test func finishingKeepsRealEntriesAndDropsAccidentalOnes() throws {
+        let session = PracticeStore.startSession(in: context, now: start)
+        PracticeStore.startEntry(for: exercise("A"), in: session, context: context, now: start)
+        PracticeStore.startEntry(
+            for: exercise("B"), in: session, context: context, now: start.addingTimeInterval(600))
+        PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(602))
+
+        let entries = try context.fetch(FetchDescriptor<PracticeEntry>())
+        #expect(entries.map(\.exerciseName) == ["A"])
+        #expect(session.endedAt == start.addingTimeInterval(602))
+        #expect(PracticeStore.activeSession(in: context) == nil)
+    }
+
+    @Test func finishingAnEmptySessionDeletesIt() throws {
+        let session = PracticeStore.startSession(in: context, now: start)
+        PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(30))
+        #expect(try context.fetch(FetchDescriptor<PracticeSession>()).isEmpty)
+    }
+
+    @Test func loggingPastPracticeCreatesAFinishedSession() throws {
+        let entry = PracticeStore.logPast(
+            exercise: exercise(), start: start, minutes: 25, bpm: 120, rating: 4, context: context)
+        #expect(entry.isFinished)
+        #expect(entry.elapsed(at: .distantFuture) == 1500)
+        #expect(entry.session?.endedAt == start.addingTimeInterval(1500))
+        #expect(PracticeStore.activeSession(in: context) == nil)
+    }
+
+    @Test func deletingTheLastEntryRemovesItsSession() throws {
+        let entry = PracticeStore.logPast(
+            exercise: exercise(), start: start, minutes: 25, bpm: nil, rating: nil, context: context)
+        PracticeStore.delete(entry, context: context)
+        #expect(try context.fetch(FetchDescriptor<PracticeEntry>()).isEmpty)
+        #expect(try context.fetch(FetchDescriptor<PracticeSession>()).isEmpty)
+    }
+
+    @Test func deletingAnExerciseKeepsItsHistory() throws {
+        let paradiddle = exercise()
+        PracticeStore.logPast(
+            exercise: paradiddle, start: start, minutes: 25, bpm: 120, rating: nil, context: context)
+        context.delete(paradiddle)
+        try context.save()
+        let entries = try context.fetch(FetchDescriptor<PracticeEntry>())
+        #expect(entries.count == 1)
+        #expect(entries[0].exerciseName == "Paradiddle")
+        #expect(entries[0].exercise == nil)
+    }
+
+    @Test func thereIsOneDayLogPerDay() throws {
+        let morning = PracticeStore.dayLogForEditing(date(1, hour: 8), in: context, calendar: calendar)
+        morning.mood = 4
+        try context.save()
+        let evening = PracticeStore.dayLogForEditing(date(1, hour: 22), in: context, calendar: calendar)
+        #expect(morning === evening)
+        #expect(PracticeStore.dayLog(for: date(2), in: context, calendar: calendar) == nil)
+        #expect(try context.fetch(FetchDescriptor<DayLog>()).count == 1)
+    }
+
+    @Test func exportIncludesEverything() throws {
+        let paradiddle = exercise()
+        PracticeStore.logPast(
+            exercise: paradiddle, start: start, minutes: 10, bpm: 120, rating: 3, context: context)
+        PracticeStore.dayLogForEditing(start, in: context, calendar: calendar).weather = .snow
+        try context.save()
+
+        let export = try JournalExport(context: context, now: start)
+        #expect(export.exercises.map(\.name) == ["Paradiddle"])
+        #expect(export.entries.first?.seconds == 600)
+        #expect(export.entries.first?.exerciseID == paradiddle.id)
+        #expect(export.days.first?.weather == "snow")
+
+        let url = try export.write()
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(JournalExport.self, from: Data(contentsOf: url))
+        #expect(decoded.entries.count == 1)
+        #expect(decoded.entries.first?.bpm == 120)
+    }
+
+    @Test func demoDataFillsEveryScreen() throws {
+        DemoData.seed(into: context, now: start, calendar: calendar)
+        #expect(try context.fetch(FetchDescriptor<Exercise>()).count == PracticeStore.starterExercises.count)
+        #expect(try context.fetch(FetchDescriptor<DayLog>()).count == 75)
+        #expect(try context.fetch(FetchDescriptor<PracticeEntry>()).count > 100)
+        #expect(PracticeStore.activeSession(in: context) == nil)
+    }
+}
+
+@MainActor
+struct MetronomeTests {
+    @Test func tempoComesFromTheAverageGapBetweenTaps() {
+        let taps = [0, 0.5, 1.0, 1.5].map { Date(timeIntervalSinceReferenceDate: $0) }
+        #expect(Metronome.tempo(fromTaps: taps) == 120)
+        #expect(Metronome.tempo(fromTaps: Array(taps.prefix(1))) == nil)
+    }
+
+    @Test func tempoStaysInsideTheSupportedRange() {
+        #expect(Metronome.clamp(10) == 30)
+        #expect(Metronome.clamp(999) == 300)
+        let fast = [0, 0.05].map { Date(timeIntervalSinceReferenceDate: $0) }
+        #expect(Metronome.tempo(fromTaps: fast) == 300)
+    }
+
+    @Test func tapsMoreThanTwoSecondsApartStartOver() {
+        let metronome = Metronome(defaults: UserDefaults(suiteName: "MetronomeTests-\(UUID())")!)
+        let origin = Date(timeIntervalSinceReferenceDate: 0)
+        #expect(metronome.tapTempo(now: origin) == nil)
+        #expect(metronome.tapTempo(now: origin.addingTimeInterval(5)) == nil)
+        #expect(metronome.tapTempo(now: origin.addingTimeInterval(5.75)) == 80)
+    }
+
+    @Test func formatsDurationsAndClocks() {
+        #expect(Format.duration(40) == "40s")
+        #expect(Format.duration(25 * 60) == "25m")
+        #expect(Format.duration(3600) == "1h")
+        #expect(Format.duration(5100) == "1h 25m")
+        #expect(Format.clock(247) == "04:07")
+        #expect(Format.clock(3847) == "1:04:07")
+    }
+}

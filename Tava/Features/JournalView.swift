@@ -1,0 +1,370 @@
+import SwiftData
+import SwiftUI
+
+/// Every day with practice or a check-in, newest first.
+struct JournalView: View {
+    @Query(sort: \PracticeEntry.startedAt, order: .reverse) private var entries: [PracticeEntry]
+    @Query(sort: \DayLog.day, order: .reverse) private var logs: [DayLog]
+    @State private var isLogging = false
+
+    private struct DaySummary: Identifiable {
+        var day: Date
+        var seconds: TimeInterval = 0
+        var categories: [ExerciseCategory] = []
+        var mood: Int?
+        var weather: WeatherKind?
+        var id: Date { day }
+    }
+
+    private struct Month: Identifiable {
+        var start: Date
+        var days: [DaySummary]
+        var id: Date { start }
+    }
+
+    private var months: [Month] {
+        let calendar = Calendar.current
+        let now = Date.now
+        var days: [Date: DaySummary] = [:]
+        for entry in entries {
+            let day = calendar.startOfDay(for: entry.startedAt)
+            var summary = days[day] ?? DaySummary(day: day)
+            summary.seconds += entry.elapsed(at: now)
+            if !summary.categories.contains(entry.category) {
+                summary.categories.append(entry.category)
+            }
+            days[day] = summary
+        }
+        // Oldest log first, so the most recently changed one wins if a day has two.
+        for log in logs.sorted(by: { $0.updatedAt < $1.updatedAt }) {
+            let day = calendar.startOfDay(for: log.day)
+            var summary = days[day] ?? DaySummary(day: day)
+            summary.mood = log.mood ?? summary.mood
+            summary.weather = log.weather ?? summary.weather
+            days[day] = summary
+        }
+        let grouped = Dictionary(grouping: days.values) { summary in
+            calendar.dateInterval(of: .month, for: summary.day)?.start ?? summary.day
+        }
+        return grouped
+            .map { Month(start: $0.key, days: $0.value.sorted { $0.day > $1.day }) }
+            .sorted { $0.start > $1.start }
+    }
+
+    var body: some View {
+        NavigationStack {
+            let months = months
+            Group {
+                if months.isEmpty {
+                    ContentUnavailableView {
+                        Label("Nothing logged yet", systemImage: "calendar")
+                    } description: {
+                        Text("Days you practise or check in show up here.")
+                    } actions: {
+                        Button("Log past practice") { isLogging = true }
+                            .buttonStyle(.glassProminent)
+                    }
+                } else {
+                    List {
+                        ForEach(months) { month in
+                            Section {
+                                ForEach(month.days) { day in
+                                    NavigationLink(value: day.day) {
+                                        row(day)
+                                    }
+                                }
+                            } header: {
+                                HStack {
+                                    Text(month.start.formatted(.dateTime.month(.wide).year()))
+                                    Spacer()
+                                    Text(Format.duration(month.days.reduce(0) { $0 + $1.seconds }))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Journal")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Log past practice", systemImage: "plus") { isLogging = true }
+                }
+            }
+            .sheet(isPresented: $isLogging) {
+                LogPastSheet(day: .now)
+            }
+            .navigationDestination(for: Date.self) { day in
+                DayDetailView(day: day)
+            }
+        }
+    }
+
+    private func row(_ day: DaySummary) -> some View {
+        HStack(spacing: 12) {
+            VStack(spacing: 0) {
+                Text(day.day.formatted(.dateTime.weekday(.abbreviated)))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text(day.day.formatted(.dateTime.day()))
+                    .font(.title3.weight(.bold))
+                    .fontDesign(.rounded)
+            }
+            .frame(width: 40)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(day.seconds > 0 ? Format.duration(day.seconds) : "No practice")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(day.seconds > 0 ? .primary : .secondary)
+                if !day.categories.isEmpty {
+                    HStack(spacing: 4) {
+                        ForEach(day.categories.prefix(6)) { category in
+                            Circle()
+                                .fill(category.color)
+                                .frame(width: 8, height: 8)
+                        }
+                    }
+                    .accessibilityLabel(day.categories.map(\.title).formatted(.list(type: .and)))
+                }
+            }
+            Spacer(minLength: 0)
+            if let weather = day.weather {
+                WeatherIcon(kind: weather)
+            }
+            if let mood = day.mood {
+                Text(Mood.emoji(mood))
+                    .font(.title3)
+                    .accessibilityLabel("Felt \(Mood.title(mood))")
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct DayDetailView: View {
+    @Environment(\.modelContext) private var context
+    @Query private var entries: [PracticeEntry]
+    @State private var editing: PracticeEntry?
+    @State private var isLogging = false
+
+    let day: Date
+
+    init(day: Date) {
+        self.day = day
+        let start = Calendar.current.startOfDay(for: day)
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? start
+        _entries = Query(
+            filter: #Predicate<PracticeEntry> { $0.startedAt >= start && $0.startedAt < end },
+            sort: \.startedAt)
+    }
+
+    var body: some View {
+        let now = Date.now
+        List {
+            Section {
+                CheckInCard(day: day)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
+            Section {
+                ForEach(entries) { entry in
+                    Button {
+                        editing = entry
+                    } label: {
+                        EntryRow(entry: entry, now: now)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!entry.isFinished)
+                    .swipeActions {
+                        if entry.isFinished {
+                            Button("Delete", systemImage: "trash", role: .destructive) {
+                                PracticeStore.delete(entry, context: context)
+                            }
+                        }
+                    }
+                }
+                Button("Add practice", systemImage: "plus") { isLogging = true }
+            } header: {
+                HStack {
+                    Text("Practice")
+                    Spacer()
+                    Text(Format.duration(entries.reduce(0) { $0 + $1.elapsed(at: now) }))
+                }
+            }
+        }
+        .navigationTitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editing) { entry in
+            EntryEditor(entry: entry)
+        }
+        .sheet(isPresented: $isLogging) {
+            LogPastSheet(day: day)
+        }
+    }
+}
+
+/// Changes a finished entry: how long, the tempo, the rating and a note.
+struct EntryEditor: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var minutes: Int
+    @State private var hasTempo: Bool
+    @State private var bpm: Int
+    @State private var rating: Int?
+    @State private var note: String
+
+    let entry: PracticeEntry
+
+    init(entry: PracticeEntry) {
+        self.entry = entry
+        _minutes = State(initialValue: max(1, Int((entry.accumulated / 60).rounded())))
+        _hasTempo = State(initialValue: entry.bpm != nil)
+        _bpm = State(initialValue: entry.bpm ?? entry.exercise?.targetBPM ?? 100)
+        _rating = State(initialValue: entry.rating)
+        _note = State(initialValue: entry.note)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("Exercise", value: entry.exerciseName)
+                    LabeledContent("When", value: entry.startedAt.formatted(date: .abbreviated, time: .shortened))
+                    Stepper(value: $minutes, in: 1...600) {
+                        LabeledContent("Time", value: Format.duration(TimeInterval(minutes * 60)))
+                    }
+                }
+                TempoSection(hasTempo: $hasTempo, bpm: $bpm)
+                Section("How did it go?") {
+                    RatingPicker(rating: $rating)
+                        .frame(maxWidth: .infinity)
+                }
+                Section("Note") {
+                    TextField("What worked, what to fix next time", text: $note, axis: .vertical)
+                        .lineLimit(2...6)
+                }
+                Section {
+                    Button("Delete entry", role: .destructive) {
+                        PracticeStore.delete(entry, context: context)
+                        dismiss()
+                    }
+                }
+            }
+            .navigationTitle("Edit practice")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                }
+            }
+        }
+    }
+
+    private func save() {
+        // Leave the exact time alone unless the minutes were changed.
+        if minutes != max(1, Int((entry.accumulated / 60).rounded())) {
+            entry.accumulated = TimeInterval(minutes * 60)
+        }
+        entry.bpm = hasTempo ? bpm : nil
+        entry.rating = rating
+        entry.note = note
+        try? context.save()
+        dismiss()
+    }
+}
+
+struct TempoSection: View {
+    @Binding var hasTempo: Bool
+    @Binding var bpm: Int
+
+    var body: some View {
+        Section {
+            Toggle("Tempo", isOn: $hasTempo.animation())
+            if hasTempo {
+                Stepper(value: $bpm, in: Metronome.bpmRange) {
+                    Text("\(bpm) BPM")
+                        .monospacedDigit()
+                }
+            }
+        }
+    }
+}
+
+/// Logs practice after the fact, for sessions done away from the phone.
+struct LogPastSheet: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Query(filter: #Predicate<Exercise> { !$0.isArchived }, sort: \Exercise.name) private var exercises: [Exercise]
+    @State private var exercise: Exercise?
+    @State private var start: Date
+    @State private var minutes = 20
+    @State private var hasTempo = false
+    @State private var bpm = 100
+    @State private var rating: Int?
+    @State private var isCreating = false
+
+    init(day: Date) {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(day) {
+            _start = State(initialValue: .now)
+        } else {
+            _start = State(initialValue: calendar.date(bySettingHour: 17, minute: 0, second: 0, of: day) ?? day)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if exercises.isEmpty {
+                        Button("New exercise", systemImage: "plus") { isCreating = true }
+                    } else {
+                        Picker("Exercise", selection: $exercise) {
+                            Text("Choose").tag(Exercise?.none)
+                            ForEach(exercises) { exercise in
+                                Text(exercise.name).tag(Exercise?.some(exercise))
+                            }
+                        }
+                    }
+                    DatePicker("When", selection: $start, in: ...Date.now)
+                    Stepper(value: $minutes, in: 1...600, step: 5) {
+                        LabeledContent("Time", value: Format.duration(TimeInterval(minutes * 60)))
+                    }
+                }
+                TempoSection(hasTempo: $hasTempo, bpm: $bpm)
+                Section("How did it go?") {
+                    RatingPicker(rating: $rating)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .navigationTitle("Log practice")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                        .disabled(exercise == nil)
+                }
+            }
+            .sheet(isPresented: $isCreating) {
+                ExerciseEditor(exercise: nil) { exercise = $0 }
+            }
+            .onChange(of: exercise) { _, newValue in
+                if let target = newValue.flatMap({ PracticeStore.lastBPM(for: $0) ?? $0.targetBPM }) {
+                    bpm = target
+                }
+            }
+        }
+    }
+
+    private func save() {
+        guard let exercise else { return }
+        PracticeStore.logPast(
+            exercise: exercise, start: start, minutes: minutes, bpm: hasTempo ? bpm : nil,
+            rating: rating, context: context)
+        dismiss()
+    }
+}

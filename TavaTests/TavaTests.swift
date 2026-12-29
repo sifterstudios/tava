@@ -1200,5 +1200,77 @@ struct RoutineTests {
         PracticeStore.finishSession(session, context: context, now: end)
         #expect(session.endedAt == end)
         #expect(entry.accumulated == 60)
+struct WidgetAndActivityTests {
+    let container = AppContainer.inMemory()
+    var context: ModelContext { container.mainContext }
+    let start = date(10)
+
+    @Test func theActivityShowsTheRunningExerciseFromItsEffectiveStart() throws {
+        let exercise = Exercise(name: "Paradiddle", category: .rudiments, targetBPM: 160)
+        context.insert(exercise)
+        let session = PracticeStore.startSession(in: context, now: start)
+        #expect(SessionActivity.state(for: session, now: start)?.exerciseName == "Choose what's next")
+
+        let entry = PracticeStore.startEntry(for: exercise, in: session, context: context, now: start)
+        PracticeStore.pause(entry, now: start.addingTimeInterval(90))
+        let paused = try #require(SessionActivity.state(for: session, now: start.addingTimeInterval(500)))
+        #expect(paused.runningSince == nil)
+        #expect(paused.pausedElapsed == 90)
+
+        PracticeStore.resume(entry, now: start.addingTimeInterval(600))
+        let running = try #require(SessionActivity.state(for: session, now: start.addingTimeInterval(630)))
+        #expect(running.exerciseName == "Paradiddle")
+        #expect(running.bpm == 160)
+        // 90 seconds were already on the clock, so it counts from 90 seconds before the resume.
+        #expect(running.runningSince == start.addingTimeInterval(510))
+        #expect(running == SessionActivity.state(for: session, now: start.addingTimeInterval(900)))
+        #expect(SessionActivity.state(for: nil, now: start) == nil)
+    }
+
+    @Test func theWidgetNumbersComeFromTheJournal() {
+        let exercise = Exercise(name: "Shuffle", category: .grooves)
+        context.insert(exercise)
+        for day in [8, 9, 10] {
+            PracticeStore.logPast(
+                exercise: exercise, start: date(day), minutes: 20 + day, bpm: nil, rating: nil, context: context)
+        }
+        let snapshot = WidgetData.snapshot(in: context, goalMinutes: 60, now: date(10, hour: 20), calendar: calendar)
+        #expect(snapshot.todaySeconds == 1800)
+        #expect(snapshot.streak == 3)
+        #expect(snapshot.progress == 0.5)
+    }
+
+    @Test func afterMidnightTheWidgetStartsTheDayAtZeroAndKeepsTheStreakOneDay() {
+        let snapshot = WidgetSnapshot(
+            day: calendar.startOfDay(for: date(10)), todaySeconds: 3600, goalMinutes: 60, streak: 4)
+        #expect(snapshot.current(on: date(10, hour: 23), calendar: calendar) == snapshot)
+
+        let nextDay = snapshot.current(on: date(11, hour: 1), calendar: calendar)
+        #expect(nextDay.todaySeconds == 0)
+        #expect(nextDay.streak == 4)
+        #expect(nextDay.day == calendar.startOfDay(for: date(11)))
+
+        #expect(snapshot.current(on: date(12, hour: 1), calendar: calendar).streak == 0)
+    }
+
+    @Test func aDayWithoutPracticeDoesNotCarryAStreakForward() {
+        let rest = WidgetSnapshot(
+            day: calendar.startOfDay(for: date(10)), todaySeconds: 0, goalMinutes: 60, streak: 4)
+        #expect(rest.current(on: date(11), calendar: calendar).streak == 0)
+    }
+
+    @Test func theSnapshotIsOnlyRewrittenWhenItChanges() {
+        let defaults = UserDefaults(suiteName: "WidgetTests-\(UUID())")!
+        let snapshot = WidgetSnapshot(day: date(10), todaySeconds: 60, goalMinutes: 60, streak: 1)
+        #expect(snapshot.save(to: defaults))
+        #expect(!snapshot.save(to: defaults))
+        #expect(WidgetSnapshot.load(from: defaults) == snapshot)
+    }
+
+    @Test func sharedFormatsMatchTheApp() {
+        #expect(SharedFormat.duration(0) == "0m")
+        #expect(SharedFormat.duration(5100) == "1h 25m")
+        #expect(SharedFormat.duration(3600) == "1h")
+        #expect(SharedFormat.clock(3847) == "1:04:07")
     }
 }

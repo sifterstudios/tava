@@ -32,6 +32,7 @@ struct RootView: View {
         }
         .safeAreaInset(edge: .top) { SaveWarning() }
         .modifier(RoutineRunner(session: app.isSessionPresented ? nil : activeSessions.first))
+        .modifier(SessionActivitySync())
         .tabViewBottomAccessory(isEnabled: activeSessions.first != nil) {
             if let session = activeSessions.first {
                 SessionAccessory(session: session)

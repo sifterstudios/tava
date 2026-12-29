@@ -109,3 +109,11 @@ about the clock.
   bar line.
 - While it speeds up I can stay at the tempo reached, and changing the tempo by hand also
   ends it. The tempo logged for the exercise is the one reached.
+## S9. See the session without opening the app
+
+- While a session runs, the Lock Screen and the Dynamic Island show the exercise, its clock
+  counting up, and the tempo. A paused exercise shows "Paused" and the time it stopped at.
+- Tapping it opens the session.
+- When the session is finished the Lock Screen entry goes away.
+- A Home Screen widget shows today's practice time against my goal and my streak. The same
+  is available as a small Lock Screen widget. After midnight it starts the day at zero.

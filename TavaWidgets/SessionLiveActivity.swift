@@ -63,15 +63,16 @@ private struct LockScreenView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.exerciseName)
                     .font(.headline)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
                 DetailLine(state: state)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             ExerciseClock(state: state)
-                .font(.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit())
-                .frame(maxWidth: 130, alignment: .trailing)
+                .font(.system(.title, design: .rounded).weight(.bold).monospacedDigit())
+                .frame(maxWidth: 104, alignment: .trailing)
         }
         .foregroundStyle(.white)
     }

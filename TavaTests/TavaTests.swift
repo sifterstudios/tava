@@ -1200,6 +1200,10 @@ struct RoutineTests {
         PracticeStore.finishSession(session, context: context, now: end)
         #expect(session.endedAt == end)
         #expect(entry.accumulated == 60)
+    }
+}
+
+@MainActor
 struct WidgetAndActivityTests {
     let container = AppContainer.inMemory()
     var context: ModelContext { container.mainContext }

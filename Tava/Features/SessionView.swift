@@ -99,7 +99,7 @@ struct SessionView: View {
                     }
                     CurrentEntryCard(
                         entry: current,
-                        step: routineStep(of: session, for: current),
+                        stepLabel: routineStep(of: session, for: current),
                         nextName: PracticeStore.nextRoutineStep(of: session)?.exercise?.name,
                         onNext: { next(from: current, in: session) },
                         onChoose: { isPickerPresented = true }
@@ -194,7 +194,7 @@ private struct CurrentEntryCard: View {
     @AppStorage("trainer.step") private var step = 5
     @AppStorage("trainer.bars") private var bars = 4
     @Bindable var entry: PracticeEntry
-    let step: String?
+    let stepLabel: String?
     let nextName: String?
     let onNext: () -> Void
     let onChoose: () -> Void
@@ -217,16 +217,16 @@ private struct CurrentEntryCard: View {
                             .lineLimit(1)
                             .opacity(entry.isRunning ? 1 : 0.45)
                             .accessibilityLabel("Exercise time \(Format.duration(entry.elapsed(at: timeline.date)))")
-                        if let planned = entry.plannedSeconds, let step {
+                        if let planned = entry.plannedSeconds, let stepLabel {
                             let elapsed = entry.elapsed(at: timeline.date)
                             VStack(spacing: 6) {
                                 ProgressView(value: min(elapsed, planned), total: planned)
-                                Text("\(step) · \(Format.clock(max(0, planned - elapsed))) left of \(Format.duration(planned))")
+                                Text("\(stepLabel) · \(Format.clock(max(0, planned - elapsed))) left of \(Format.duration(planned))")
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(.secondary)
                             }
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("\(step), \(Format.duration(max(0, planned - elapsed))) left")
+                            .accessibilityLabel("\(stepLabel), \(Format.duration(max(0, planned - elapsed))) left")
                         }
                     }
                     HStack(spacing: 12) {

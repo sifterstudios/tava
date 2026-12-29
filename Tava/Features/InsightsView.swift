@@ -52,7 +52,7 @@ struct InsightsView: View {
         let days = PracticeStore.latestLogs(logs.filter { $0.day >= from }, calendar: calendar).map(\.sample)
         let totals = Stats.dailyTotals(samples, from: from, through: today, calendar: calendar)
         let totalSeconds = totals.reduce(0) { $0 + $1.seconds }
-        let practiced = Stats.practicedDays(all, calendar: calendar)
+        let streaks = Stats.streaks(in: totals, calendar: calendar)
 
         return ScrollView {
             VStack(spacing: 16) {
@@ -69,8 +69,8 @@ struct InsightsView: View {
                     GridRow {
                         StatTile(title: "Days practised", value: "\(totals.filter { $0.seconds > 0 }.count) of \(period.days)")
                         StatTile(
-                            title: "Streak (best \(Stats.longestStreak(practicedDays: practiced, calendar: calendar)))",
-                            value: "\(Stats.currentStreak(practicedDays: practiced, today: now, calendar: calendar)) days")
+                            title: "Streak (best \(streaks.best))",
+                            value: streaks.current == 1 ? "1 day" : "\(streaks.current) days")
                     }
                 }
 

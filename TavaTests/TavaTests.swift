@@ -41,6 +41,14 @@ struct StatsTests {
         #expect(totals.map(\.seconds) == [600, 300])
     }
 
+    @Test func streaksStayWithinTheSelectedPeriod() {
+        let entries = (1...10).map { sample(day: $0, minutes: 30) }
+        let week = Stats.dailyTotals(entries, from: date(5), through: date(11), calendar: calendar)
+        let streaks = Stats.streaks(in: week, calendar: calendar)
+        #expect(streaks.current == 6)
+        #expect(streaks.best == 6)
+    }
+
     @Test func streakCountsBackFromToday() {
         let days = Set([5, 6, 7].map { calendar.startOfDay(for: date($0)) })
         #expect(Stats.currentStreak(practicedDays: days, today: date(7), calendar: calendar) == 3)

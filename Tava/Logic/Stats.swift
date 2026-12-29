@@ -110,6 +110,16 @@ enum Stats {
         Set(entries.filter { $0.seconds > 0 }.map { calendar.startOfDay(for: $0.start) })
     }
 
+    /// Use the same date window as the time and day-count tiles in Insights.
+    static func streaks(in totals: [DayTotal], calendar: Calendar) -> (current: Int, best: Int) {
+        guard let today = totals.last?.day else { return (0, 0) }
+        let days = Set(totals.filter { $0.seconds > 0 }.map(\.day))
+        return (
+            currentStreak(practicedDays: days, today: today, calendar: calendar),
+            longestStreak(practicedDays: days, calendar: calendar)
+        )
+    }
+
     /// Time per category, largest first.
     static func categoryTotals(_ entries: [EntrySample]) -> [CategoryTotal] {
         var totals: [ExerciseCategory: TimeInterval] = [:]

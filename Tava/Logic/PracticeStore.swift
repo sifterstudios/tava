@@ -32,11 +32,13 @@ enum PracticeStore {
     }
 
     /// Starts timing an exercise. Whatever was being timed is finished first. The tempo
-    /// starts from the last one used for this exercise, then its target.
+    /// starts from the last one used for this exercise, then its target. If another
+    /// phone controls the timer, leave its entry in place until explicit takeover.
     @discardableResult
     static func startEntry(
         for exercise: Exercise, in session: PracticeSession, context: ModelContext, now: Date = .now
     ) -> PracticeEntry {
+        if hasRemoteTimer(session), let current = currentEntry(of: session) { return current }
         catchUpRoutine(session, context: context, now: now)
         session.routine = nil
         session.routineStepIDs = nil
@@ -78,6 +80,7 @@ enum PracticeStore {
 
     static func resume(_ entry: PracticeEntry, now: Date = .now) {
         guard entry.resumedAt == nil, !entry.isFinished else { return }
+        if let session = entry.session, hasRemoteTimer(session) { return }
         entry.resumedAt = now
     }
 
@@ -89,6 +92,7 @@ enum PracticeStore {
     /// Ends the session. Entries shorter than five seconds are dropped as accidental, and a
     /// session left with nothing in it is deleted.
     static func finishSession(_ session: PracticeSession, context: ModelContext, now: Date = .now) {
+        guard !hasRemoteTimer(session) else { return }
         catchUpRoutine(session, context: context, now: now)
         for entry in session.entries ?? [] {
             finish(entry, now: now)
@@ -143,16 +147,30 @@ enum PracticeStore {
 
     static func loadRunnerID(in directory: URL) throws -> UUID {
         var url = directory.appending(path: "routine-runner-id")
-        if let value = try? String(contentsOf: url, encoding: .utf8), let id = UUID(uuidString: value) {
-            return id
+        let id: UUID
+        if FileManager.default.fileExists(atPath: url.path),
+            let existing = UUID(uuidString: try String(contentsOf: url, encoding: .utf8))
+        {
+            if try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true {
+                return existing
+            }
+            id = existing
+        } else {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            id = UUID()
+            try id.uuidString.write(to: url, atomically: true, encoding: .utf8)
         }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let id = UUID()
-        try id.uuidString.write(to: url, atomically: true, encoding: .utf8)
+        // A previous launch may have stopped between writing and setting this flag.
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try url.setResourceValues(values)
         return id
+    }
+
+    /// A completed routine has no timer to take over. The session can still be finished.
+    static func hasRemoteTimer(_ session: PracticeSession) -> Bool {
+        guard let owner = session.routineRunnerID, owner != runnerID else { return false }
+        return currentEntry(of: session)?.plannedSeconds != nil
     }
 
     /// Opening a synced session is passive. A user can explicitly take over after
@@ -201,6 +219,7 @@ enum PracticeStore {
     static func advanceRoutine(
         _ session: PracticeSession, context: ModelContext, now: Date = .now
     ) -> PracticeEntry? {
+        guard !hasRemoteTimer(session) else { return nil }
         // If Next beat the timer after wake, honour the elapsed boundaries only once.
         if catchUpRoutine(session, context: context, now: now) > 0 {
             return currentEntry(of: session)
@@ -228,13 +247,12 @@ enum PracticeStore {
     }
 
     /// Split at the original deadlines even when the phone slept through several steps.
-    /// Only the current owner runs the timer. Explicit user actions on either phone
-    /// settle any overdue steps before changing the clock.
+    /// Timer ticks and explicit actions both respect an existing owner.
     @discardableResult
     static func catchUpRoutine(
         _ session: PracticeSession, context: ModelContext, now: Date = .now, timerID: UUID? = nil
     ) -> Int {
-        guard session.endedAt == nil else { return 0 }
+        guard session.endedAt == nil, !hasRemoteTimer(session) else { return 0 }
         if let timerID, timerID != session.routineRunnerID { return 0 }
         // An explicit action upgrades a pre-snapshot session. Its first timer
         // must still be claimed explicitly, never by an observing phone.
@@ -259,6 +277,7 @@ enum PracticeStore {
 
     /// Pause the exercise actually in progress, including immediately after wake.
     static func pauseCurrent(in session: PracticeSession, context: ModelContext, now: Date = .now) {
+        guard !hasRemoteTimer(session) else { return }
         catchUpRoutine(session, context: context, now: now)
         if let current = currentEntry(of: session) {
             pause(current, now: now)

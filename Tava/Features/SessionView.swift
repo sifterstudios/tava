@@ -38,6 +38,7 @@ struct SessionView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Finish") { finishSession() }
                         .fontWeight(.semibold)
+                        .disabled(session.map { PracticeStore.hasRemoteTimer($0) } ?? false)
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -78,7 +79,7 @@ struct SessionView: View {
                     {
                         Card {
                             VStack(spacing: 8) {
-                                Text("If the timer has stopped on your other device, you can continue here.")
+                                Text("To control this routine here, first stop using the timer on your other device.")
                                     .font(.subheadline)
                                 Button("Run timer on this iPhone") {
                                     PracticeStore.takeOverRoutine(session, context: context)
@@ -94,6 +95,7 @@ struct SessionView: View {
                         onNext: { next(from: current, in: session) },
                         onChoose: { isPickerPresented = true }
                     )
+                    .disabled(PracticeStore.hasRemoteTimer(session))
                 } else {
                     Card {
                         VStack(spacing: 14) {

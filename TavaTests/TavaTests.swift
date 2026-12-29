@@ -829,4 +829,74 @@ struct RoutineTests {
         PracticeStore.setRoutineName("Late edit", for: draft, isDraft: &isDraft, context: context)
         #expect(try context.fetch(FetchDescriptor<PracticeRoutine>()).isEmpty)
     }
+
+    @Test(arguments: ["pause", "next", "finish", "choose", "catchUp"])
+    func anotherPhoneCannotAdvanceBeforeTakingOver(_ action: String) throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1, 2, 3]), context: context, now: start))
+        let owner = UUID()
+        session.routineRunnerID = owner
+        let now = start.addingTimeInterval(90)
+        switch action {
+        case "pause": PracticeStore.pauseCurrent(in: session, context: context, now: now)
+        case "next": PracticeStore.advanceRoutine(session, context: context, now: now)
+        case "finish": PracticeStore.finishSession(session, context: context, now: now)
+        case "choose":
+            let other = Exercise(name: "Other", category: .fills)
+            context.insert(other)
+            PracticeStore.startEntry(for: other, in: session, context: context, now: now)
+        default: PracticeStore.catchUpRoutine(session, context: context, now: now)
+        }
+        #expect(session.routineRunnerID == owner)
+        #expect(session.endedAt == nil)
+        #expect(session.sortedEntries.count == 1)
+        #expect(session.sortedEntries.first?.isRunning == true)
+        #expect(session.routinePosition == 0)
+    }
+
+    @Test func existingRunnerFileIsExcludedEvenAfterInterruptedSetup() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appending(path: "routine-runner-id")
+        let id = UUID()
+        try id.uuidString.write(to: file, atomically: true, encoding: .utf8)
+        #expect(try PracticeStore.loadRunnerID(in: directory) == id)
+        #expect(try file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    }
+
+    @Test func unreadableRunnerFileIsNotOverwritten() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appending(path: "routine-runner-id")
+        let unreadable = Data([0xff, 0xff])
+        try unreadable.write(to: file)
+        #expect(throws: (any Error).self) { try PracticeStore.loadRunnerID(in: directory) }
+        #expect(try Data(contentsOf: file) == unreadable)
+        #expect(throws: (any Error).self) { try PracticeStore.loadRunnerID(in: file) }
+    }
+
+    @Test func pausedTimerNeedsTakeoverButCompletedRoutineDoesNot() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1]), context: context, now: start))
+        let entry = try #require(PracticeStore.currentEntry(of: session))
+        let now = start.addingTimeInterval(30)
+        PracticeStore.pauseCurrent(in: session, context: context, now: now)
+        session.routineRunnerID = UUID()
+        #expect(PracticeStore.hasRemoteTimer(session))
+        PracticeStore.resume(entry, now: now)
+        #expect(!entry.isRunning)
+        PracticeStore.takeOverRoutine(session, context: context)
+        #expect(!PracticeStore.hasRemoteTimer(session))
+        PracticeStore.resume(entry, now: now)
+        let end = start.addingTimeInterval(60)
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: end) == 1)
+        let owner = UUID()
+        session.routineRunnerID = owner
+        #expect(!PracticeStore.hasRemoteTimer(session))
+        PracticeStore.takeOverRoutine(session, context: context)
+        #expect(session.routineRunnerID == owner)
+        PracticeStore.finishSession(session, context: context, now: end)
+        #expect(session.endedAt == end)
+        #expect(entry.accumulated == 60)
+    }
 }

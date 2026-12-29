@@ -235,43 +235,41 @@ struct LibraryView: View {
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @State private var search = ""
     @State private var isCreating = false
-    @State private var path = NavigationPath()
 
     private var matches: [Exercise] {
         search.isEmpty ? exercises : exercises.filter { $0.name.localizedStandardContains(search) }
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            Group {
+        NavigationStack {
+            List {
+                if search.isEmpty {
+                    LibraryRoutinesSection()
+                }
                 if exercises.isEmpty {
                     EmptyLibrary { isCreating = true }
+                        .listRowBackground(Color.clear)
                 } else {
-                    List {
-                        if search.isEmpty {
-                            LibraryRoutinesSection(path: $path)
-                        }
-                        ForEach(ExerciseCategory.allCases) { category in
-                            let rows = matches.filter { $0.category == category && !$0.isArchived }
-                            if !rows.isEmpty {
-                                Section(category.title) {
-                                    ForEach(rows) { row($0) }
-                                }
-                            }
-                        }
-                        let archived = matches.filter(\.isArchived)
-                        if !archived.isEmpty {
-                            Section("Archived") {
-                                ForEach(archived) { row($0) }
+                    ForEach(ExerciseCategory.allCases) { category in
+                        let rows = matches.filter { $0.category == category && !$0.isArchived }
+                        if !rows.isEmpty {
+                            Section(category.title) {
+                                ForEach(rows) { row($0) }
                             }
                         }
                     }
-                    .searchable(text: $search, prompt: "Search exercises")
-                    .overlay {
-                        if matches.isEmpty {
-                            ContentUnavailableView.search(text: search)
+                    let archived = matches.filter(\.isArchived)
+                    if !archived.isEmpty {
+                        Section("Archived") {
+                            ForEach(archived) { row($0) }
                         }
                     }
+                }
+            }
+            .searchable(text: $search, prompt: "Search exercises")
+            .overlay {
+                if !search.isEmpty && matches.isEmpty {
+                    ContentUnavailableView.search(text: search)
                 }
             }
             .navigationTitle("Library")

@@ -72,7 +72,6 @@ struct RoutineSummary: View {
 struct LibraryRoutinesSection: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \PracticeRoutine.createdAt) private var routines: [PracticeRoutine]
-    @Binding var path: NavigationPath
 
     var body: some View {
         Section {
@@ -87,11 +86,11 @@ struct LibraryRoutinesSection: View {
                     }
                 }
             }
-            Button("New routine", systemImage: "plus") {
-                let routine = PracticeRoutine()
-                context.insert(routine)
-                context.saveJournal()
-                path.append(routine)
+            NavigationLink {
+                RoutineEditorView()
+            } label: {
+                Label("New routine", systemImage: "plus")
+                    .foregroundStyle(.tint)
             }
         } header: {
             Text("Routines")
@@ -109,10 +108,26 @@ struct RoutineEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
-    @Bindable var routine: PracticeRoutine
+    @State private var routine: PracticeRoutine
+    @State private var isDraft: Bool
     @State private var isPickerPresented = false
     @State private var isConfirmingDelete = false
     @FocusState private var isNameFocused: Bool
+
+    init(routine: PracticeRoutine? = nil) {
+        _routine = State(initialValue: routine ?? PracticeRoutine())
+        _isDraft = State(initialValue: routine == nil)
+    }
+
+    /// Backing out of an untouched draft leaves no saved row. A saved routine
+    /// deleted on another device must never be inserted again as a new draft.
+    private func prepareForSave() -> Bool {
+        if isDraft {
+            context.insert(routine)
+            isDraft = false
+        }
+        return routine.modelContext != nil && !routine.isDeleted
+    }
 
     var body: some View {
         let steps = routine.sortedSteps
@@ -127,11 +142,15 @@ struct RoutineEditorView: View {
                     StepRow(step: step)
                 }
                 .onMove { source, destination in
+                    guard steps == routine.sortedSteps, source.allSatisfy(steps.indices.contains),
+                        (0...steps.count).contains(destination)
+                    else { return }
                     var moved = steps
                     moved.move(fromOffsets: source, toOffset: destination)
                     PracticeStore.reorder(moved, context: context)
                 }
                 .onDelete { offsets in
+                    guard steps == routine.sortedSteps, offsets.allSatisfy(steps.indices.contains) else { return }
                     var kept = steps
                     for index in offsets {
                         context.delete(steps[index])
@@ -156,10 +175,12 @@ struct RoutineEditorView: View {
                 Text("When an exercise's time is up, Tava plays a short signal and starts the next one. Turn it off to move on yourself with Next.")
             }
 
-            Section {
-                Button("Delete routine", role: .destructive) { isConfirmingDelete = true }
-            } footer: {
-                Text("Practice already logged stays in the journal.")
+            if !isDraft {
+                Section {
+                    Button("Delete routine", role: .destructive) { isConfirmingDelete = true }
+                } footer: {
+                    Text("Practice already logged stays in the journal.")
+                }
             }
         }
         .navigationTitle(routine.name.isEmpty ? "New routine" : routine.name)
@@ -167,7 +188,6 @@ struct RoutineEditorView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 EditButton()
-                    .disabled(steps.count < 2)
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -186,6 +206,7 @@ struct RoutineEditorView: View {
         }
         .sheet(isPresented: $isPickerPresented) {
             ExercisePicker { exercise in
+                guard prepareForSave() else { return }
                 PracticeStore.addStep(exercise, to: routine, context: context)
             }
         }
@@ -199,8 +220,13 @@ struct RoutineEditorView: View {
         .onAppear {
             if routine.name.isEmpty { isNameFocused = true }
         }
-        .onChange(of: routine.name) { context.saveJournal() }
-        .onChange(of: routine.autoAdvance) { context.saveJournal() }
+        .onChange(of: routine.name) {
+            if isDraft && routine.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
+            if prepareForSave() { context.saveJournal() }
+        }
+        .onChange(of: routine.autoAdvance) {
+            if routine.modelContext != nil { context.saveJournal() }
+        }
     }
 }
 

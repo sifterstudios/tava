@@ -12,6 +12,9 @@ struct TavaApp: App {
         WindowGroup {
             if let journal {
                 RootView()
+                    #if os(macOS)
+                    .frame(minWidth: 780, minHeight: 560)
+                    #endif
                     // Set outside RootView so its covers and sheets get them too.
                     .listStyle(.plain)
                     .scrollDismissesKeyboard(.interactively)
@@ -32,6 +35,7 @@ struct TavaApp: App {
         }
         #if os(macOS)
         .defaultSize(width: 1120, height: 780)
+        .windowResizability(.contentMinSize)
         #endif
         .commands { commands }
 

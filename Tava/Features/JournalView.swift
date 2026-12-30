@@ -111,6 +111,7 @@ struct JournalView: View {
                             .id(Calendar.current.startOfDay(for: selectedDay))
                     }
                     .padding(.horizontal)
+                    .macSheetSize(height: 600)
                     .navigationTitle("Check in")
                     .inlineTitle()
                     .toolbar {

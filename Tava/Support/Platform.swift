@@ -12,6 +12,15 @@ enum Platform {
         #endif
     }
 
+    /// Smallest comfortable control height: a finger on iOS, a pointer on the Mac.
+    static var minimumTarget: CGFloat {
+        #if os(iOS)
+        44
+        #else
+        30
+        #endif
+    }
+
     static func successHaptic() {
         #if os(iOS)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -58,6 +67,15 @@ extension View {
     func largeTitle() -> some View {
         #if os(iOS)
         navigationBarTitleDisplayMode(.large)
+        #else
+        self
+        #endif
+    }
+
+    /// Gives a sheet without a list a size on the Mac, where sheets do not size themselves.
+    func macSheetSize(width: CGFloat = 460, height: CGFloat = 520) -> some View {
+        #if os(macOS)
+        frame(minWidth: width, minHeight: height)
         #else
         self
         #endif

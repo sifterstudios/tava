@@ -42,7 +42,7 @@ struct RaisedButtonStyle: ButtonStyle {
             configuration.label
                 .padding(.horizontal, style.padded ? 16 : 0)
                 .padding(.vertical, style.padded ? 10 : 0)
-                .frame(minHeight: 44)
+                .frame(minHeight: Platform.minimumTarget)
                 .foregroundStyle(style.isProminent ? onTint : Color.primary)
                 .background(style.isProminent ? style.tint : Color.tavaSurface, in: Tava.shape)
                 .overlay {
@@ -102,6 +102,12 @@ struct ReadableWidth: ViewModifier {
         content
             // Sheets inside a cover do not inherit the style set at the root.
             .listStyle(.plain)
+            #if os(macOS)
+            // A list in a Mac sheet has no height of its own and collapses to nothing.
+            // Hiding its background lets the canvas run edge to edge in the window.
+            .scrollContentBackground(.hidden)
+            .frame(minWidth: 420, minHeight: 380)
+            #endif
             .frame(maxWidth: width)
             .frame(maxWidth: .infinity)
             .background(Color.tavaCanvas)

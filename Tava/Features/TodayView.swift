@@ -26,12 +26,16 @@ struct TodayView: View {
                 ToolbarItem(placement: .tavaTrailing) {
                     Button("Metronome", systemImage: "metronome") { isMetronomePresented = true }
                 }
+                #if os(iOS)
+                // The Mac has Settings in the app menu, on Command-comma.
                 ToolbarItem(placement: .tavaTrailing) {
                     Button("Settings", systemImage: "gearshape") { isSettingsPresented = true }
                 }
+                #endif
             }
             .sheet(isPresented: $isMetronomePresented) {
                 MetronomeView()
+                    .macSheetSize()
                     .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: $isSettingsPresented) {

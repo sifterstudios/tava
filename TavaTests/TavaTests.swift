@@ -613,7 +613,9 @@ struct MetronomeTests {
             m.setBeatsPerBar(beats)
             let renderer = ImageRenderer(content: BeatDots().environment(m))
             renderer.proposedSize = ProposedViewSize(width: 300, height: nil)
-            let size = try #require(renderer.uiImage).size
+            // cgImage exists on both iOS and macOS; the renderer's scale is 1.
+            let image = try #require(renderer.cgImage)
+            let size = CGSize(width: image.width, height: image.height)
             #expect(size.width <= 300)
             #expect(size.height == CGFloat(rows * 44))
         }
@@ -1665,13 +1667,16 @@ struct DashboardTests {
             .environment(\.horizontalSizeClass, sizeClass)
             .environment(\.dynamicTypeSize, typeSize)
             .frame(width: width, height: 600)
-            _ = ImageRenderer(content: dashboard).uiImage
+            _ = ImageRenderer(content: dashboard).cgImage
             return result
         }
 
         #expect(usesColumns(width: 600, sizeClass: .regular) == false)
         #expect(usesColumns(width: 820, sizeClass: .regular) == true)
         #expect(usesColumns(width: 820, sizeClass: .compact) == false)
+        #if os(iOS)
+        // The Mac has no Dynamic Type, so the minimum width does not grow there.
         #expect(usesColumns(width: 820, sizeClass: .regular, typeSize: .accessibility1) == false)
+        #endif
     }
 }

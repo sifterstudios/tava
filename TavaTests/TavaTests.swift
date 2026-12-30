@@ -683,6 +683,7 @@ struct MetronomeTests {
         first.bpm = 120
         m.startTrainer(to: 160, step: 5, bars: 1, entry: first)
         try #require(m.isPlaying)
+        // Advance before the first audio render. The node has no valid clock yet.
         let now = start.addingTimeInterval(70)
         #expect(PracticeStore.catchUpRoutine(session, context: context, now: now) == 1)
         let next = try #require(PracticeStore.currentEntry(of: session))

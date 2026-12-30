@@ -39,6 +39,7 @@ struct CheckInCard: View {
                 ), axis: .vertical)
                 .lineLimit(1...4)
                 .focused($isNoteFocused)
+                #if os(iOS)
                 .toolbar {
                     if isNoteFocused {
                         ToolbarItemGroup(placement: .keyboard) {
@@ -47,6 +48,7 @@ struct CheckInCard: View {
                         }
                     }
                 }
+                #endif
             }
         }
     }

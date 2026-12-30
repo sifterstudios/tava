@@ -90,9 +90,9 @@ struct SettingsView: View {
             }
             .readableWidth()
             .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .tavaTrailing) {
                     Button("Done") { dismiss() }
                 }
             }

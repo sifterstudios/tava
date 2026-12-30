@@ -23,10 +23,10 @@ struct TodayView: View {
             }
             .navigationTitle("Today")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .tavaTrailing) {
                     Button("Metronome", systemImage: "metronome") { isMetronomePresented = true }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .tavaTrailing) {
                     Button("Settings", systemImage: "gearshape") { isSettingsPresented = true }
                 }
             }

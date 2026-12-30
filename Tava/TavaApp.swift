@@ -30,6 +30,48 @@ struct TavaApp: App {
                 }
             }
         }
+        #if os(macOS)
+        .defaultSize(width: 1120, height: 780)
+        #endif
+        .commands { commands }
+
+        #if os(macOS)
+        // The standard Settings window, opened with Command-comma.
+        Settings {
+            if let journal {
+                SettingsView()
+                    .listStyle(.plain)
+                    .modelContainer(journal.store)
+                    .environment(\.localJournalOnly, journal.localOnly)
+                    .environment(app)
+                    .environment(metronome)
+                    .environment(weather)
+                    .frame(width: 480, height: 560)
+            }
+        }
+        #endif
+    }
+
+    /// Menu commands, which also give an iPad with a keyboard its shortcuts.
+    @CommandsBuilder
+    private var commands: some Commands {
+        CommandMenu("Practice") {
+            Button(app.isSessionPresented ? "Show Session" : "Start Practice") {
+                guard let journal else { return }
+                PracticeStore.startSession(in: journal.store.mainContext)
+                app.isSessionPresented = true
+            }
+            .keyboardShortcut("p", modifiers: [.command, .shift])
+
+            Button(metronome.isPlaying ? "Stop Click" : "Start Click") { metronome.toggle() }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
+        }
+        CommandGroup(after: .toolbar) {
+            Button("Today") { app.tab = .today }.keyboardShortcut("1")
+            Button("Journal") { app.tab = .journal }.keyboardShortcut("2")
+            Button("Library") { app.tab = .library }.keyboardShortcut("3")
+            Button("Insights") { app.tab = .insights }.keyboardShortcut("4")
+        }
     }
 }
 

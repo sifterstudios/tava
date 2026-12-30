@@ -36,13 +36,9 @@ struct RootView: View {
         }
         .safeAreaInset(edge: .top) { SaveWarning() }
         .modifier(RoutineRunner(session: app.isSessionPresented ? nil : activeSessions.first))
-        .tabViewBottomAccessory(isEnabled: activeSessions.first != nil) {
-            if let session = activeSessions.first {
-                SessionAccessory(session: session)
-            }
-        }
+        .sessionBar(activeSessions.first)
         .modifier(WelcomeOnFirstRun())
-        .fullScreenCover(isPresented: $app.isSessionPresented, onDismiss: {
+        .sessionCover(isPresented: $app.isSessionPresented, onDismiss: {
             // Wait until the cover has released its presenter.
             summary = pendingSummary
             pendingSummary = nil
@@ -62,7 +58,7 @@ struct RootView: View {
 }
 
 /// The bar above the tab bar while a session is running. Tapping it reopens the session.
-private struct SessionAccessory: View {
+struct SessionAccessory: View {
     @Environment(AppModel.self) private var app
     let session: PracticeSession
 

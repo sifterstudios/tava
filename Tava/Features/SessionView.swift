@@ -1,6 +1,5 @@
 import SwiftData
 import SwiftUI
-import UIKit
 
 /// The running practice session: pick an exercise, watch the clock, set the tempo.
 struct SessionView: View {
@@ -34,7 +33,7 @@ struct SessionView: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .tavaLeading) {
                     Button("Minimise", systemImage: "chevron.down") { dismiss() }
                 }
                 ToolbarItem(placement: .principal) {
@@ -46,13 +45,13 @@ struct SessionView: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .tavaTrailing) {
                     Button("Finish") { finishSession() }
                         .fontWeight(.semibold)
                         .disabled(session.map { PracticeStore.hasRemoteTimer($0) } ?? false)
                 }
             }
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .sheet(isPresented: $isPickerPresented) {
                 ExercisePicker { exercise in
                     start(exercise)
@@ -63,7 +62,7 @@ struct SessionView: View {
         .modifier(RoutineRunner(session: session))
         .onAppear {
             // Keep the screen on: the phone sits on a stand while both hands are busy.
-            UIApplication.shared.isIdleTimerDisabled = true
+            Platform.keepScreenAwake(true)
             if let session, session.sortedEntries.isEmpty {
                 isPickerPresented = true
             }
@@ -73,7 +72,7 @@ struct SessionView: View {
             metronome.followSessionTempo(tempo?.bpm, entryID: tempo?.id)
         }
         .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
+            Platform.keepScreenAwake(false)
         }
         .sensoryFeedback(.success, trigger: finishedCount)
     }

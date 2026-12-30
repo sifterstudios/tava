@@ -78,8 +78,15 @@ final class WeatherProvider {
     }
 
     private func firstLocation() async -> CLLocation? {
+        #if os(iOS)
         let session = CLServiceSession(authorization: .whenInUse)
         defer { session.invalidate() }
+        #else
+        // The Mac has no service sessions; ask through a manager kept alive for the lookup.
+        let manager = CLLocationManager()
+        manager.requestWhenInUseAuthorization()
+        defer { withExtendedLifetime(manager) {} }
+        #endif
         do {
             for try await update in CLLocationUpdate.liveUpdates() {
                 if let location = update.location {

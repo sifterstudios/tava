@@ -106,7 +106,7 @@ struct SessionSummaryView: View {
             }
             .readableWidth()
             .navigationTitle("Session done")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }

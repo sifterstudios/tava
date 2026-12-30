@@ -1,4 +1,6 @@
+#if os(iOS)
 import ActivityKit
+#endif
 import SwiftData
 import SwiftUI
 import WidgetKit
@@ -67,6 +69,7 @@ final class SessionActivity {
 
     @concurrent
     private static func apply(_ wanted: Presentation?, isActive: Bool, presented: UUID?) async -> UUID? {
+        #if os(iOS)
         let running = Activity<SessionActivityAttributes>.activities
         let enabled = ActivityAuthorizationInfo().areActivitiesEnabled
         var presentedSessionID = enabled && wanted != nil ? presented : nil
@@ -90,6 +93,9 @@ final class SessionActivity {
             if activity != nil { presentedSessionID = wanted.sessionID }
         }
         return presentedSessionID
+        #else
+        return nil
+        #endif
     }
 }
 
@@ -117,7 +123,7 @@ struct SessionActivitySync: ViewModifier {
             .onChange(of: presentation?.sessionID) { writeSnapshot() }
             .onChange(of: presentation?.state.runningSince) { writeSnapshot() }
             .onChange(of: goalMinutes) { writeSnapshot() }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: Platform.dayOrClockChanged)) { _ in
                 writeSnapshot()
             }
             .onOpenURL { url in

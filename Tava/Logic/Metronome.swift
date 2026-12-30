@@ -261,12 +261,14 @@ final class Metronome {
     func start() {
         guard !isPlaying else { return }
         do {
+            #if os(iOS)
             if !engine.isInManualRenderingMode {
                 let session = AVAudioSession.sharedInstance()
                 // Mixing lets the click play over a backing track from another app.
                 try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
                 try session.setActive(true)
             }
+            #endif
             let click = try loadClick()
             if !isWired {
                 engine.attach(player)
@@ -297,9 +299,11 @@ final class Metronome {
             engine.stop()
         }
         isPlaying = false
+        #if os(iOS)
         if !engine.isInManualRenderingMode {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
+        #endif
     }
 
     /// The beat sounding now, counted from zero, or nil when stopped.
@@ -443,6 +447,7 @@ final class Metronome {
                 if !engine.isRunning { self?.stop() }
             }
         }
+        #if os(iOS)
         interruptionTask = Task { [weak self] in
             let began = NotificationCenter.default
                 .notifications(named: AVAudioSession.interruptionNotification)
@@ -453,5 +458,6 @@ final class Metronome {
                 self?.stop()
             }
         }
+        #endif
     }
 }

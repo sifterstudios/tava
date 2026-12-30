@@ -65,9 +65,9 @@ struct MetronomeView: View {
                 .frame(maxWidth: .infinity)
             }
             .navigationTitle("Metronome")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .tavaTrailing) {
                     Button("Done") { dismiss() }
                 }
             }

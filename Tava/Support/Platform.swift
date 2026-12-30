@@ -1,0 +1,98 @@
+import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
+
+/// The few places where iPhone/iPad and Mac need different calls. Everything else is shared.
+enum Platform {
+    /// Keeps the display on during a session. A Mac at a desk does not need it.
+    static func keepScreenAwake(_ on: Bool) {
+        #if os(iOS)
+        UIApplication.shared.isIdleTimerDisabled = on
+        #endif
+    }
+
+    static func successHaptic() {
+        #if os(iOS)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        #endif
+    }
+
+    /// Posted at midnight and, on iOS, when the clock or time zone changes.
+    static var dayOrClockChanged: Notification.Name {
+        #if os(iOS)
+        UIApplication.significantTimeChangeNotification
+        #else
+        .NSCalendarDayChanged
+        #endif
+    }
+}
+
+extension ToolbarItemPlacement {
+    static var tavaLeading: ToolbarItemPlacement {
+        #if os(iOS)
+        .topBarLeading
+        #else
+        .cancellationAction
+        #endif
+    }
+
+    static var tavaTrailing: ToolbarItemPlacement {
+        #if os(iOS)
+        .topBarTrailing
+        #else
+        .primaryAction
+        #endif
+    }
+}
+
+extension View {
+    func inlineTitle() -> some View {
+        #if os(iOS)
+        navigationBarTitleDisplayMode(.inline)
+        #else
+        self
+        #endif
+    }
+
+    func largeTitle() -> some View {
+        #if os(iOS)
+        navigationBarTitleDisplayMode(.large)
+        #else
+        self
+        #endif
+    }
+
+    /// The session takes the whole screen on iPhone and iPad and is a sheet on the Mac.
+    func sessionCover<Cover: View>(
+        isPresented: Binding<Bool>, onDismiss: @escaping () -> Void, @ViewBuilder content: @escaping () -> Cover
+    ) -> some View {
+        #if os(iOS)
+        fullScreenCover(isPresented: isPresented, onDismiss: onDismiss, content: content)
+        #else
+        sheet(isPresented: isPresented, onDismiss: onDismiss) {
+            content().frame(minWidth: 560, idealWidth: 640, minHeight: 640, idealHeight: 760)
+        }
+        #endif
+    }
+
+    /// The running session's bar: above the tab bar on iOS, along the bottom of the window on Mac.
+    @ViewBuilder
+    func sessionBar(_ session: PracticeSession?) -> some View {
+        #if os(iOS)
+        tabViewBottomAccessory(isEnabled: session != nil) {
+            if let session {
+                SessionAccessory(session: session)
+            }
+        }
+        #else
+        safeAreaInset(edge: .bottom) {
+            if let session {
+                SessionAccessory(session: session)
+                    .padding(.vertical, 10)
+                    .background(.bar)
+            }
+        }
+        #endif
+    }
+}

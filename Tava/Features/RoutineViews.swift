@@ -144,6 +144,11 @@ struct RoutineEditorView: View {
             Section {
                 TextField("Name, for example Morning warm-up", text: name)
                     .focused($isNameFocused)
+                    #if os(macOS)
+                    // In a pane the name field is the heading; make it look like one.
+                    .font(.title2.bold())
+                    .textFieldStyle(.plain)
+                    #endif
             }
 
             Section {

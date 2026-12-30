@@ -230,7 +230,7 @@ struct RatingPicker: View {
                     Image(systemName: (rating ?? 0) >= value ? "star.fill" : "star")
                         .font(.title2)
                         .foregroundStyle((rating ?? 0) >= value ? Color.yellow : Color.secondary)
-                        .frame(width: 44, height: 44)
+                        .frame(width: Platform.height(44, mac: 32), height: Platform.height(44, mac: 32))
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -272,7 +272,7 @@ struct BPMStepper: View {
         } label: {
             Image(systemName: symbol)
                 .font(.title2.weight(.semibold))
-                .frame(width: 56, height: 56)
+                .frame(width: Platform.height(56, mac: 36), height: Platform.height(56, mac: 36))
         }
         .buttonStyle(.raisedIcon)
         .buttonRepeatBehavior(.enabled)

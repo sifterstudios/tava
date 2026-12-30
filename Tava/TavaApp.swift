@@ -55,7 +55,7 @@ struct TavaApp: App {
         if let journal {
             RootView()
                 #if os(macOS)
-                .frame(minWidth: 1100, minHeight: 640)
+                .frame(minWidth: 1280, minHeight: 700)
                 #endif
                 // Set outside RootView so its covers and sheets get them too.
                 .listStyle(.plain)

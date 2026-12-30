@@ -54,7 +54,10 @@ struct TwoPane<Master: View, Detail: View>: View {
                     if let title = title(selection) {
                         Text(title)
                             .font(.title2.bold())
-                            .padding(.horizontal, 20)
+                            // Lined up with the readable column the detail's list sits in.
+                            .padding(.horizontal, 16)
+                            .frame(maxWidth: 720, alignment: .leading)
+                            .frame(maxWidth: .infinity)
                             .padding(.top, 16)
                             .padding(.bottom, 8)
                     }

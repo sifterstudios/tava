@@ -28,7 +28,7 @@ struct MetronomeView: View {
                             metronome.tapTempo()
                         } label: {
                             Label("Tap", systemImage: "hand.tap")
-                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                         }
                         .buttonStyle(.raisedQuiet)
 
@@ -43,7 +43,7 @@ struct MetronomeView: View {
                             }
                         } label: {
                             Label("\(metronome.beatsPerBar) per bar", systemImage: "square.grid.3x1.below.line.grid.1x2")
-                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                         }
                         .buttonStyle(.raisedQuiet)
                     }
@@ -54,7 +54,7 @@ struct MetronomeView: View {
                     } label: {
                         Label(metronome.isPlaying ? "Stop" : "Start", systemImage: metronome.isPlaying ? "stop.fill" : "play.fill")
                             .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                     }
                     .buttonStyle(.raised(tint: .tavaViolet))
 
@@ -216,7 +216,7 @@ struct TrainerCard: View {
                 } label: {
                     Label("Speed up to \(target)", systemImage: "play.fill")
                         .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                 }
                 .buttonStyle(.raisedQuiet)
                 .disabled(target <= metronome.bpm)

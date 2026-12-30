@@ -306,8 +306,8 @@ struct LibraryView: View {
         #if os(macOS)
         TwoPane(title: { selection in
             if let exercise = selection?.base as? Exercise { return exercise.name }
-            if let routine = selection?.base as? PracticeRoutine { return routine.name.isEmpty ? "Routine" : routine.name }
-            return selection?.base is NewRoutine ? "New routine" : nil
+            // A routine's own name field is its heading.
+            return nil
         }) {
             list
         } detail: { selection in
@@ -502,7 +502,12 @@ struct ExerciseDetailView: View {
             }
             .buttonStyle(.raised)
             .padding(.horizontal, 16)
-            .padding(.bottom, 8)
+            .padding(.vertical, 8)
+            #if os(macOS)
+            // A bar of its own, so the button never sits on top of the rows.
+            .frame(maxWidth: .infinity)
+            .background(Color.tavaCanvas)
+            #endif
         }
         .sheet(isPresented: $isEditing) {
             ExerciseEditor(exercise: exercise)

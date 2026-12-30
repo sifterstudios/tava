@@ -91,17 +91,9 @@ struct SessionView: View {
     private var inline: some View {
         VStack(spacing: 0) {
             if let session {
-                if isPickerPresented {
-                    let isFirst = session.sortedEntries.isEmpty
-                    ExercisePicker(
-                        isInline: true,
-                        title: isFirst ? "What are you practising?" : "What's next?",
-                        onCancel: { isFirst ? finishSession() : (isPickerPresented = false) }
-                    ) { exercise in
-                        start(exercise)
-                        isPickerPresented = false
-                    }
-                } else {
+                let isFirst = session.sortedEntries.isEmpty
+                if !isFirst {
+                    // Stays up while choosing what's next: the session is still running.
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         TimelineView(.periodic(from: .now, by: 1)) { timeline in
                             Text(Format.clock(session.elapsed(at: timeline.date)))
@@ -119,6 +111,17 @@ struct SessionView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     Divider()
+                }
+                if isPickerPresented {
+                    ExercisePicker(
+                        isInline: true,
+                        title: isFirst ? "What are you practising?" : "What's next?",
+                        onCancel: { isFirst ? finishSession() : (isPickerPresented = false) }
+                    ) { exercise in
+                        start(exercise)
+                        isPickerPresented = false
+                    }
+                } else {
                     sessionBody(session)
                 }
             }
@@ -166,7 +169,7 @@ struct SessionView: View {
                             } label: {
                                 Label("Choose exercise", systemImage: "plus")
                                     .font(.headline)
-                                    .frame(maxWidth: .infinity, minHeight: 36)
+                                    .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                             }
                             .buttonStyle(.raised)
                         }
@@ -292,14 +295,14 @@ private struct CurrentEntryCard: View {
                         } label: {
                             Label(entry.isRunning ? "Pause" : "Resume", systemImage: entry.isRunning ? "pause.fill" : "play.fill")
                                 .font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                         }
                         .buttonStyle(.raisedQuiet)
 
                         Button(action: onNext) {
                             Label("Next", systemImage: "forward.fill")
                                 .font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                         }
                         .buttonStyle(.raised)
                     }
@@ -377,7 +380,7 @@ private struct CurrentEntryCard: View {
                         }
                     } label: {
                         Label("Tap", systemImage: "hand.tap")
-                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                     }
                     .buttonStyle(.raisedQuiet)
 
@@ -389,7 +392,7 @@ private struct CurrentEntryCard: View {
                             metronome.isPlaying ? "Stop click" : "Start click",
                             systemImage: metronome.isPlaying ? "stop.fill" : "metronome.fill"
                         )
-                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                     }
                     .buttonStyle(.raised(tint: .tavaViolet))
                 }

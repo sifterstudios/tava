@@ -47,6 +47,15 @@ enum Platform {
         #endif
     }
 
+    /// A control height: the given value under a finger, a pointer-sized one on the Mac.
+    static func height(_ touch: CGFloat, mac: CGFloat = 26) -> CGFloat {
+        #if os(iOS)
+        touch
+        #else
+        mac
+        #endif
+    }
+
     static func successHaptic() {
         #if os(iOS)
         UINotificationFeedbackGenerator().notificationOccurred(.success)

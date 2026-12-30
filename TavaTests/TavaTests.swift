@@ -1652,3 +1652,26 @@ struct SessionSummaryTests {
         #expect(SessionSummary(session: session).lines.map(\.gain) == [4, 8])
     }
 }
+
+@MainActor
+struct DashboardTests {
+    @Test func columnsNeedBothRegularSizeClassAndEnoughSpaceBesideTheSidebar() {
+        func usesColumns(width: CGFloat, sizeClass: UserInterfaceSizeClass, typeSize: DynamicTypeSize = .large) -> Bool? {
+            var result: Bool?
+            let dashboard = DashboardScrollView { wide in
+                result = wide
+                return Color.clear
+            }
+            .environment(\.horizontalSizeClass, sizeClass)
+            .environment(\.dynamicTypeSize, typeSize)
+            .frame(width: width, height: 600)
+            _ = ImageRenderer(content: dashboard).uiImage
+            return result
+        }
+
+        #expect(usesColumns(width: 600, sizeClass: .regular) == false)
+        #expect(usesColumns(width: 820, sizeClass: .regular) == true)
+        #expect(usesColumns(width: 820, sizeClass: .compact) == false)
+        #expect(usesColumns(width: 820, sizeClass: .regular, typeSize: .accessibility1) == false)
+    }
+}

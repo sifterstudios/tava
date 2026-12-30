@@ -25,7 +25,6 @@ struct InsightsView: View {
     @Query(sort: \DayLog.day) private var logs: [DayLog]
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @State private var period: Period = .month
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var chosenExerciseID: UUID?
 
     var body: some View {
@@ -55,7 +54,7 @@ struct InsightsView: View {
         let totalSeconds = totals.reduce(0) { $0 + $1.seconds }
         let streaks = Stats.streaks(in: totals, calendar: calendar)
 
-        return ScrollView {
+        return DashboardScrollView { wide in
             VStack(spacing: 16) {
                 Picker("Period", selection: $period) {
                     ForEach(Period.allCases) { Text($0.rawValue).tag($0) }
@@ -70,7 +69,6 @@ struct InsightsView: View {
                         title: "Streak (best \(streaks.best))",
                         value: streaks.current == 1 ? "1 day" : "\(streaks.current) days"),
                 ]
-                let wide = sizeClass == .regular
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: wide ? 4 : 2), spacing: 10) {
                     ForEach(tiles.indices, id: \.self) { tiles[$0] }
                 }
@@ -94,12 +92,7 @@ struct InsightsView: View {
                     weatherCard(Stats.weatherBreakdown(samples, days: days, calendar: calendar))
                 }
             }
-            .frame(maxWidth: 1100)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 24)
         }
-        .background(Color.tavaCanvas)
     }
 
     // MARK: Time

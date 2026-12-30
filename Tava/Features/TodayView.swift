@@ -6,7 +6,6 @@ struct TodayView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .caption2) private var largeTileWidth: CGFloat = 52
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
     @Query(sort: \PracticeEntry.startedAt, order: .reverse) private var entries: [PracticeEntry]
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
@@ -61,46 +60,26 @@ struct TodayView: View {
         let best = Stats.longestStreak(practicedDays: practiced, calendar: calendar)
         let todayEntries = entries.filter { calendar.isDate($0.startedAt, inSameDayAs: now) }
 
-        let streakCard = streakCard(
-            week, today: today, streak: streak, best: best, practisedToday: todaySeconds > 0)
-        return ScrollView {
-            Group {
-                if sizeClass == .regular {
-                    // Wide: the streak and the start button stay on the left, the day's
-                    // details scroll beside them.
-                    HStack(alignment: .top, spacing: 16) {
-                        VStack(spacing: 16) {
-                            streakCard
-                            goalCard(todaySeconds: todaySeconds)
-                            TodayRoutinesCard()
-                        }
-                        VStack(spacing: 16) {
-                            CheckInCard(day: today)
-                                .id(today)
-                            if !todayEntries.isEmpty {
-                                practiceCard(todayEntries, now: now)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: 1100)
-                    .frame(maxWidth: .infinity)
-                } else {
-                    VStack(spacing: 16) {
-                        streakCard
-                        goalCard(todaySeconds: todaySeconds)
-                        TodayRoutinesCard()
-                        CheckInCard(day: today)
-                            .id(today)
-                        if !todayEntries.isEmpty {
-                            practiceCard(todayEntries, now: now)
-                        }
+        return DashboardScrollView(widePadding: 24) { wide in
+            // Changing the layout keeps the note field and its focus alive during a resize.
+            let layout = wide
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+                : AnyLayout(VStackLayout(spacing: 16))
+            layout {
+                VStack(spacing: 16) {
+                    streakCard(week, today: today, streak: streak, best: best, practisedToday: todaySeconds > 0)
+                    goalCard(todaySeconds: todaySeconds)
+                    TodayRoutinesCard()
+                }
+                VStack(spacing: 16) {
+                    CheckInCard(day: today)
+                        .id(today)
+                    if !todayEntries.isEmpty {
+                        practiceCard(todayEntries, now: now)
                     }
                 }
             }
-            .padding(.horizontal, sizeClass == .regular ? 24 : 16)
-            .padding(.bottom, 24)
         }
-        .background(Color.tavaCanvas)
         .navigationDestination(for: Date.self) { DayDetailView(day: $0) }
     }
 

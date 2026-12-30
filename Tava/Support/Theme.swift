@@ -71,6 +71,29 @@ extension ButtonStyle where Self == RaisedButtonStyle {
     static var raisedIcon: RaisedButtonStyle { RaisedButtonStyle(isProminent: false, padded: false) }
 }
 
+/// Today and Insights can be narrower than the window when the sidebar is visible.
+struct DashboardScrollView<Content: View>: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    // Allow two 336-point Insights cards, the 16-point gap and 32 points of margins.
+    @ScaledMetric(relativeTo: .subheadline) private var minimumWidth: CGFloat = 720
+    var widePadding: CGFloat = 16
+    @ViewBuilder var content: (Bool) -> Content
+
+    var body: some View {
+        GeometryReader { geometry in
+            let wide = sizeClass == .regular && geometry.size.width >= minimumWidth
+            ScrollView {
+                content(wide)
+                    .frame(maxWidth: 1100)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, wide ? widePadding : 16)
+                    .padding(.bottom, 24)
+            }
+        }
+        .background(Color.tavaCanvas)
+    }
+}
+
 /// Keeps a column of content at a comfortable reading width and centres it on wide screens.
 struct ReadableWidth: ViewModifier {
     var width: CGFloat = 720

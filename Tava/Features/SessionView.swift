@@ -352,11 +352,18 @@ private struct CurrentEntryCard: View {
             }
         } else {
             Button {
-                setBPM(entry.exercise?.targetBPM ?? metronome.bpm)
+                setBPM(PracticeStore.startingTempo(target: entry.exercise?.targetBPM) ?? metronome.bpm)
             } label: {
-                Label("Add tempo", systemImage: "metronome")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                VStack(spacing: 2) {
+                    Label("Add tempo", systemImage: "metronome")
+                        .font(.headline)
+                    if let target = entry.exercise?.targetBPM {
+                        Text("Target \(target) BPM")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color.tavaViolet)

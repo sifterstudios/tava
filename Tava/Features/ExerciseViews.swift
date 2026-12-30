@@ -463,6 +463,13 @@ struct BPMChart: View {
         let values = series.map(\.bpm) + (target.map { [$0] } ?? [])
         let low = (values.min() ?? 60) - 8
         let high = (values.max() ?? 120) + 8
+        // Always show at least two weeks, so the first few points sit on a day axis
+        // instead of one day stretched across the chart.
+        let calendar = Calendar.current
+        let lastDay = calendar.startOfDay(for: series.last?.day ?? .now)
+        let firstDay = calendar.startOfDay(for: series.first?.day ?? lastDay)
+        let from = min(firstDay, calendar.date(byAdding: .day, value: -13, to: lastDay) ?? firstDay)
+        let through = calendar.date(byAdding: .day, value: 1, to: lastDay) ?? lastDay
         Chart {
             ForEach(series) { point in
                 LineMark(x: .value("Day", point.day, unit: .day), y: .value("BPM", point.bpm))
@@ -487,6 +494,7 @@ struct BPMChart: View {
             }
         }
         .chartYScale(domain: low...high)
+        .chartXScale(domain: from...through)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4))
         }

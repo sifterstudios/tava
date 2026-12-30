@@ -58,11 +58,20 @@ enum PracticeStore {
             exercise: exercise, name: exercise.name, category: exercise.category, startedAt: now)
         entry.resumedAt = now
         entry.plannedSeconds = plannedSeconds
-        entry.bpm = lastBPM(for: exercise) ?? exercise.targetBPM
+        // A tempo is only logged once it has been played or chosen. The target is a goal,
+        // so a first go at an exercise starts without one.
+        entry.bpm = lastBPM(for: exercise)
         context.insert(entry)
         entry.session = session
         context.saveJournal()
         return entry
+    }
+
+    /// Where the tempo starts the first time an exercise is played: a fifth under the
+    /// target, on a multiple of five, so there is room to work up to it.
+    static func startingTempo(target: Int?) -> Int? {
+        guard let target else { return nil }
+        return min(target, max(40, Int((Double(target) * 0.8 / 5).rounded()) * 5))
     }
 
     static func lastBPM(for exercise: Exercise) -> Int? {
@@ -364,6 +373,14 @@ enum PracticeStore {
         let log = DayLog(day: calendar.startOfDay(for: date))
         context.insert(log)
         return log
+    }
+
+    /// True when nothing has been added or logged yet.
+    static func isEmpty(_ context: ModelContext) -> Bool {
+        let exercises = (try? context.fetchCount(FetchDescriptor<Exercise>())) ?? 0
+        let entries = (try? context.fetchCount(FetchDescriptor<PracticeEntry>())) ?? 0
+        let logs = (try? context.fetchCount(FetchDescriptor<DayLog>())) ?? 0
+        return exercises + entries + logs == 0
     }
 
     // MARK: Starter library

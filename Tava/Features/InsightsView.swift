@@ -275,7 +275,7 @@ struct InsightsView: View {
             Text("\(row.days)d")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
-                .accessibilityLabel("\(row.days) days")
+                .accessibilityLabel(row.days == 1 ? "1 day" : "\(row.days) days")
             Spacer()
             Text(Format.duration(row.averageMinutes * 60))
                 .monospacedDigit()

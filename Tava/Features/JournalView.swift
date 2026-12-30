@@ -242,7 +242,7 @@ struct EntryEditor: View {
 
     init(entry: PracticeEntry) {
         self.entry = entry
-        _minutes = State(initialValue: max(1, Int((entry.accumulated / 60).rounded())))
+        _minutes = State(initialValue: max(1, Int(entry.accumulated / 60)))
         _hasTempo = State(initialValue: entry.bpm != nil)
         _bpm = State(initialValue: entry.bpm ?? entry.exercise?.targetBPM ?? 100)
         _rating = State(initialValue: entry.rating)
@@ -290,7 +290,7 @@ struct EntryEditor: View {
 
     private func save() {
         // Leave the exact time alone unless the minutes were changed.
-        if minutes != max(1, Int((entry.accumulated / 60).rounded())) {
+        if minutes != max(1, Int(entry.accumulated / 60)) {
             entry.accumulated = TimeInterval(minutes * 60)
         }
         entry.bpm = hasTempo ? bpm : nil

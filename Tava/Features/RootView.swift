@@ -28,6 +28,7 @@ struct RootView: View {
                 InsightsView()
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .onChange(of: phase, initial: true) { refreshWeather() }
         .onChange(of: autoWeather) { refreshWeather() }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
@@ -51,6 +52,7 @@ struct RootView: View {
             SessionSummaryView(summary: summary)
         }
         .modifier(SessionActivitySync())
+        .modifier(WelcomeOnFirstRun())
     }
 
     private func refreshWeather() {

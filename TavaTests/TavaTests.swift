@@ -161,6 +161,25 @@ struct PracticeStoreTests {
         return exercise
     }
 
+    @Test func firstTempoStartsBelowTheTarget() {
+        #expect(PracticeStore.startingTempo(target: 160) == 130)
+        #expect(PracticeStore.startingTempo(target: 100) == 80)
+        #expect(PracticeStore.startingTempo(target: 45) == 40)
+        #expect(PracticeStore.startingTempo(target: 30) == 30)
+        #expect(PracticeStore.startingTempo(target: nil) == nil)
+    }
+
+    @Test func aJournalIsEmptyUntilSomethingIsAdded() {
+        #expect(PracticeStore.isEmpty(context))
+        context.insert(DayLog(day: start))
+        #expect(!PracticeStore.isEmpty(context))
+    }
+
+    @Test func starterExercisesMakeTheJournalNonEmpty() {
+        PracticeStore.addStarterExercises(to: context)
+        #expect(!PracticeStore.isEmpty(context))
+    }
+
     @Test func failedDiskStoresNeverOpenATemporaryJournal() {
         var attempts = 0
         let result = AppContainer.open { _ in
@@ -255,11 +274,12 @@ struct PracticeStoreTests {
         #expect(session.elapsed(at: start.addingTimeInterval(360)) == 360)
     }
 
-    @Test func tempoStartsFromTheLastOneUsedThenTheTarget() {
+    @Test func tempoIsOnlyLoggedOnceChosenThenCarriesOver() {
         let paradiddle = exercise()
         let session = PracticeStore.startSession(in: context, now: start)
         let first = PracticeStore.startEntry(for: paradiddle, in: session, context: context, now: start)
-        #expect(first.bpm == 160)
+        // The target is a goal, not something that was played.
+        #expect(first.bpm == nil)
         first.bpm = 132
         let second = PracticeStore.startEntry(
             for: paradiddle, in: session, context: context, now: start.addingTimeInterval(120))
@@ -625,6 +645,7 @@ struct MetronomeTests {
         context.insert(exercise)
         let session = PracticeStore.startSession(in: context)
         let entry = PracticeStore.startEntry(for: exercise, in: session, context: context)
+        entry.bpm = 120
         m.startTrainer(to: 140, step: 5, bars: 1, entry: entry)
         entry.isFinished = true
         try click.render(44100)
@@ -747,6 +768,7 @@ struct MetronomeTests {
         context.insert(exercise)
         let session = PracticeStore.startSession(in: context)
         let entry = PracticeStore.startEntry(for: exercise, in: session, context: context)
+        entry.bpm = 120
         m.startTrainer(to: 140, step: 5, bars: 1, entry: entry)
         try click.render(44100 + 100)
         m.stop()
@@ -811,7 +833,7 @@ struct RoutineTests {
         let entry = try #require(PracticeStore.currentEntry(of: session))
         #expect(entry.exerciseName == "E0")
         #expect(entry.plannedSeconds == 300)
-        #expect(entry.bpm == 100)
+        #expect(entry.bpm == nil)
         #expect(PracticeStore.nextRoutineStep(of: session)?.exercise?.name == "E1")
     }
 
@@ -848,7 +870,7 @@ struct RoutineTests {
         }
         let next = try #require(SessionActivity.presentation(for: session))
         #expect(next.state.exerciseName == "E1")
-        #expect(next.state.bpm == 101)
+        #expect(next.state.bpm == nil)
         #expect(next.state.runningSince == start.addingTimeInterval(60))
         #expect(next == SessionActivity.presentation(for: session))
     }
@@ -1285,6 +1307,7 @@ struct WidgetAndActivityTests {
         #expect(SessionActivity.state(for: session, now: start)?.exerciseName == "Choose what's next")
 
         let entry = PracticeStore.startEntry(for: exercise, in: session, context: context, now: start)
+        entry.bpm = 160
         PracticeStore.pause(entry, now: start.addingTimeInterval(90))
         let paused = try #require(SessionActivity.state(for: session, now: start.addingTimeInterval(500)))
         #expect(paused.runningSince == nil)

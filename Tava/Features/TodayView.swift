@@ -13,10 +13,11 @@ struct TodayView: View {
 
     var body: some View {
         NavigationStack {
-            // Re-read the clock every half minute so a running session keeps the totals moving.
-            TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                content(now: timeline.date)
-                    .navigationSubtitle(timeline.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+            // Align ticks with midnight so the check-in never lingers on yesterday's date.
+            TimelineView(.periodic(from: Calendar.current.startOfDay(for: .now), by: 30)) { _ in
+                let now = Date.now
+                content(now: now)
+                    .navigationSubtitle(now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
             }
             .navigationTitle("Today")
             .toolbar {
@@ -40,9 +41,13 @@ struct TodayView: View {
         }
     }
 
+    private var goalSeconds: TimeInterval { Double(max(goalMinutes, 1)) * 60 }
+
     private func content(now: Date) -> some View {
         let calendar = Calendar.current
-        let samples = entries.map { $0.sample(at: now) }
+        // A clock change or synced journal can put saved entries on a future day.
+        let tomorrow = calendar.dateInterval(of: .day, for: now)?.end ?? now
+        let samples = entries.compactMap { $0.startedAt < tomorrow ? $0.sample(at: now) : nil }
         let today = calendar.startOfDay(for: now)
         let days = Stats.week(containing: now, calendar: calendar)
         let week = Stats.dailyTotals(
@@ -102,7 +107,7 @@ struct TodayView: View {
                 HStack(spacing: 6) {
                     ForEach(week) { day in
                         NavigationLink(value: day.day) {
-                            DayTile(day: day, today: today, goalSeconds: Double(max(goalMinutes, 1) * 60))
+                            DayTile(day: day, today: today, goalSeconds: goalSeconds)
                         }
                         .buttonStyle(.plain)
                         .disabled(day.day > today)
@@ -114,12 +119,15 @@ struct TodayView: View {
 
     private func streakNote(streak: Int, best: Int, practisedToday: Bool) -> String {
         if streak == 0 { return best > 0 ? "Best \(best). Start a new one today." : "Practise today to start one." }
-        if !practisedToday { return "Practise today to keep it going." }
+        if !practisedToday {
+            let reminder = "Practise today to keep it going."
+            return best > streak ? "Best \(best). \(reminder)" : reminder
+        }
         return streak >= best ? "Your longest so far." : "Best \(best)."
     }
 
     private func goalCard(todaySeconds: TimeInterval) -> some View {
-        let goal = Double(max(goalMinutes, 1) * 60)
+        let goal = goalSeconds
         let progress = min(todaySeconds / goal, 1)
         return Card {
             VStack(alignment: .leading, spacing: 14) {

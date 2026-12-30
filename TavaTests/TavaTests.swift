@@ -198,6 +198,40 @@ struct PracticeStoreTests {
         return exercise
     }
 
+    #if os(macOS)
+    @Test func librarySelectionSurvivesSavingAndArchivingButNotDeletion() throws {
+        let item = exercise()
+        var draft = PracticeRoutine()
+        func library() throws -> LibraryItems {
+            try LibraryItems(
+                exercises: context.fetch(FetchDescriptor<Exercise>()),
+                routines: context.fetch(FetchDescriptor<PracticeRoutine>()),
+                draft: draft)
+        }
+
+        let exerciseKey = item.paneID
+        let routineKey = draft.paneID
+        #expect(try library().routine(for: routineKey) === draft)
+        var isDraft = true
+        PracticeStore.setRoutineName("Warm-up", for: draft, isDraft: &isDraft, context: context)
+        let saved = draft
+        draft = PracticeRoutine()
+        item.isArchived = true
+        try context.save()
+        let updated = try library()
+        #expect(updated.exercise(for: exerciseKey) === item)
+        #expect(updated.routine(for: routineKey) === saved)
+        #expect(updated.routine(for: draft.paneID) === draft)
+
+        context.delete(saved)
+        context.delete(item)
+        try context.save()
+        let afterDeletion = try library()
+        #expect(afterDeletion.exercise(for: exerciseKey) == nil)
+        #expect(afterDeletion.routine(for: routineKey) == nil)
+    }
+    #endif
+
     @Test func firstTempoStartsBelowTheTarget() {
         #expect(PracticeStore.startingTempo(target: 160) == 130)
         #expect(PracticeStore.startingTempo(target: 100) == 80)
@@ -953,6 +987,29 @@ struct RoutineTests {
         return routine
     }
 
+    #if os(macOS)
+    @Test func showingPracticeRevealsTheDeskThroughDayDetailsAndTabChanges() throws {
+        let app = AppModel()
+        app.todayPath = [start]
+        app.tab = .library
+        app.practise(routine([1, 1]), context: context)
+        #expect(app.isSessionDeskVisible)
+        let session = try #require(PracticeStore.activeSession(in: context))
+        let boundary = session.startedAt.addingTimeInterval(60)
+        for tab in [AppModel.Tab.today, .journal, .library, .insights] {
+            app.todayPath = [start]
+            app.tab = tab
+            #expect(!app.isSessionDeskVisible)
+            app.showPractice(in: context)
+            #expect(app.tab == .today)
+            #expect(app.todayPath.isEmpty)
+            #expect(PracticeStore.activeSession(in: context) === session)
+        }
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: boundary, timerID: PracticeStore.runnerID) == 1)
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: boundary, timerID: PracticeStore.runnerID) == 0)
+    }
+    #endif
+
     @Test func startingARoutineBeginsItsFirstStep() throws {
         let session = try #require(PracticeStore.startRoutine(routine([5, 10]), context: context, now: start))
         let entry = try #require(PracticeStore.currentEntry(of: session))
@@ -1392,7 +1449,11 @@ struct RoutineTests {
         session.routineRunnerID = owner
         let app = AppModel()
         app.showPractice(in: context)
+        #if os(macOS)
+        #expect(app.isSessionDeskVisible)
+        #else
         #expect(app.isSessionPresented)
+        #endif
         #expect(try context.fetchCount(PracticeStore.activeSessions) == 1)
         #expect(PracticeStore.currentEntry(of: session) === entry)
         #expect(session.routineRunnerID == owner)

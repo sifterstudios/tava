@@ -6,6 +6,8 @@ struct SessionView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(Metronome.self) private var metronome
+    /// Inline, the session is a pane in a window instead of a screen of its own.
+    var isInline = false
     let onFinish: (SessionSummary) -> Void
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
     @State private var isPickerPresented = false
@@ -24,6 +26,30 @@ struct SessionView: View {
     }
 
     var body: some View {
+        Group {
+            if isInline { inline } else { stack }
+        }
+        .safeAreaInset(edge: .top) { SaveWarning() }
+        // Inline, the window's own runner keeps the routine moving.
+        .modifier(RoutineRunner(session: isInline ? nil : session))
+        .onAppear {
+            // Keep the screen on: the phone sits on a stand while both hands are busy.
+            Platform.keepScreenAwake(true)
+            if !isInline, let session, session.sortedEntries.isEmpty {
+                isPickerPresented = true
+            }
+        }
+        // Also covers Practise now from the Library and returning from the standalone click.
+        .onChange(of: sessionTempo, initial: true) { _, tempo in
+            metronome.followSessionTempo(tempo?.bpm, entryID: tempo?.id)
+        }
+        .onDisappear {
+            Platform.keepScreenAwake(false)
+        }
+        .tavaFeedback(.success, trigger: finishedCount)
+    }
+
+    private var stack: some View {
         NavigationStack {
             Group {
                 if let session {
@@ -58,23 +84,55 @@ struct SessionView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .top) { SaveWarning() }
-        .modifier(RoutineRunner(session: session))
-        .onAppear {
-            // Keep the screen on: the phone sits on a stand while both hands are busy.
-            Platform.keepScreenAwake(true)
-            if let session, session.sortedEntries.isEmpty {
-                isPickerPresented = true
+    }
+
+    /// The session as part of a window: its clock and Finish sit above it, and choosing an
+    /// exercise happens in place.
+    private var inline: some View {
+        VStack(spacing: 0) {
+            if let session {
+                let isFirst = session.sortedEntries.isEmpty
+                if !isFirst {
+                    // Stays up while choosing what's next: the session is still running.
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                            Text(Format.clock(session.elapsed(at: timeline.date)))
+                                .font(.title2.weight(.semibold).monospacedDigit())
+                                .accessibilityLabel("Session time \(Format.duration(session.elapsed(at: timeline.date)))")
+                        }
+                        Text("this session")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Finish session") { finishSession() }
+                            .buttonStyle(.raisedQuiet)
+                            .disabled(PracticeStore.hasRemoteTimer(session))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    Divider()
+                }
+                if isFirst || isPickerPresented {
+                    ExercisePicker(
+                        isInline: true,
+                        title: isFirst ? "What are you practising?" : "What's next?",
+                        onCancel: { isFirst ? finishSession() : (isPickerPresented = false) }
+                    ) { exercise in
+                        start(exercise)
+                        isPickerPresented = false
+                    }
+                } else {
+                    sessionBody(session)
+                }
             }
         }
-        // Also covers Practise now from the Library and returning from the standalone click.
-        .onChange(of: sessionTempo, initial: true) { _, tempo in
-            metronome.followSessionTempo(tempo?.bpm, entryID: tempo?.id)
+        .onChange(of: sessionTempo?.id) {
+            // Practise now in Library can make the choice while this picker is offscreen.
+            // Leave it open when an automatic routine simply advances to its next step.
+            if let session, let current = PracticeStore.currentEntry(of: session), current.plannedSeconds == nil {
+                isPickerPresented = false
+            }
         }
-        .onDisappear {
-            Platform.keepScreenAwake(false)
-        }
-        .tavaFeedback(.success, trigger: finishedCount)
     }
 
     private func sessionBody(_ session: PracticeSession) -> some View {
@@ -118,7 +176,7 @@ struct SessionView: View {
                             } label: {
                                 Label("Choose exercise", systemImage: "plus")
                                     .font(.headline)
-                                    .frame(maxWidth: .infinity, minHeight: 36)
+                                    .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                             }
                             .buttonStyle(.raised)
                         }
@@ -187,7 +245,7 @@ struct SessionView: View {
                 onFinish(SessionSummary(session: session))
             }
         }
-        dismiss()
+        if !isInline { dismiss() }
     }
 }
 
@@ -244,14 +302,14 @@ private struct CurrentEntryCard: View {
                         } label: {
                             Label(entry.isRunning ? "Pause" : "Resume", systemImage: entry.isRunning ? "pause.fill" : "play.fill")
                                 .font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                         }
                         .buttonStyle(.raisedQuiet)
 
                         Button(action: onNext) {
                             Label("Next", systemImage: "forward.fill")
                                 .font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                         }
                         .buttonStyle(.raised)
                     }
@@ -329,7 +387,7 @@ private struct CurrentEntryCard: View {
                         }
                     } label: {
                         Label("Tap", systemImage: "hand.tap")
-                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                     }
                     .buttonStyle(.raisedQuiet)
 
@@ -341,7 +399,7 @@ private struct CurrentEntryCard: View {
                             metronome.isPlaying ? "Stop click" : "Start click",
                             systemImage: metronome.isPlaying ? "stop.fill" : "metronome.fill"
                         )
-                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                     }
                     .buttonStyle(.raised(tint: .tavaViolet))
                 }

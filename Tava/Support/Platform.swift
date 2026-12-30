@@ -30,6 +30,32 @@ enum Platform {
         #endif
     }
 
+    /// A screen's main action spans the width on a phone and is a normal button on the Mac.
+    static var actionWidth: CGFloat {
+        #if os(iOS)
+        .infinity
+        #else
+        220
+        #endif
+    }
+
+    static var actionHeight: CGFloat {
+        #if os(iOS)
+        36
+        #else
+        26
+        #endif
+    }
+
+    /// A control height: the given value under a finger, a pointer-sized one on the Mac.
+    static func height(_ touch: CGFloat, mac: CGFloat = 26) -> CGFloat {
+        #if os(iOS)
+        touch
+        #else
+        mac
+        #endif
+    }
+
     static func successHaptic() {
         #if os(iOS)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -107,20 +133,6 @@ extension View {
         #endif
     }
 
-    /// The session takes the whole screen on iPhone and iPad and is a sheet on the Mac.
-    func sessionCover<Cover: View>(
-        isPresented: Binding<Bool>, onDismiss: @escaping () -> Void, @ViewBuilder content: @escaping () -> Cover
-    ) -> some View {
-        #if os(iOS)
-        fullScreenCover(isPresented: isPresented, onDismiss: onDismiss, content: content)
-        #else
-        sheet(isPresented: isPresented, onDismiss: onDismiss) {
-            // Shorter than the smallest window, so its buttons never hang below the frame.
-            content().frame(width: 580, height: 540)
-        }
-        #endif
-    }
-
     /// The running session's bar: above the tab bar on iOS, along the bottom of the window on Mac.
     @ViewBuilder
     func sessionBar(_ session: PracticeSession?) -> some View {
@@ -131,11 +143,13 @@ extension View {
             }
         }
         #else
-        safeAreaInset(edge: .bottom) {
+        VStack(spacing: 0) {
+            self
             if let session {
+                Divider()
                 SessionAccessory(session: session)
-                    .padding(.vertical, 10)
-                    .background(.bar)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .background(Color.tavaSurface)
             }
         }
         #endif

@@ -12,6 +12,10 @@ struct ExercisePicker: View {
     @State private var search = ""
     @State private var isCreating = false
 
+    /// Inline, the picker is part of a pane: no navigation bar, no sheet to dismiss.
+    var isInline = false
+    var title = "Choose exercise"
+    var onCancel: (() -> Void)?
     let onPick: (Exercise) -> Void
 
     private var matches: [Exercise] {
@@ -19,6 +23,60 @@ struct ExercisePicker: View {
     }
 
     var body: some View {
+        if isInline { inline } else { stack }
+    }
+
+    private var inline: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(title)
+                    .font(.title3.weight(.semibold))
+                Spacer()
+                Button("New exercise", systemImage: "plus") { isCreating = true }
+                if let onCancel {
+                    Button("Cancel", action: onCancel)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            TextField("Search exercises", text: $search)
+                .textFieldStyle(.roundedBorder)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+            Divider()
+            if exercises.isEmpty {
+                EmptyLibrary { isCreating = true }
+                    .frame(maxHeight: .infinity)
+            } else if matches.isEmpty {
+                ContentUnavailableView.search(text: search)
+                    .frame(maxHeight: .infinity)
+            } else {
+                List {
+                    let favourites = matches.filter(\.isFavorite)
+                    if !favourites.isEmpty {
+                        Section("Favourites") {
+                            ForEach(favourites) { row($0) }
+                        }
+                    }
+                    ForEach(ExerciseCategory.allCases) { category in
+                        let rows = matches.filter { $0.category == category && !$0.isFavorite }
+                        if !rows.isEmpty {
+                            Section(category.title) {
+                                ForEach(rows) { row($0) }
+                            }
+                        }
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .sheet(isPresented: $isCreating) {
+            ExerciseEditor(exercise: nil, suggestedName: search) { onPick($0) }
+        }
+    }
+
+    private var stack: some View {
         NavigationStack {
             Group {
                 if exercises.isEmpty {
@@ -71,7 +129,8 @@ struct ExercisePicker: View {
     private func row(_ exercise: Exercise) -> some View {
         Button {
             onPick(exercise)
-            dismiss()
+            // Inline there is no sheet, and dismissing would close the window.
+            if !isInline { dismiss() }
         } label: {
             ExerciseRow(exercise: exercise)
         }
@@ -233,9 +292,32 @@ struct ExerciseEditor: View {
 
 // MARK: Library
 
+#if os(macOS)
+/// Resolve against the entire current library, including archived and filtered-out rows.
+struct LibraryItems {
+    let exercises: [Exercise]
+    let routines: [PracticeRoutine]
+    let draft: PracticeRoutine
+
+    func exercise(for selection: PaneID?) -> Exercise? {
+        guard case .exercise(let id) = selection else { return nil }
+        return exercises.first { $0.id == id }
+    }
+
+    func routine(for selection: PaneID?) -> PracticeRoutine? {
+        guard case .routine(let id) = selection else { return nil }
+        return routines.first { $0.id == id } ?? (draft.id == id ? draft : nil)
+    }
+}
+#endif
+
 struct LibraryView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
+    @Query(sort: \PracticeRoutine.createdAt) private var routines: [PracticeRoutine]
+    #if os(macOS)
+    @State private var draft = PracticeRoutine()
+    #endif
     @State private var search = ""
     @State private var isCreating = false
 
@@ -244,10 +326,37 @@ struct LibraryView: View {
     }
 
     var body: some View {
+        #if os(macOS)
+        let items = LibraryItems(exercises: exercises, routines: routines, draft: draft)
+        TwoPane(title: { items.exercise(for: $0)?.name }) {
+            list
+        } detail: { selection in
+            if let exercise = items.exercise(for: selection) {
+                ExerciseDetailView(exercise: exercise)
+            } else if let routine = items.routine(for: selection) {
+                RoutineEditorView(routine: routine, isDraft: routine === draft)
+            } else {
+                PanePlaceholder(title: "Choose an exercise or a routine", symbol: "music.note.list")
+            }
+        }
+        // The saved routine keeps its key and editor focus. New routine gets a fresh key.
+        .onChange(of: routines.contains { $0 === draft }) { _, saved in
+            if saved { draft = PracticeRoutine() }
+        }
+        #else
+        list
+        #endif
+    }
+
+    private var list: some View {
         NavigationStack {
             List {
                 if search.isEmpty {
-                    LibraryRoutinesSection()
+                    #if os(macOS)
+                    LibraryRoutinesSection(routines: routines, draft: draft)
+                    #else
+                    LibraryRoutinesSection(routines: routines)
+                    #endif
                 }
                 if exercises.isEmpty {
                     EmptyLibrary { isCreating = true }
@@ -295,7 +404,7 @@ struct LibraryView: View {
     }
 
     private func row(_ exercise: Exercise) -> some View {
-        NavigationLink(value: exercise) {
+        PaneLink(value: exercise) {
             ExerciseRow(exercise: exercise)
         }
         .swipeActions(edge: .leading) {
@@ -318,6 +427,7 @@ struct LibraryView: View {
 // MARK: Detail
 
 struct ExerciseDetailView: View {
+    @Environment(\.paneSelection) private var paneSelection
     @Environment(Metronome.self) private var metronome
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -414,11 +524,17 @@ struct ExerciseDetailView: View {
             } label: {
                 Label("Practise now", systemImage: "play.fill")
                     .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .frame(maxWidth: Platform.actionWidth, minHeight: Platform.actionHeight)
             }
             .buttonStyle(.raised)
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
+            #if os(macOS)
+            .padding(.top, 8)
+            // A bar of its own, so the button never sits on top of the rows.
+            .frame(maxWidth: .infinity)
+            .background(Color.tavaCanvas)
+            #endif
         }
         .sheet(isPresented: $isEditing) {
             ExerciseEditor(exercise: exercise)
@@ -428,9 +544,11 @@ struct ExerciseDetailView: View {
         }
         .confirmationDialog("Delete \(exercise.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
             Button("Delete exercise", role: .destructive) {
+                // In a two-pane window this screen stays up, so stop showing the exercise first.
+                paneSelection?.wrappedValue = nil
                 context.delete(exercise)
                 context.saveJournal()
-                dismiss()
+                if paneSelection == nil { dismiss() }
             }
         } message: {
             Text("Practice already logged stays in the journal.")

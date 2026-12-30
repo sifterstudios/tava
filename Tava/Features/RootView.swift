@@ -9,8 +9,10 @@ struct RootView: View {
     @AppStorage("autoWeather") private var autoWeather = false
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
 
+    #if os(iOS)
     @State private var pendingSummary: SessionSummary?
     @State private var summary: SessionSummary?
+    #endif
 
     var body: some View {
         @Bindable var app = app
@@ -35,11 +37,18 @@ struct RootView: View {
             refreshWeather()
         }
         .safeAreaInset(edge: .top) { SaveWarning() }
+        #if os(macOS)
+        // The window owns the routine clock, even while navigating back to the desk.
+        .modifier(RoutineRunner(session: activeSessions.first))
+        .sessionBar(app.isSessionDeskVisible ? nil : activeSessions.first)
+        #else
         .modifier(RoutineRunner(session: app.isSessionPresented ? nil : activeSessions.first))
         .sessionBar(activeSessions.first)
+        #endif
         .focusedSceneValue(\.hasActiveSession, !activeSessions.isEmpty)
         .modifier(WelcomeOnFirstRun())
-        .sessionCover(isPresented: $app.isSessionPresented, onDismiss: {
+        #if os(iOS)
+        .fullScreenCover(isPresented: $app.isSessionPresented, onDismiss: {
             // Wait until the cover has released its presenter.
             summary = pendingSummary
             pendingSummary = nil
@@ -49,12 +58,11 @@ struct RootView: View {
         .sheet(item: $summary) { summary in
             SessionSummaryView(summary: summary)
         }
-        #if os(iOS)
         .modifier(SessionActivitySync())
         #endif
         .onOpenURL { url in
             if url.scheme == "tava", url.host() == "session", PracticeStore.activeSession(in: context) != nil {
-                app.isSessionPresented = true
+                app.showSession()
             }
         }
     }
@@ -72,7 +80,7 @@ struct SessionAccessory: View {
 
     var body: some View {
         Button {
-            app.isSessionPresented = true
+            app.showSession()
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "record.circle")

@@ -13,9 +13,19 @@ struct TavaApp: App {
         // All scenes share one session presenter. A second journal window would
         // also open its sheet and run the same routine timer.
         Window("Tava", id: "journal") { journalView }
-            .defaultSize(width: 1120, height: 780)
+            .defaultSize(width: 1360, height: 840)
             .windowResizability(.contentMinSize)
             .commands { commands }
+
+        // A small window of its own, so the click can sit beside a score or a video.
+        Window("Metronome", id: "metronome") {
+            MetronomeView()
+                .environment(metronome)
+                .frame(minWidth: 360, idealWidth: 420, minHeight: 620, idealHeight: 720)
+        }
+        .defaultSize(width: 420, height: 720)
+        .windowResizability(.contentMinSize)
+        .keyboardShortcut("m", modifiers: [.command, .shift])
         #else
         WindowGroup { journalView }
             .commands { commands }
@@ -45,7 +55,7 @@ struct TavaApp: App {
         if let journal {
             RootView()
                 #if os(macOS)
-                .frame(minWidth: 780, minHeight: 560)
+                .frame(minWidth: 1280, minHeight: 700)
                 #endif
                 // Set outside RootView so its covers and sheets get them too.
                 .listStyle(.plain)
@@ -93,7 +103,10 @@ private struct PracticeCommands: Commands {
                 guard let journal, hasActiveSession != nil else { return }
                 app.showPractice(in: journal.store.mainContext)
             }
-            .disabled(hasActiveSession == nil || app.isSessionPresented)
+            .disabled(hasActiveSession == nil)
+            #if os(iOS)
+            .disabled(app.isSessionPresented)
+            #endif
             .keyboardShortcut("p", modifiers: [.command, .shift])
 
             Button(metronome.isPlaying ? "Stop Click" : "Start Click") { metronome.toggle() }
@@ -115,7 +128,12 @@ final class AppModel {
     }
 
     var tab: Tab = .today
+    #if os(macOS)
+    var todayPath: [Date] = []
+    var isSessionDeskVisible: Bool { tab == .today && todayPath.isEmpty }
+    #else
     var isSessionPresented = false
+    #endif
 
     init() {
         // Lets screenshots and UI tests open on a given tab.
@@ -127,23 +145,33 @@ final class AppModel {
         }
     }
 
+    /// A day opened from the week strip can cover the desk even when Today is selected.
+    func showSession() {
+        #if os(macOS)
+        todayPath.removeAll()
+        tab = .today
+        #else
+        isSessionPresented = true
+        #endif
+    }
+
     /// Opening a session, including one timed elsewhere, never changes its timer.
     func showPractice(in context: ModelContext) {
         PracticeStore.startSession(in: context)
-        isSessionPresented = true
+        showSession()
     }
 
     /// Starts timing an exercise, opening a session if none is running, and shows it.
     func practise(_ exercise: Exercise, context: ModelContext) {
         let session = PracticeStore.startSession(in: context)
         PracticeStore.startEntry(for: exercise, in: session, context: context)
-        isSessionPresented = true
+        showSession()
     }
 
     /// Starts a routine from its first step and shows the session.
     func practise(_ routine: PracticeRoutine, context: ModelContext) {
         guard PracticeStore.startRoutine(routine, context: context) != nil else { return }
-        isSessionPresented = true
+        showSession()
     }
 }
 

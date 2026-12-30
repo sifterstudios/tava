@@ -158,11 +158,18 @@ about the clock.
 
 ## S15. Use Tava on a Mac
 
-- Tava is a Mac app with its own window, a sidebar for the four sections and the same
-  journal through iCloud.
+- Tava is a Mac app laid out for a window, not a phone screen in one. A sidebar holds the
+  four sections and the journal is the same one through iCloud.
+- Today is a desk in three columns: my streak, week and goal on the left; the session in
+  the middle; the day's check-in and what I practised on the right.
+- With no session running the middle is my exercise list with search. Clicking an exercise
+  starts timing it right there. No sheet opens and the window never closes.
+- While a session runs its clock and Finish stay at the top of the middle column, also while
+  I choose what is next.
+- In Library and Journal the list is on the left and what I select opens beside it.
+- The metronome opens in a small window of its own (Shift-Command-M).
 - The Practice menu starts or shows a session (Shift-Command-P) and starts or stops the
   click (Shift-Command-K). Command-1 to Command-4 switch sections. Settings open with
-  Command-comma in their own window.
-- A session opens as a sheet over the window; a bar along the bottom shows the running
-  session when the sheet is closed.
+  Command-comma.
+- In another section a bar along the bottom shows the running session and leads back to it.
 - There is no Lock Screen timer, widget or haptics on the Mac.

@@ -69,26 +69,38 @@ struct RoutineSummary: View {
 /// The routines at the top of the Library.
 struct LibraryRoutinesSection: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \PracticeRoutine.createdAt) private var routines: [PracticeRoutine]
+    @Environment(\.paneSelection) private var paneSelection
+    let routines: [PracticeRoutine]
+    var draft: PracticeRoutine? = nil
 
     var body: some View {
         Section {
             ForEach(routines) { routine in
-                NavigationLink(value: routine) {
+                PaneLink(value: routine) {
                     RoutineSummary(routine: routine)
                 }
                 .swipeActions {
                     Button("Delete", systemImage: "trash", role: .destructive) {
+                        if paneSelection?.wrappedValue == routine.paneID {
+                            paneSelection?.wrappedValue = nil
+                        }
                         context.delete(routine)
                         context.saveJournal()
                     }
                 }
             }
-            NavigationLink {
-                RoutineEditorView()
-            } label: {
-                Label("New routine", systemImage: "plus")
-                    .foregroundStyle(.tint)
+            if let draft {
+                PaneLink(value: draft) {
+                    Label("New routine", systemImage: "plus")
+                        .foregroundStyle(.tint)
+                }
+            } else {
+                NavigationLink {
+                    RoutineEditorView()
+                } label: {
+                    Label("New routine", systemImage: "plus")
+                        .foregroundStyle(.tint)
+                }
             }
         } header: {
             Text("Routines")
@@ -104,6 +116,7 @@ struct LibraryRoutinesSection: View {
 
 /// Edits a routine in place: its name, its steps and their minutes.
 struct RoutineEditorView: View {
+    @Environment(\.paneSelection) private var paneSelection
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
@@ -114,9 +127,9 @@ struct RoutineEditorView: View {
     @State private var isConfirmingDelete = false
     @FocusState private var isNameFocused: Bool
 
-    init(routine: PracticeRoutine? = nil) {
+    init(routine: PracticeRoutine? = nil, isDraft: Bool = false) {
         _routine = State(initialValue: routine ?? PracticeRoutine())
-        _isDraft = State(initialValue: routine == nil)
+        _isDraft = State(initialValue: isDraft || routine == nil)
     }
 
     private var name: Binding<String> {
@@ -131,6 +144,11 @@ struct RoutineEditorView: View {
             Section {
                 TextField("Name, for example Morning warm-up", text: name)
                     .focused($isNameFocused)
+                    #if os(macOS)
+                    // In a pane the name field is the heading; make it look like one.
+                    .font(.title2.bold())
+                    .textFieldStyle(.plain)
+                    #endif
             }
 
             Section {
@@ -204,12 +222,18 @@ struct RoutineEditorView: View {
             } label: {
                 Label("Start routine", systemImage: "play.fill")
                     .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .frame(maxWidth: Platform.actionWidth, minHeight: Platform.actionHeight)
             }
             .buttonStyle(.raised)
             .disabled(steps.isEmpty || !activeSessions.isEmpty)
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
+            #if os(macOS)
+            .padding(.top, 8)
+            // A bar of its own, so the button never sits on top of the rows.
+            .frame(maxWidth: .infinity)
+            .background(Color.tavaCanvas)
+            #endif
         }
         .sheet(isPresented: $isPickerPresented) {
             ExercisePicker { exercise in
@@ -223,9 +247,10 @@ struct RoutineEditorView: View {
         }
         .confirmationDialog("Delete this routine?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
             Button("Delete routine", role: .destructive) {
+                paneSelection?.wrappedValue = nil
                 context.delete(routine)
                 context.saveJournal()
-                dismiss()
+                if paneSelection == nil { dismiss() }
             }
         }
         .onAppear {

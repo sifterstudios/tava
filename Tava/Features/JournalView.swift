@@ -54,6 +54,25 @@ struct JournalView: View {
     }
 
     var body: some View {
+        #if os(macOS)
+        TwoPane(title: { selection in
+            guard case .day(let day) = selection else { return nil }
+            return day.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
+        }) {
+            list
+        } detail: { selection in
+            if case .day(let day) = selection {
+                DayDetailView(day: day)
+            } else {
+                PanePlaceholder(title: "Choose a day", symbol: "calendar")
+            }
+        }
+        #else
+        list
+        #endif
+    }
+
+    private var list: some View {
         NavigationStack {
             let months = months
             Group {
@@ -71,7 +90,7 @@ struct JournalView: View {
                         ForEach(months) { month in
                             Section {
                                 ForEach(month.days) { day in
-                                    NavigationLink(value: day.day) {
+                                    PaneLink(value: day.day) {
                                         row(day)
                                     }
                                 }

@@ -177,7 +177,7 @@ struct DayDetailView: View {
     init(day: Date) {
         self.day = day
         let start = Calendar.current.startOfDay(for: day)
-        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? start
+        let end = Calendar.current.dateInterval(of: .day, for: day)?.end ?? start
         _entries = Query(
             filter: #Predicate<PracticeEntry> { $0.startedAt >= start && $0.startedAt < end },
             sort: \.startedAt)

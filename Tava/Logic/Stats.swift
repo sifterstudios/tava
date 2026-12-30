@@ -67,7 +67,7 @@ enum Stats {
         let last = calendar.startOfDay(for: through)
         while day <= last {
             result.append(DayTotal(day: day, seconds: totals[day] ?? 0))
-            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            guard let next = calendar.dateInterval(of: .day, for: day)?.end else { break }
             day = next
         }
         return result
@@ -78,23 +78,28 @@ enum Stats {
     static func week(containing date: Date, calendar: Calendar) -> [Date] {
         let today = calendar.startOfDay(for: date)
         let offset = (calendar.component(.weekday, from: today) - calendar.firstWeekday + 7) % 7
-        guard let first = calendar.date(byAdding: .day, value: -offset, to: today) else { return [today] }
-        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: first) }
+        // A day can start at 01:00. Don't carry that hour into the other days.
+        return (0..<7).compactMap { index in
+            guard let day = calendar.date(byAdding: .day, value: index - offset, to: today) else { return nil }
+            return calendar.startOfDay(for: day)
+        }
     }
 
     /// Consecutive days with practice, ending today. A day not yet practised does not break
     /// the streak until it is over, so the count ending yesterday still stands.
     static func currentStreak(practicedDays: Set<Date>, today: Date, calendar: Calendar) -> Int {
+        // The instant before the local day starts always belongs to the preceding day.
+        func previousDay(before start: Date) -> Date {
+            calendar.startOfDay(for: start.addingTimeInterval(-1))
+        }
         var day = calendar.startOfDay(for: today)
         if !practicedDays.contains(day) {
-            guard let yesterday = calendar.date(byAdding: .day, value: -1, to: day) else { return 0 }
-            day = yesterday
+            day = previousDay(before: day)
         }
         var count = 0
         while practicedDays.contains(day) {
             count += 1
-            guard let previous = calendar.date(byAdding: .day, value: -1, to: day) else { break }
-            day = previous
+            day = previousDay(before: day)
         }
         return count
     }
@@ -104,7 +109,7 @@ enum Stats {
         var run = 0
         var previous: Date?
         for day in practicedDays.sorted() {
-            if let previous, calendar.date(byAdding: .day, value: 1, to: previous) == day {
+            if let previous, calendar.dateInterval(of: .day, for: previous)?.end == day {
                 run += 1
             } else {
                 run = 1

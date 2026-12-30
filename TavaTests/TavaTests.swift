@@ -44,6 +44,26 @@ struct StatsTests {
         #expect(sunday.component(.day, from: Stats.week(containing: wednesday, calendar: sunday)[0]) == 27)
     }
 
+    @Test func weekAndStreakUseLocalDayStartsWhenMidnightIsSkipped() throws {
+        var chile = Calendar(identifier: .gregorian)
+        chile.timeZone = try #require(TimeZone(identifier: "America/Santiago"))
+        chile.firstWeekday = 1
+        // Sunday 8 September 2024 began at 01:00. Monday began at 00:00.
+        let starts = try (7...14).map { day in
+            let noon = try #require(chile.date(from: DateComponents(year: 2024, month: 9, day: day, hour: 12)))
+            return chile.startOfDay(for: noon)
+        }
+        let week = Stats.week(containing: starts[2], calendar: chile)
+        #expect(week == Array(starts.dropFirst()))
+        let entries = starts.prefix(3).map { EntrySample(start: $0, seconds: 90, category: .grooves, name: "x") }
+        let totals = Stats.dailyTotals(entries, from: starts[1], through: starts[7], calendar: chile)
+        #expect(totals.map(\.day) == week)
+        #expect(totals.map(\.seconds) == [90, 90, 0, 0, 0, 0, 0])
+        let days = Stats.practicedDays(entries, calendar: chile)
+        #expect(Stats.currentStreak(practicedDays: days, today: starts[2], calendar: chile) == 3)
+        #expect(Stats.longestStreak(practicedDays: days, calendar: chile) == 3)
+    }
+
     @Test func dailyTotalsFillEmptyDaysWithZero() {
         let totals = Stats.dailyTotals(
             [sample(day: 1, minutes: 30), sample(day: 1, minutes: 15), sample(day: 3, minutes: 20)],
@@ -407,6 +427,18 @@ struct PracticeStoreTests {
         #expect(morning === evening)
         #expect(PracticeStore.dayLog(for: date(2), in: context, calendar: calendar) == nil)
         #expect(try context.fetch(FetchDescriptor<DayLog>()).count == 1)
+    }
+
+    @Test func editingAShortDayDoesNotOverwriteTheNextDaysCheckIn() throws {
+        var chile = Calendar(identifier: .gregorian)
+        chile.timeZone = try #require(TimeZone(identifier: "America/Santiago"))
+        let sunday = try #require(chile.date(from: DateComponents(year: 2024, month: 9, day: 8, hour: 12)))
+        let monday = try #require(chile.date(from: DateComponents(year: 2024, month: 9, day: 9, hour: 12)))
+        let next = PracticeStore.dayLogForEditing(monday, in: context, calendar: chile)
+        next.mood = 5
+        try context.save()
+        PracticeStore.dayLogForEditing(sunday, in: context, calendar: chile).mood = 2
+        #expect(next.mood == 5)
     }
 
     @Test func newestCheckInWinsEvenWhenItClearsFields() throws {

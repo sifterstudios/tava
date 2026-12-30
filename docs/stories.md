@@ -13,7 +13,7 @@ working on, and not touch the phone again until I change exercise.
 
 - From Today, "Start practice" opens the session and asks what I'm practising.
 - Picking an exercise starts its clock. The tempo starts from the last one I used for that
-  exercise, or its target if I have never logged one.
+  exercise. If I have never logged one, I can add a tempo when I am ready (S12).
 - I can change the tempo with plus and minus, by holding either, or by tapping the beat.
 - "Start click" plays a metronome at that tempo. It keeps playing with the screen locked and
   mixes with music from another app.
@@ -125,3 +125,12 @@ about the clock.
 - A tempo above my previous best for that exercise is marked with how much it went up, and
   the summary says how many new bests there were.
 - A session with nothing worth keeping shows no summary.
+
+## S12. Open Tava for the first time
+
+- The first time I open Tava with an empty journal, one screen says what it is for and lets
+  me start with a set of drum exercises or an empty library. It does not come back.
+- If I already have a journal, from an earlier version or from iCloud, I do not see it.
+- The first time I play an exercise no tempo is logged until I add one. It then starts a
+  fifth under the target, so the target stays a goal and the chart only shows tempos I chose.
+- After typing a note about the day I can close the keyboard with Done or by scrolling.

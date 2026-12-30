@@ -154,7 +154,11 @@ struct RoutineEditorView: View {
                     kept.remove(atOffsets: offsets)
                     PracticeStore.reorder(kept, context: context)
                 }
-                Button("Add exercise", systemImage: "plus") { isPickerPresented = true }
+                Button("Add exercise", systemImage: "plus") {
+                    // Otherwise the keyboard comes back over the list when the picker closes.
+                    isNameFocused = false
+                    isPickerPresented = true
+                }
             } header: {
                 HStack {
                     Text("Exercises")
@@ -188,6 +192,7 @@ struct RoutineEditorView: View {
         }
         .safeAreaInset(edge: .bottom) {
             Button {
+                isNameFocused = false
                 app.practise(routine, context: context)
             } label: {
                 Label("Start routine", systemImage: "play.fill")

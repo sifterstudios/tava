@@ -50,7 +50,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Uses your location once a day, when you open Tava, to add the weather to your check-in. Your location is not stored.")
                         if let weatherLegalURL {
-                            Link("Weather data from  Weather. Data sources", destination: weatherLegalURL)
+                            Link("Weather data from \u{F8FF} Weather. Data sources", destination: weatherLegalURL)
                         }
                     }
                 }

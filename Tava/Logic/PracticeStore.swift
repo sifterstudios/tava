@@ -32,7 +32,7 @@ enum PracticeStore {
     }
 
     /// Starts timing an exercise. Whatever was being timed is finished first. The tempo
-    /// starts from the last one used for this exercise, then its target. If another
+    /// starts from the last one used for this exercise, if any. If another
     /// phone controls the timer, leave its entry in place until explicit takeover.
     @discardableResult
     static func startEntry(
@@ -58,11 +58,22 @@ enum PracticeStore {
             exercise: exercise, name: exercise.name, category: exercise.category, startedAt: now)
         entry.resumedAt = now
         entry.plannedSeconds = plannedSeconds
-        entry.bpm = lastBPM(for: exercise) ?? exercise.targetBPM
+        // A tempo is only logged once it has been played or chosen. The target is a goal,
+        // so a first go at an exercise starts without one.
+        entry.bpm = lastBPM(for: exercise)
         context.insert(entry)
         entry.session = session
         context.saveJournal()
         return entry
+    }
+
+    /// Where the tempo starts the first time an exercise is played: a fifth under the
+    /// target, on a multiple of five, so there is room to work up to it.
+    static func startingTempo(target: Int?) -> Int? {
+        guard let target else { return nil }
+        // Prefer at least 40 BPM, unless that would already reach the goal.
+        let minimum = target > 40 ? 40 : Metronome.bpmRange.lowerBound
+        return max(minimum, Int((Double(target) * 0.8 / 5).rounded()) * 5)
     }
 
     static func lastBPM(for exercise: Exercise) -> Int? {
@@ -364,6 +375,25 @@ enum PracticeStore {
         let log = DayLog(day: calendar.startOfDay(for: date))
         context.insert(log)
         return log
+    }
+
+    /// True when nothing has been added or logged yet.
+    static func isEmpty(_ context: ModelContext) -> Bool {
+        // A routine can be saved before it has steps, and a running session before
+        // it has entries. A failed read isn't evidence of an empty journal either.
+        func empty<T: PersistentModel>(_ type: T.Type) -> Bool {
+            var descriptor = FetchDescriptor<T>()
+            descriptor.fetchLimit = 1
+            return (try? context.fetchCount(descriptor)) == 0
+        }
+        return empty(Exercise.self) && empty(PracticeEntry.self) && empty(DayLog.self)
+            && empty(PracticeRoutine.self) && empty(PracticeSession.self) && empty(RoutineStep.self)
+    }
+
+    /// An import can land between showing the welcome and choosing the starter set.
+    static func addWelcomeExercises(to context: ModelContext) {
+        guard isEmpty(context) else { return }
+        addStarterExercises(to: context)
     }
 
     // MARK: Starter library

@@ -8,6 +8,7 @@ struct CheckInCard: View {
     @Environment(WeatherProvider.self) private var weatherProvider
     @AppStorage("autoWeather") private var autoWeather = false
     @Query private var logs: [DayLog]
+    @FocusState private var isNoteFocused: Bool
 
     let day: Date
 
@@ -37,6 +38,15 @@ struct CheckInCard: View {
                     set: { value in edit { $0.note = value } }
                 ), axis: .vertical)
                 .lineLimit(1...4)
+                .focused($isNoteFocused)
+                .toolbar {
+                    if isNoteFocused {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Spacer()
+                            Button("Done") { isNoteFocused = false }
+                        }
+                    }
+                }
             }
         }
     }
@@ -101,6 +111,7 @@ struct CheckInCard: View {
                 HStack(spacing: 8) {
                     if let weather = log?.weather {
                         WeatherIcon(kind: weather)
+                            .accessibilityHidden(true)
                         Text(weatherText(weather))
                             .foregroundStyle(.primary)
                     } else {

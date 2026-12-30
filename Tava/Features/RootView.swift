@@ -28,6 +28,7 @@ struct RootView: View {
                 InsightsView()
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .onChange(of: phase, initial: true) { refreshWeather() }
         .onChange(of: autoWeather) { refreshWeather() }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
@@ -40,6 +41,7 @@ struct RootView: View {
                 SessionAccessory(session: session)
             }
         }
+        .modifier(WelcomeOnFirstRun())
         .fullScreenCover(isPresented: $app.isSessionPresented, onDismiss: {
             // Wait until the cover has released its presenter.
             summary = pendingSummary

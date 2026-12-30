@@ -317,6 +317,9 @@ final class Metronome {
     private func position() -> (segment: Segment, frame: AVAudioFramePosition)? {
         guard isPlaying,
             let nodeTime = player.lastRenderTime,
+            // Before the first render the node can return a timestamp with neither
+            // clock set. Passing it to playerTime raises an AVFAudio exception.
+            nodeTime.isSampleTimeValid || nodeTime.isHostTimeValid,
             let playerTime = player.playerTime(forNodeTime: nodeTime)
         else { return nil }
         let frame = max(0, playerTime.sampleTime)

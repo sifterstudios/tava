@@ -165,6 +165,8 @@ struct PracticeStoreTests {
         #expect(PracticeStore.startingTempo(target: 160) == 130)
         #expect(PracticeStore.startingTempo(target: 100) == 80)
         #expect(PracticeStore.startingTempo(target: 45) == 40)
+        #expect(PracticeStore.startingTempo(target: 40) == 30)
+        #expect(PracticeStore.startingTempo(target: 35) == 30)
         #expect(PracticeStore.startingTempo(target: 30) == 30)
         #expect(PracticeStore.startingTempo(target: nil) == nil)
     }
@@ -660,6 +662,41 @@ struct MetronomeTests {
         try click.render(1)
         m.updateTrainer()
         #expect(m.bpm == 120 + step)
+    }
+
+    @Test func advancingToAnUnplayedExerciseStopsTheClickAndTrainer() throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        let container = AppContainer.inMemory()
+        let context = container.mainContext
+        let routine = PracticeRoutine(name: "Warm-up")
+        context.insert(routine)
+        for name in ["Roll", "Shuffle"] {
+            let exercise = Exercise(name: name, category: .rudiments, targetBPM: 160)
+            context.insert(exercise)
+            PracticeStore.addStep(exercise, minutes: 1, to: routine, context: context)
+        }
+        let start = date(1)
+        let session = try #require(PracticeStore.startRoutine(routine, context: context, now: start))
+        let first = try #require(PracticeStore.currentEntry(of: session))
+        first.bpm = 120
+        m.startTrainer(to: 160, step: 5, bars: 1, entry: first)
+        try #require(m.isPlaying)
+        let now = start.addingTimeInterval(70)
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: now) == 1)
+        let next = try #require(PracticeStore.currentEntry(of: session))
+        m.followSessionTempo(next.bpm)
+        #expect(!m.isPlaying && m.trainer == nil)
+        #expect(next.bpm == nil)
+        #expect(SessionActivity.state(for: session, now: now)?.bpm == nil)
+        #expect(PracticeStore.finishSession(session, context: context, now: now))
+        let summary = SessionSummary(session: session)
+        #expect(summary.lines.map(\.bpm) == [120, nil])
+        #expect(summary.bests == 0)
+        let samples = session.sortedEntries.map { $0.sample(at: now) }
+        let id = try #require(next.exercise?.id)
+        #expect(Stats.bpmSeries(samples, exerciseID: id, calendar: calendar).isEmpty)
     }
 
     @Test func trainerSkipsClosedAndDeletedJournalRecords() throws {

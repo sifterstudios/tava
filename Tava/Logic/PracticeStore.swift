@@ -32,7 +32,7 @@ enum PracticeStore {
     }
 
     /// Starts timing an exercise. Whatever was being timed is finished first. The tempo
-    /// starts from the last one used for this exercise, then its target. If another
+    /// starts from the last one used for this exercise, if any. If another
     /// phone controls the timer, leave its entry in place until explicit takeover.
     @discardableResult
     static func startEntry(
@@ -71,7 +71,9 @@ enum PracticeStore {
     /// target, on a multiple of five, so there is room to work up to it.
     static func startingTempo(target: Int?) -> Int? {
         guard let target else { return nil }
-        return min(target, max(40, Int((Double(target) * 0.8 / 5).rounded()) * 5))
+        // Prefer at least 40 BPM, unless that would already reach the goal.
+        let minimum = target > 40 ? 40 : Metronome.bpmRange.lowerBound
+        return max(minimum, Int((Double(target) * 0.8 / 5).rounded()) * 5)
     }
 
     static func lastBPM(for exercise: Exercise) -> Int? {

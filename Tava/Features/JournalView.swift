@@ -244,7 +244,7 @@ struct EntryEditor: View {
         self.entry = entry
         _minutes = State(initialValue: max(1, Int(entry.accumulated / 60)))
         _hasTempo = State(initialValue: entry.bpm != nil)
-        _bpm = State(initialValue: entry.bpm ?? entry.exercise?.targetBPM ?? 100)
+        _bpm = State(initialValue: entry.bpm ?? PracticeStore.startingTempo(target: entry.exercise?.targetBPM) ?? 100)
         _rating = State(initialValue: entry.rating)
         _note = State(initialValue: entry.note)
     }
@@ -380,9 +380,9 @@ struct LogPastSheet: View {
                 ExerciseEditor(exercise: nil) { exercise = $0 }
             }
             .onChange(of: exercise) { _, newValue in
-                if let target = newValue.flatMap({ PracticeStore.lastBPM(for: $0) ?? $0.targetBPM }) {
-                    bpm = target
-                }
+                guard let exercise = newValue else { return }
+                bpm = PracticeStore.lastBPM(for: exercise)
+                    ?? PracticeStore.startingTempo(target: exercise.targetBPM) ?? 100
             }
         }
     }

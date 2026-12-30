@@ -13,7 +13,7 @@ working on, and not touch the phone again until I change exercise.
 
 - From Today, "Start practice" opens the session and asks what I'm practising.
 - Picking an exercise starts its clock. The tempo starts from the last one I used for that
-  exercise, or its target if I have never logged one.
+  exercise. If I have never logged one, I can add a tempo when I am ready (S12).
 - I can change the tempo with plus and minus, by holding either, or by tapping the beat.
 - "Start click" plays a metronome at that tempo. It keeps playing with the screen locked and
   mixes with music from another app.

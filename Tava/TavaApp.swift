@@ -103,7 +103,10 @@ private struct PracticeCommands: Commands {
                 guard let journal, hasActiveSession != nil else { return }
                 app.showPractice(in: journal.store.mainContext)
             }
-            .disabled(hasActiveSession == nil || app.isSessionPresented)
+            .disabled(hasActiveSession == nil)
+            #if os(iOS)
+            .disabled(app.isSessionPresented)
+            #endif
             .keyboardShortcut("p", modifiers: [.command, .shift])
 
             Button(metronome.isPlaying ? "Stop Click" : "Start Click") { metronome.toggle() }
@@ -125,7 +128,12 @@ final class AppModel {
     }
 
     var tab: Tab = .today
+    #if os(macOS)
+    var todayPath: [Date] = []
+    var isSessionDeskVisible: Bool { tab == .today && todayPath.isEmpty }
+    #else
     var isSessionPresented = false
+    #endif
 
     init() {
         // Lets screenshots and UI tests open on a given tab.
@@ -137,23 +145,33 @@ final class AppModel {
         }
     }
 
+    /// A day opened from the week strip can cover the desk even when Today is selected.
+    func showSession() {
+        #if os(macOS)
+        todayPath.removeAll()
+        tab = .today
+        #else
+        isSessionPresented = true
+        #endif
+    }
+
     /// Opening a session, including one timed elsewhere, never changes its timer.
     func showPractice(in context: ModelContext) {
         PracticeStore.startSession(in: context)
-        isSessionPresented = true
+        showSession()
     }
 
     /// Starts timing an exercise, opening a session if none is running, and shows it.
     func practise(_ exercise: Exercise, context: ModelContext) {
         let session = PracticeStore.startSession(in: context)
         PracticeStore.startEntry(for: exercise, in: session, context: context)
-        isSessionPresented = true
+        showSession()
     }
 
     /// Starts a routine from its first step and shows the session.
     func practise(_ routine: PracticeRoutine, context: ModelContext) {
         guard PracticeStore.startRoutine(routine, context: context) != nil else { return }
-        isSessionPresented = true
+        showSession()
     }
 }
 

@@ -17,43 +17,50 @@ struct TodayView: View {
     #endif
 
     var body: some View {
-        NavigationStack {
-            // Schedule a tick at midnight as well as every half minute during practice.
-            TimelineView(.periodic(from: Calendar.current.startOfDay(for: .now), by: 30)) { _ in
-                let now = Date.now
-                content(now: now)
-                    .navigationSubtitle(now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-            }
-            .navigationTitle("Today")
-            .toolbar {
-                ToolbarItem(placement: .tavaTrailing) {
-                    Button("Metronome", systemImage: "metronome") {
-                        #if os(macOS)
-                        // Its own window, so it can sit beside other apps.
-                        openWindow(id: "metronome")
-                        #else
-                        isMetronomePresented = true
-                        #endif
-                    }
+        #if os(macOS)
+        @Bindable var app = app
+        NavigationStack(path: $app.todayPath) { dashboard }
+        #else
+        NavigationStack { dashboard }
+        #endif
+    }
+
+    private var dashboard: some View {
+        // Schedule a tick at midnight as well as every half minute during practice.
+        TimelineView(.periodic(from: Calendar.current.startOfDay(for: .now), by: 30)) { _ in
+            let now = Date.now
+            content(now: now)
+                .navigationSubtitle(now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+        }
+        .navigationTitle("Today")
+        .toolbar {
+            ToolbarItem(placement: .tavaTrailing) {
+                Button("Metronome", systemImage: "metronome") {
+                    #if os(macOS)
+                    // Its own window, so it can sit beside other apps.
+                    openWindow(id: "metronome")
+                    #else
+                    isMetronomePresented = true
+                    #endif
                 }
-                #if os(iOS)
-                // The Mac has Settings in the app menu, on Command-comma.
-                ToolbarItem(placement: .tavaTrailing) {
-                    Button("Settings", systemImage: "gearshape") { isSettingsPresented = true }
-                }
-                #endif
             }
-            .sheet(isPresented: $isMetronomePresented) {
-                MetronomeView()
-                    .macSheetSize()
-                    .presentationDetents([.medium, .large])
+            #if os(iOS)
+            // The Mac has Settings in the app menu, on Command-comma.
+            ToolbarItem(placement: .tavaTrailing) {
+                Button("Settings", systemImage: "gearshape") { isSettingsPresented = true }
             }
-            .sheet(isPresented: $isSettingsPresented) {
-                SettingsView()
-            }
-            .sheet(item: $editing) { entry in
-                EntryEditor(entry: entry)
-            }
+            #endif
+        }
+        .sheet(isPresented: $isMetronomePresented) {
+            MetronomeView()
+                .macSheetSize()
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $isSettingsPresented) {
+            SettingsView()
+        }
+        .sheet(item: $editing) { entry in
+            EntryEditor(entry: entry)
         }
     }
 

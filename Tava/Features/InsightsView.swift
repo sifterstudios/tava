@@ -54,36 +54,45 @@ struct InsightsView: View {
         let totalSeconds = totals.reduce(0) { $0 + $1.seconds }
         let streaks = Stats.streaks(in: totals, calendar: calendar)
 
-        return ScrollView {
+        return DashboardScrollView { wide in
             VStack(spacing: 16) {
                 Picker("Period", selection: $period) {
                     ForEach(Period.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
 
-                Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                    GridRow {
-                        StatTile(title: "Total", value: Format.duration(totalSeconds))
-                        StatTile(title: "Per day", value: Format.duration(totalSeconds / Double(period.days)))
-                    }
-                    GridRow {
-                        StatTile(title: "Days practised", value: "\(totals.filter { $0.seconds > 0 }.count) of \(period.days)")
-                        StatTile(
-                            title: "Streak (best \(streaks.best))",
-                            value: streaks.current == 1 ? "1 day" : "\(streaks.current) days")
-                    }
+                let tiles = [
+                    StatTile(title: "Total", value: Format.duration(totalSeconds)),
+                    StatTile(title: "Per day", value: Format.duration(totalSeconds / Double(period.days))),
+                    StatTile(title: "Days practised", value: "\(totals.filter { $0.seconds > 0 }.count) of \(period.days)"),
+                    StatTile(
+                        title: "Streak (best \(streaks.best))",
+                        value: streaks.current == 1 ? "1 day" : "\(streaks.current) days"),
+                ]
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: wide ? 4 : 2), spacing: 10) {
+                    ForEach(tiles.indices, id: \.self) { tiles[$0] }
                 }
 
                 timeCard(totals)
-                categoryCard(Stats.categoryTotals(samples), total: totalSeconds)
-                tempoCard(all: all, from: from)
-                moodCard(Stats.moodBreakdown(samples, days: days, calendar: calendar))
-                weatherCard(Stats.weatherBreakdown(samples, days: days, calendar: calendar))
+                if wide {
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(spacing: 16) {
+                            categoryCard(Stats.categoryTotals(samples), total: totalSeconds)
+                            moodCard(Stats.moodBreakdown(samples, days: days, calendar: calendar))
+                        }
+                        VStack(spacing: 16) {
+                            tempoCard(all: all, from: from)
+                            weatherCard(Stats.weatherBreakdown(samples, days: days, calendar: calendar))
+                        }
+                    }
+                } else {
+                    categoryCard(Stats.categoryTotals(samples), total: totalSeconds)
+                    tempoCard(all: all, from: from)
+                    moodCard(Stats.moodBreakdown(samples, days: days, calendar: calendar))
+                    weatherCard(Stats.weatherBreakdown(samples, days: days, calendar: calendar))
+                }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 24)
         }
-        .background(Color.tavaCanvas)
     }
 
     // MARK: Time

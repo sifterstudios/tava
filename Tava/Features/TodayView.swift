@@ -60,21 +60,26 @@ struct TodayView: View {
         let best = Stats.longestStreak(practicedDays: practiced, calendar: calendar)
         let todayEntries = entries.filter { calendar.isDate($0.startedAt, inSameDayAs: now) }
 
-        return ScrollView {
-            VStack(spacing: 16) {
-                streakCard(week, today: today, streak: streak, best: best, practisedToday: todaySeconds > 0)
-                goalCard(todaySeconds: todaySeconds)
-                TodayRoutinesCard()
-                CheckInCard(day: today)
-                    .id(today)
-                if !todayEntries.isEmpty {
-                    practiceCard(todayEntries, now: now)
+        return DashboardScrollView(widePadding: 24) { wide in
+            // Changing the layout keeps the note field and its focus alive during a resize.
+            let layout = wide
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+                : AnyLayout(VStackLayout(spacing: 16))
+            layout {
+                VStack(spacing: 16) {
+                    streakCard(week, today: today, streak: streak, best: best, practisedToday: todaySeconds > 0)
+                    goalCard(todaySeconds: todaySeconds)
+                    TodayRoutinesCard()
+                }
+                VStack(spacing: 16) {
+                    CheckInCard(day: today)
+                        .id(today)
+                    if !todayEntries.isEmpty {
+                        practiceCard(todayEntries, now: now)
+                    }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 24)
         }
-        .background(Color.tavaCanvas)
         .navigationDestination(for: Date.self) { DayDetailView(day: $0) }
     }
 

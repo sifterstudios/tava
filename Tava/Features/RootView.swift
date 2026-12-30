@@ -48,7 +48,14 @@ struct RootView: View {
         .sheet(item: $summary) { summary in
             SessionSummaryView(summary: summary)
         }
+        #if os(iOS)
         .modifier(SessionActivitySync())
+        #endif
+        .onOpenURL { url in
+            if url.scheme == "tava", url.host() == "session", PracticeStore.activeSession(in: context) != nil {
+                app.isSessionPresented = true
+            }
+        }
     }
 
     private func refreshWeather() {

@@ -31,15 +31,19 @@ struct RaisedButtonStyle: ButtonStyle {
 
     private struct Raised: View {
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.colorScheme) private var colorScheme
         let configuration: Configuration
         let style: RaisedButtonStyle
 
         var body: some View {
             let pressed = configuration.isPressed
+            // The dark variants of both brand tints are lighter, so they need dark text.
+            let onTint: Color = colorScheme == .dark ? .black : .white
             configuration.label
                 .padding(.horizontal, style.padded ? 16 : 0)
                 .padding(.vertical, style.padded ? 10 : 0)
-                .foregroundStyle(style.isProminent ? Color.white : Color.primary)
+                .frame(minHeight: 44)
+                .foregroundStyle(style.isProminent ? onTint : Color.primary)
                 .background(style.isProminent ? style.tint : Color.tavaSurface, in: Tava.shape)
                 .overlay {
                     if !style.isProminent {

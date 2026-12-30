@@ -216,7 +216,7 @@ struct RoutineEditorView: View {
             } label: {
                 Label("Start routine", systemImage: "play.fill")
                     .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .frame(maxWidth: Platform.actionWidth, minHeight: Platform.actionHeight)
             }
             .buttonStyle(.raised)
             .disabled(steps.isEmpty || !activeSessions.isEmpty)
@@ -238,7 +238,7 @@ struct RoutineEditorView: View {
                 paneSelection?.wrappedValue = nil
                 context.delete(routine)
                 context.saveJournal()
-                dismiss()
+                if paneSelection == nil { dismiss() }
             }
         }
         .onAppear {

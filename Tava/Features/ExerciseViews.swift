@@ -129,7 +129,8 @@ struct ExercisePicker: View {
     private func row(_ exercise: Exercise) -> some View {
         Button {
             onPick(exercise)
-            dismiss()
+            // Inline there is no sheet, and dismissing would close the window.
+            if !isInline { dismiss() }
         } label: {
             ExerciseRow(exercise: exercise)
         }
@@ -303,7 +304,11 @@ struct LibraryView: View {
 
     var body: some View {
         #if os(macOS)
-        TwoPane {
+        TwoPane(title: { selection in
+            if let exercise = selection?.base as? Exercise { return exercise.name }
+            if let routine = selection?.base as? PracticeRoutine { return routine.name.isEmpty ? "Routine" : routine.name }
+            return selection?.base is NewRoutine ? "New routine" : nil
+        }) {
             list
         } detail: { selection in
             if let exercise = selection?.base as? Exercise {
@@ -493,7 +498,7 @@ struct ExerciseDetailView: View {
             } label: {
                 Label("Practise now", systemImage: "play.fill")
                     .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .frame(maxWidth: Platform.actionWidth, minHeight: Platform.actionHeight)
             }
             .buttonStyle(.raised)
             .padding(.horizontal, 16)
@@ -511,7 +516,7 @@ struct ExerciseDetailView: View {
                 paneSelection?.wrappedValue = nil
                 context.delete(exercise)
                 context.saveJournal()
-                dismiss()
+                if paneSelection == nil { dismiss() }
             }
         } message: {
             Text("Practice already logged stays in the journal.")

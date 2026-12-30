@@ -87,8 +87,11 @@ struct TodayView: View {
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.never)
-            .frame(width: 320)
+            // The sides give up width first, so the session keeps room in a small window.
+            .frame(minWidth: 250, idealWidth: 320, maxWidth: 320)
             SessionDesk()
+                .frame(minWidth: 420)
+                .layoutPriority(1)
                 .padding(.bottom, 16)
             ScrollView {
                 VStack(spacing: 16) {
@@ -101,7 +104,7 @@ struct TodayView: View {
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.never)
-            .frame(width: 300)
+            .frame(minWidth: 240, idealWidth: 300, maxWidth: 300)
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)

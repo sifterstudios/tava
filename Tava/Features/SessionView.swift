@@ -235,7 +235,7 @@ struct SessionView: View {
                 onFinish(SessionSummary(session: session))
             }
         }
-        dismiss()
+        if !isInline { dismiss() }
     }
 }
 

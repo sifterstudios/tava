@@ -66,11 +66,14 @@ struct MetronomeView: View {
             }
             .navigationTitle("Metronome")
             .inlineTitle()
+            #if os(iOS)
+            // On the Mac the metronome is a window with its own close button.
             .toolbar {
                 ToolbarItem(placement: .tavaDone) {
                     Button("Done") { dismiss() }
                 }
             }
+            #endif
         }
     }
 }

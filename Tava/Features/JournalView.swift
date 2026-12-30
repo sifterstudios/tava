@@ -55,7 +55,9 @@ struct JournalView: View {
 
     var body: some View {
         #if os(macOS)
-        TwoPane {
+        TwoPane(title: { selection in
+            (selection?.base as? Date)?.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
+        }) {
             list
         } detail: { selection in
             if let day = selection?.base as? Date {

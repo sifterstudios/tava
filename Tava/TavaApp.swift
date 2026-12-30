@@ -21,9 +21,9 @@ struct TavaApp: App {
         Window("Metronome", id: "metronome") {
             MetronomeView()
                 .environment(metronome)
-                .frame(minWidth: 360, idealWidth: 400, minHeight: 520, idealHeight: 600)
+                .frame(minWidth: 360, idealWidth: 420, minHeight: 620, idealHeight: 720)
         }
-        .defaultSize(width: 400, height: 600)
+        .defaultSize(width: 420, height: 720)
         .windowResizability(.contentMinSize)
         .keyboardShortcut("m", modifiers: [.command, .shift])
         #else

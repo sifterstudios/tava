@@ -39,6 +39,8 @@ struct NewRoutine: Hashable {}
 struct TwoPane<Master: View, Detail: View>: View {
     @State private var selection: AnyHashable?
     var masterWidth: CGFloat = 360
+    /// The heading above the detail, since a pane has no navigation bar to carry one.
+    var title: (AnyHashable?) -> String? = { _ in nil }
     @ViewBuilder var master: Master
     @ViewBuilder var detail: (AnyHashable?) -> Detail
 
@@ -48,7 +50,16 @@ struct TwoPane<Master: View, Detail: View>: View {
                 .frame(width: masterWidth)
             Divider()
             NavigationStack {
-                detail(selection)
+                VStack(alignment: .leading, spacing: 0) {
+                    if let title = title(selection) {
+                        Text(title)
+                            .font(.title2.bold())
+                            .padding(.horizontal, 20)
+                            .padding(.top, 16)
+                            .padding(.bottom, 8)
+                    }
+                    detail(selection)
+                }
             }
             // A new selection is a new screen, with its own scroll position and state.
             .id(selection)

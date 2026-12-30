@@ -30,6 +30,23 @@ enum Platform {
         #endif
     }
 
+    /// A screen's main action spans the width on a phone and is a normal button on the Mac.
+    static var actionWidth: CGFloat {
+        #if os(iOS)
+        .infinity
+        #else
+        220
+        #endif
+    }
+
+    static var actionHeight: CGFloat {
+        #if os(iOS)
+        36
+        #else
+        26
+        #endif
+    }
+
     static func successHaptic() {
         #if os(iOS)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -131,11 +148,13 @@ extension View {
             }
         }
         #else
-        safeAreaInset(edge: .bottom) {
+        VStack(spacing: 0) {
+            self
             if let session {
+                Divider()
                 SessionAccessory(session: session)
-                    .padding(.vertical, 10)
-                    .background(.bar)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .background(Color.tavaSurface)
             }
         }
         #endif

@@ -502,8 +502,9 @@ struct ExerciseDetailView: View {
             }
             .buttonStyle(.raised)
             .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.bottom, 8)
             #if os(macOS)
+            .padding(.top, 8)
             // A bar of its own, so the button never sits on top of the rows.
             .frame(maxWidth: .infinity)
             .background(Color.tavaCanvas)

@@ -1,7 +1,9 @@
+#if os(iOS)
 import ActivityKit
+import WidgetKit
+#endif
 import SwiftData
 import SwiftUI
-import WidgetKit
 
 /// Keeps the Lock Screen and Dynamic Island in step with the running session.
 ///
@@ -67,6 +69,7 @@ final class SessionActivity {
 
     @concurrent
     private static func apply(_ wanted: Presentation?, isActive: Bool, presented: UUID?) async -> UUID? {
+        #if os(iOS)
         let running = Activity<SessionActivityAttributes>.activities
         let enabled = ActivityAuthorizationInfo().areActivitiesEnabled
         var presentedSessionID = enabled && wanted != nil ? presented : nil
@@ -90,15 +93,18 @@ final class SessionActivity {
             if activity != nil { presentedSessionID = wanted.sessionID }
         }
         return presentedSessionID
+        #else
+        return nil
+        #endif
     }
 }
 
+#if os(iOS)
 /// Observe changes to the exercise, including edits made in the full-screen session.
 /// The system advances the timer, so idle sessions need no polling or database fetches.
 struct SessionActivitySync: ViewModifier {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var phase
-    @Environment(AppModel.self) private var app
     @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
 
@@ -117,13 +123,8 @@ struct SessionActivitySync: ViewModifier {
             .onChange(of: presentation?.sessionID) { writeSnapshot() }
             .onChange(of: presentation?.state.runningSince) { writeSnapshot() }
             .onChange(of: goalMinutes) { writeSnapshot() }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: Platform.dayOrClockChanged)) { _ in
                 writeSnapshot()
-            }
-            .onOpenURL { url in
-                if url.scheme == "tava", url.host() == "session", PracticeStore.activeSession(in: context) != nil {
-                    app.isSessionPresented = true
-                }
             }
     }
 
@@ -134,6 +135,7 @@ struct SessionActivitySync: ViewModifier {
         }
     }
 }
+#endif
 
 enum WidgetData {
     /// Today's time and the streak, from the journal.

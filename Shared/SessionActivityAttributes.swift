@@ -1,10 +1,12 @@
+#if os(iOS)
 import ActivityKit
+#endif
 import Foundation
 
 /// What the Lock Screen and Dynamic Island show for a running practice session. Compiled
 /// into both the app, which starts and updates the activity, and the widget extension,
 /// which draws it.
-nonisolated struct SessionActivityAttributes: ActivityAttributes {
+nonisolated struct SessionActivityAttributes {
     struct ContentState: Codable, Hashable, Sendable {
         var exerciseName: String
         /// SF Symbol for the exercise's category.
@@ -21,3 +23,8 @@ nonisolated struct SessionActivityAttributes: ActivityAttributes {
 
     var sessionID: UUID
 }
+
+#if os(iOS)
+// Live Activities exist on iPhone and iPad only. The Mac keeps the plain values.
+extension SessionActivityAttributes: ActivityAttributes {}
+#endif

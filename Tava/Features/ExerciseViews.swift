@@ -50,12 +50,12 @@ struct ExercisePicker: View {
                 }
             }
             .navigationTitle("Choose exercise")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .tavaLeading) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .tavaTrailing) {
                     Button("New exercise", systemImage: "plus") { isCreating = true }
                 }
             }
@@ -197,7 +197,7 @@ struct ExerciseEditor: View {
             }
             .readableWidth()
             .navigationTitle(exercise == nil ? "New exercise" : "Edit exercise")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -278,7 +278,7 @@ struct LibraryView: View {
             }
             .navigationTitle("Library")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .tavaTrailing) {
                     Button("New exercise", systemImage: "plus") { isCreating = true }
                 }
             }
@@ -401,9 +401,9 @@ struct ExerciseDetailView: View {
 
         .readableWidth()
         .navigationTitle(exercise.name)
-        .navigationBarTitleDisplayMode(.large)
+        .largeTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tavaTrailing) {
                 Button("Edit") { isEditing = true }
             }
         }

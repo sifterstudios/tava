@@ -65,9 +65,9 @@ struct MetronomeView: View {
                 .frame(maxWidth: .infinity)
             }
             .navigationTitle("Metronome")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .tavaDone) {
                     Button("Done") { dismiss() }
                 }
             }
@@ -107,7 +107,7 @@ struct BeatDots: View {
                 }
             }
         }
-        .sensoryFeedback(.selection, trigger: metronome.accents)
+        .tavaFeedback(.selection, trigger: metronome.accents)
     }
 
     private func row(_ beats: Range<Int>, current: Int?) -> some View {

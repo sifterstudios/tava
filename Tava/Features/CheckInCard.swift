@@ -39,6 +39,7 @@ struct CheckInCard: View {
                 ), axis: .vertical)
                 .lineLimit(1...4)
                 .focused($isNoteFocused)
+                #if os(iOS)
                 .toolbar {
                     if isNoteFocused {
                         ToolbarItemGroup(placement: .keyboard) {
@@ -47,6 +48,7 @@ struct CheckInCard: View {
                         }
                     }
                 }
+                #endif
             }
         }
     }
@@ -77,7 +79,7 @@ struct CheckInCard: View {
             }
         }
         .animation(.snappy, value: log?.mood)
-        .sensoryFeedback(.selection, trigger: log?.mood)
+        .tavaFeedback(.selection, trigger: log?.mood)
     }
 
     private var weatherRow: some View {

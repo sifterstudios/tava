@@ -9,26 +9,101 @@ struct TavaApp: App {
     @State private var weather = WeatherProvider()
 
     var body: some Scene {
-        WindowGroup {
+        #if os(macOS)
+        // All scenes share one session presenter. A second journal window would
+        // also open its sheet and run the same routine timer.
+        Window("Tava", id: "journal") { journalView }
+            .defaultSize(width: 1120, height: 780)
+            .windowResizability(.contentMinSize)
+            .commands { commands }
+        #else
+        WindowGroup { journalView }
+            .commands { commands }
+        #endif
+
+        #if os(macOS)
+        // The standard Settings window, opened with Command-comma.
+        Settings {
             if let journal {
-                RootView()
-                    // Set outside RootView so its covers and sheets get them too.
+                SettingsView()
                     .listStyle(.plain)
-                    .scrollDismissesKeyboard(.interactively)
                     .modelContainer(journal.store)
                     .environment(\.localJournalOnly, journal.localOnly)
                     .environment(app)
                     .environment(metronome)
                     .environment(weather)
+                    .frame(width: 480, height: 440)
             } else {
-                ContentUnavailableView {
-                    Label("Couldn’t open your journal", systemImage: "externaldrive.badge.exclamationmark")
-                } description: {
-                    Text("Check the free space on this device and try again. Don’t delete the app. It may contain unsynced practice.")
-                } actions: {
-                    Button("Try again") { journal = AppContainer.make() }
-                }
+                journalUnavailable.frame(width: 480, height: 440)
             }
+        }
+        #endif
+    }
+
+    @ViewBuilder
+    private var journalView: some View {
+        if let journal {
+            RootView()
+                #if os(macOS)
+                .frame(minWidth: 780, minHeight: 560)
+                #endif
+                // Set outside RootView so its covers and sheets get them too.
+                .listStyle(.plain)
+                .scrollDismissesKeyboard(.interactively)
+                .modelContainer(journal.store)
+                .environment(\.localJournalOnly, journal.localOnly)
+                .environment(app)
+                .environment(metronome)
+                .environment(weather)
+        } else {
+            journalUnavailable
+        }
+    }
+
+    private var journalUnavailable: some View {
+        ContentUnavailableView {
+            Label("Couldn’t open your journal", systemImage: "externaldrive.badge.exclamationmark")
+        } description: {
+            Text("Check the free space on this device and try again. Don’t delete the app. It may contain unsynced practice.")
+        } actions: {
+            Button("Try again") { journal = AppContainer.make() }
+        }
+    }
+
+    private var commands: some Commands {
+        PracticeCommands(journal: journal, app: app, metronome: metronome)
+    }
+}
+
+extension FocusedValues {
+    /// Nil until the journal is open and the welcome screen is out of the way.
+    @Entry var hasActiveSession: Bool?
+}
+
+/// Menu commands, which also give an iPad with a keyboard its shortcuts.
+private struct PracticeCommands: Commands {
+    let journal: AppContainer?
+    let app: AppModel
+    let metronome: Metronome
+    @FocusedValue(\.hasActiveSession) private var hasActiveSession
+
+    var body: some Commands {
+        CommandMenu("Practice") {
+            Button(hasActiveSession == true ? "Show Session" : "Start Practice") {
+                guard let journal, hasActiveSession != nil else { return }
+                app.showPractice(in: journal.store.mainContext)
+            }
+            .disabled(hasActiveSession == nil || app.isSessionPresented)
+            .keyboardShortcut("p", modifiers: [.command, .shift])
+
+            Button(metronome.isPlaying ? "Stop Click" : "Start Click") { metronome.toggle() }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
+        }
+        CommandGroup(after: .toolbar) {
+            Button("Today") { app.tab = .today }.keyboardShortcut("1")
+            Button("Journal") { app.tab = .journal }.keyboardShortcut("2")
+            Button("Library") { app.tab = .library }.keyboardShortcut("3")
+            Button("Insights") { app.tab = .insights }.keyboardShortcut("4")
         }
     }
 }
@@ -50,6 +125,12 @@ final class AppModel {
         case "insights": tab = .insights
         default: break
         }
+    }
+
+    /// Opening a session, including one timed elsewhere, never changes its timer.
+    func showPractice(in context: ModelContext) {
+        PracticeStore.startSession(in: context)
+        isSessionPresented = true
     }
 
     /// Starts timing an exercise, opening a session if none is running, and shows it.

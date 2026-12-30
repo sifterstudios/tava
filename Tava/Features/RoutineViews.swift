@@ -1,7 +1,6 @@
 import AVFoundation
 import SwiftData
 import SwiftUI
-import UIKit
 
 /// The routines on Today: one tap starts a whole planned session.
 struct TodayRoutinesCard: View {
@@ -190,11 +189,13 @@ struct RoutineEditorView: View {
         }
         .readableWidth()
         .navigationTitle(isDraft ? "New routine" : (routine.name.isEmpty ? "Untitled routine" : routine.name))
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            #if os(iOS)
+            ToolbarItem(placement: .tavaTrailing) {
                 EditButton()
             }
+            #endif
         }
         .safeAreaInset(edge: .bottom) {
             Button {
@@ -295,7 +296,7 @@ enum Cue {
     private static var player: AVAudioPlayer?
 
     static func play() {
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Platform.successHaptic()
         guard let url = Bundle.main.url(forResource: "digital", withExtension: "wav") else { return }
         player = try? AVAudioPlayer(contentsOf: url)
         player?.numberOfLoops = 2

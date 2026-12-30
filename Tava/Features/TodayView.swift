@@ -23,15 +23,19 @@ struct TodayView: View {
             }
             .navigationTitle("Today")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .tavaTrailing) {
                     Button("Metronome", systemImage: "metronome") { isMetronomePresented = true }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                #if os(iOS)
+                // The Mac has Settings in the app menu, on Command-comma.
+                ToolbarItem(placement: .tavaTrailing) {
                     Button("Settings", systemImage: "gearshape") { isSettingsPresented = true }
                 }
+                #endif
             }
             .sheet(isPresented: $isMetronomePresented) {
                 MetronomeView()
+                    .macSheetSize()
                     .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: $isSettingsPresented) {
@@ -174,8 +178,7 @@ struct TodayView: View {
                 .accessibilityHidden(true)
 
                 Button {
-                    PracticeStore.startSession(in: context)
-                    app.isSessionPresented = true
+                    app.showPractice(in: context)
                 } label: {
                     Label(
                         activeSessions.isEmpty ? "Start practice" : "Continue practice",

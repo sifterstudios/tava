@@ -35,7 +35,7 @@ struct SessionView: View {
         .onAppear {
             // Keep the screen on: the phone sits on a stand while both hands are busy.
             Platform.keepScreenAwake(true)
-            if let session, session.sortedEntries.isEmpty {
+            if !isInline, let session, session.sortedEntries.isEmpty {
                 isPickerPresented = true
             }
         }
@@ -112,7 +112,7 @@ struct SessionView: View {
                     .padding(.vertical, 12)
                     Divider()
                 }
-                if isPickerPresented {
+                if isFirst || isPickerPresented {
                     ExercisePicker(
                         isInline: true,
                         title: isFirst ? "What are you practising?" : "What's next?",
@@ -124,6 +124,13 @@ struct SessionView: View {
                 } else {
                     sessionBody(session)
                 }
+            }
+        }
+        .onChange(of: sessionTempo?.id) {
+            // Practise now in Library can make the choice while this picker is offscreen.
+            // Leave it open when an automatic routine simply advances to its next step.
+            if let session, let current = PracticeStore.currentEntry(of: session), current.plannedSeconds == nil {
+                isPickerPresented = false
             }
         }
     }

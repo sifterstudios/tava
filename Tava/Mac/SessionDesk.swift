@@ -18,6 +18,7 @@ struct SessionDesk: View {
                 }
             } else {
                 SessionView(isInline: true) { summary = $0 }
+                    .id(activeSessions.first?.id)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

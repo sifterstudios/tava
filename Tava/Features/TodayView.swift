@@ -1,10 +1,11 @@
-import Charts
 import SwiftData
 import SwiftUI
 
 struct TodayView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption2) private var largeTileWidth: CGFloat = 52
     @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
     @Query(sort: \PracticeEntry.startedAt, order: .reverse) private var entries: [PracticeEntry]
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
@@ -14,10 +15,11 @@ struct TodayView: View {
 
     var body: some View {
         NavigationStack {
-            // Re-read the clock every half minute so a running session keeps the totals moving.
-            TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                content(now: timeline.date)
-                    .navigationSubtitle(timeline.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+            // Schedule a tick at midnight as well as every half minute during practice.
+            TimelineView(.periodic(from: Calendar.current.startOfDay(for: .now), by: 30)) { _ in
+                let now = Date.now
+                content(now: now)
+                    .navigationSubtitle(now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
             }
             .navigationTitle("Today")
             .toolbar {
@@ -41,24 +43,30 @@ struct TodayView: View {
         }
     }
 
+    private var goalSeconds: TimeInterval { Double(max(goalMinutes, 1)) * 60 }
+
     private func content(now: Date) -> some View {
         let calendar = Calendar.current
-        let samples = entries.map { $0.sample(at: now) }
+        // A clock change or synced journal can put saved entries on a future day.
+        let tomorrow = calendar.dateInterval(of: .day, for: now)?.end ?? now
+        let samples = entries.compactMap { $0.startedAt < tomorrow ? $0.sample(at: now) : nil }
         let today = calendar.startOfDay(for: now)
-        let weekStart = calendar.date(byAdding: .day, value: -6, to: today) ?? today
-        let week = Stats.dailyTotals(samples, from: weekStart, through: today, calendar: calendar)
-        let todaySeconds = week.last?.seconds ?? 0
-        let streak = Stats.currentStreak(
-            practicedDays: Stats.practicedDays(samples, calendar: calendar), today: now, calendar: calendar)
+        let days = Stats.week(containing: now, calendar: calendar)
+        let week = Stats.dailyTotals(
+            samples, from: days.first ?? today, through: days.last ?? today, calendar: calendar)
+        let todaySeconds = week.first { $0.day == today }?.seconds ?? 0
+        let practiced = Stats.practicedDays(samples, calendar: calendar)
+        let streak = Stats.currentStreak(practicedDays: practiced, today: now, calendar: calendar)
+        let best = Stats.longestStreak(practicedDays: practiced, calendar: calendar)
         let todayEntries = entries.filter { calendar.isDate($0.startedAt, inSameDayAs: now) }
 
         return ScrollView {
             VStack(spacing: 16) {
-                hero(todaySeconds: todaySeconds, streak: streak)
+                streakCard(week, today: today, streak: streak, best: best, practisedToday: todaySeconds > 0)
+                goalCard(todaySeconds: todaySeconds)
                 TodayRoutinesCard()
                 CheckInCard(day: today)
                     .id(today)
-                weekCard(week)
                 if !todayEntries.isEmpty {
                     practiceCard(todayEntries, now: now)
                 }
@@ -66,49 +74,99 @@ struct TodayView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color.tavaCanvas)
+        .navigationDestination(for: Date.self) { DayDetailView(day: $0) }
     }
 
-    private func hero(todaySeconds: TimeInterval, streak: Int) -> some View {
-        let goal = Double(max(goalMinutes, 1) * 60)
-        let progress = min(todaySeconds / goal, 1)
-        return Card {
-            VStack(spacing: 18) {
-                HStack(spacing: 20) {
-                    ZStack {
-                        Circle()
-                            .stroke(.tint.opacity(0.18), lineWidth: 14)
-                        Circle()
-                            .trim(from: 0, to: progress)
-                            .stroke(.tint, style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                            .animation(.smooth, value: progress)
-                        Image(systemName: progress >= 1 ? "checkmark" : "music.note")
-                            .font(.title.weight(.semibold))
-                            .foregroundStyle(.tint)
-                            .contentTransition(.symbolEffect(.replace))
-                    }
-                    .frame(width: 104, height: 104)
-                    .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Format.duration(todaySeconds))
-                            .font(.system(size: 40, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                        Text("of \(Format.duration(goal)) today")
+    /// The streak and the week it runs through. This is the first thing on the screen:
+    /// the point of the app is to come back tomorrow.
+    private func streakCard(
+        _ week: [DayTotal], today: Date, streak: Int, best: Int, practisedToday: Bool
+    ) -> some View {
+        Card {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: "flame.fill")
+                        .font(.title)
+                        .foregroundStyle(streak > 0 ? Color.orange : Color.secondary)
+                        .symbolEffect(.bounce, value: streak)
+                    Text("\(streak)")
+                        .font(.system(size: 52, weight: .heavy))
+                        .monospacedDigit()
+                        .contentTransition(.numericText(value: Double(streak)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("day streak")
+                            .font(.headline)
+                        Text(streakNote(streak: streak, best: best, practisedToday: practisedToday))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        if streak > 0 {
-                            Label("\(streak)-day streak", systemImage: "flame.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.orange)
-                                .padding(.top, 4)
-                        }
                     }
                     Spacer(minLength: 0)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(streak)-day streak. \(streakNote(streak: streak, best: best, practisedToday: practisedToday))")
+
+                let strip = HStack(spacing: 6) {
+                    ForEach(week) { day in
+                        DayTile(day: day, today: today, goalSeconds: goalSeconds)
+                            .frame(width: typeSize.isAccessibilitySize ? largeTileWidth : nil)
+                    }
+                }
+                if typeSize.isAccessibilitySize {
+                    ScrollView(.horizontal) { strip }
+                        .defaultScrollAnchor(.init(x: CGFloat(week.prefix { $0.day < today }.count) / 6, y: 0))
+                } else {
+                    strip
+                }
+            }
+        }
+    }
+
+    private func streakNote(streak: Int, best: Int, practisedToday: Bool) -> String {
+        if streak == 0 { return best > 0 ? "Best \(best). Start a new one today." : "Practise today to start one." }
+        if !practisedToday {
+            let reminder = "Practise today to keep it going."
+            return best > streak ? "Best \(best). \(reminder)" : reminder
+        }
+        return streak >= best ? "Your longest so far." : "Best \(best)."
+    }
+
+    private func goalCard(todaySeconds: TimeInterval) -> some View {
+        let goal = goalSeconds
+        let progress = min(todaySeconds / goal, 1)
+        return Card {
+            VStack(alignment: .leading, spacing: 14) {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                layout {
+                    Text(Format.duration(todaySeconds))
+                        .font(.system(size: 34, weight: .bold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                    Text("of \(Format.duration(goal)) today")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                    if progress >= 1 {
+                        Label("Goal reached", systemImage: "checkmark")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.tint)
+                    }
+                }
                 .accessibilityElement(children: .combine)
+
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Rectangle().fill(Color.tavaWell)
+                        Rectangle().fill(.tint)
+                            .frame(width: geometry.size.width * progress)
+                            .animation(.smooth, value: progress)
+                    }
+                }
+                .frame(height: 8)
+                .clipShape(Tava.shape)
+                .accessibilityHidden(true)
 
                 Button {
                     PracticeStore.startSession(in: context)
@@ -121,52 +179,7 @@ struct TodayView: View {
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 36)
                 }
-                .buttonStyle(.glassProminent)
-                .controlSize(.large)
-            }
-        }
-    }
-
-    private func weekCard(_ week: [DayTotal]) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Last 7 days")
-                        .font(.headline)
-                    Spacer()
-                    Text(Format.duration(week.reduce(0) { $0 + $1.seconds }))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-                Chart(week) { day in
-                    BarMark(
-                        x: .value("Day", day.day, unit: .day),
-                        y: .value("Minutes", day.minutes),
-                        width: .ratio(0.6)
-                    )
-                    .clipShape(.rect(cornerRadius: 5))
-                    .foregroundStyle(.tint)
-                    RuleMark(y: .value("Goal", Double(goalMinutes)))
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                        .foregroundStyle(.secondary)
-                }
-                .chartXAxis {
-                    AxisMarks(values: .stride(by: .day)) { _ in
-                        AxisValueLabel(format: .dateTime.weekday(.narrow), centered: true)
-                    }
-                }
-                .chartYAxis {
-                    AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
-                        AxisGridLine()
-                        AxisValueLabel {
-                            if let minutes = value.as(Double.self) {
-                                Text("\(Int(minutes))m")
-                            }
-                        }
-                    }
-                }
-                .frame(height: 120)
-                .accessibilityLabel("Practice time for the last 7 days")
+                .buttonStyle(.raised)
             }
         }
     }
@@ -194,6 +207,81 @@ struct TodayView: View {
     }
 }
 
+/// One day of the week strip: the weekday, a square that fills with the share of the goal
+/// reached, and the time practised.
+private struct DayTile: View {
+    let day: DayTotal
+    let today: Date
+    let goalSeconds: Double
+
+    private var isToday: Bool { day.day == today }
+    private var isFuture: Bool { day.day > today }
+    private var share: Double { min(day.seconds / goalSeconds, 1) }
+
+    var body: some View {
+        let date = day.day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        NavigationLink(value: day.day) { tile }
+            .buttonStyle(.plain)
+            .disabled(isFuture)
+            .accessibilityLabel(isToday ? "Today, \(date)" : date)
+            .accessibilityValue(practiceDescription)
+    }
+
+    private var practiceDescription: String {
+        if isFuture { return "Not yet" }
+        guard day.seconds > 0 else { return "No practice" }
+        let duration = Duration.seconds(max(1, day.seconds.rounded()))
+            .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
+        if share >= 1 { return "\(duration), goal reached" }
+        let percent = Int(share * 100)
+        return percent == 0 ? "\(duration), less than 1% of goal" : "\(duration), \(percent)% of goal"
+    }
+
+    private var tile: some View {
+        VStack(spacing: 6) {
+            Text(day.day.formatted(.dateTime.weekday(.abbreviated)))
+                .font(.caption2.weight(isToday ? .bold : .medium))
+                .foregroundStyle(isToday ? Color.primary : Color.secondary)
+            ZStack {
+                Rectangle().fill(Color.tavaWell)
+                if isToday && share < 1 {
+                    Image(systemName: "flame.fill")
+                        .foregroundStyle(share > 0 ? Color.accentColor : Color.orange)
+                }
+                // Keep the part of the flame over the fill white, even at half a goal.
+                Rectangle().fill(.tint)
+                    .overlay {
+                        if share >= 1 {
+                            Image(systemName: "checkmark")
+                        } else if isToday {
+                            Image(systemName: "flame.fill")
+                        }
+                    }
+                    .foregroundStyle(.white)
+                    .mask { Rectangle().scaleEffect(y: share, anchor: .bottom) }
+                    .animation(.smooth, value: share)
+            }
+            .font(.subheadline.weight(.bold))
+            .clipShape(Tava.shape)
+            .padding(isToday ? 4 : 0)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if isToday {
+                    Tava.shape.strokeBorder(Color.accentColor, lineWidth: 2)
+                }
+            }
+            .opacity(isFuture ? 0.45 : 1)
+            Text(day.seconds > 0 ? Format.duration(day.seconds) : "–")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(.rect)
+    }
+}
+
 /// One line of practice history: what, how long, and the tempo and rating if given.
 struct EntryRow: View {
     let entry: PracticeEntry
@@ -205,8 +293,7 @@ struct EntryRow: View {
             Image(systemName: entry.category.symbol)
                 .font(.subheadline)
                 .foregroundStyle(entry.category.color)
-                .frame(width: 34, height: 34)
-                .background(entry.category.color.opacity(0.15), in: .circle)
+                .iconTile(entry.category.color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.exerciseName)
                     .font(.body)

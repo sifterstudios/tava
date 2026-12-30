@@ -102,7 +102,7 @@ struct TodayWidgetView: View {
                 .frame(width: 48, height: 48)
                 Spacer(minLength: 0)
                 Text(duration)
-                    .font(.system(.title, design: .rounded).weight(.bold))
+                    .font(.system(.title, design: .default).weight(.bold))
                 Text("of \(goal) today")
                     .font(.caption)
                     .foregroundStyle(.secondary)

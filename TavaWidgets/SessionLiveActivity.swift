@@ -71,7 +71,7 @@ private struct LockScreenView: View {
             }
             Spacer(minLength: 8)
             ExerciseClock(state: state)
-                .font(.system(.title, design: .rounded).weight(.bold).monospacedDigit())
+                .font(.system(.title, design: .default).weight(.bold).monospacedDigit())
                 .frame(maxWidth: 104, alignment: .trailing)
         }
         .foregroundStyle(.white)

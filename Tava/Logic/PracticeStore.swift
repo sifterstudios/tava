@@ -356,7 +356,7 @@ enum PracticeStore {
 
     static func dayLog(for date: Date, in context: ModelContext, calendar: Calendar = .current) -> DayLog? {
         let start = calendar.startOfDay(for: date)
-        guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
+        guard let end = calendar.dateInterval(of: .day, for: date)?.end else { return nil }
         let descriptor = FetchDescriptor<DayLog>(
             predicate: #Predicate { $0.day >= start && $0.day < end },
             sortBy: latestFirst

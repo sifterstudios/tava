@@ -134,3 +134,14 @@ about the clock.
 - The first time I play an exercise no tempo is logged until I add one. It then starts a
   fifth under the target, so the target stays a goal and the chart only shows tempos I chose.
 - After typing a note about the day I can close the keyboard with Done or by scrolling.
+
+## S13. Come back tomorrow
+
+- Today opens on my streak: the number of days in a row, and my best if this is not it.
+- Under it is this week, one square per day. A square fills with the share of my daily goal
+  I reached and shows a check when I reached it. Today is outlined. Days to come are dimmed.
+- If I have not practised today the streak still stands and the screen says to practise
+  today to keep it going.
+- Tapping a day opens that day in the journal.
+- The look: corners are almost square, buttons sit on a shadow and sink when pressed, lists
+  are flat sheets. System bars and system controls keep their own shape.

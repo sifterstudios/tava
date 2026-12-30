@@ -26,8 +26,7 @@ struct TodayRoutinesCard: View {
                                 Image(systemName: "play.fill")
                                     .font(.subheadline)
                                     .foregroundStyle(.tint)
-                                    .frame(width: 34, height: 34)
-                                    .background(.tint.opacity(0.15), in: .circle)
+                                    .iconTile(.accentColor)
                                 RoutineSummary(routine: routine)
                                 Spacer(minLength: 0)
                             }
@@ -97,6 +96,8 @@ struct LibraryRoutinesSection: View {
         } footer: {
             if routines.isEmpty {
                 Text("A routine is a list of exercises with planned minutes. Start it from Today and Tava moves through it for you.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -127,7 +128,7 @@ struct RoutineEditorView: View {
 
     var body: some View {
         let steps = routine.sortedSteps
-        Form {
+        List {
             Section {
                 TextField("Name, for example Morning warm-up", text: name)
                     .focused($isNameFocused)
@@ -173,6 +174,8 @@ struct RoutineEditorView: View {
                 Toggle("Move on automatically", isOn: $routine.autoAdvance)
             } footer: {
                 Text("When an exercise's time is up, Tava plays a short signal and starts the next one. Turn it off to move on yourself with Next.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
             if !isDraft {
@@ -180,6 +183,8 @@ struct RoutineEditorView: View {
                     Button("Delete routine", role: .destructive) { isConfirmingDelete = true }
                 } footer: {
                     Text("Practice already logged stays in the journal.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -199,8 +204,7 @@ struct RoutineEditorView: View {
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 36)
             }
-            .buttonStyle(.glassProminent)
-            .controlSize(.large)
+            .buttonStyle(.raised)
             .disabled(steps.isEmpty || !activeSessions.isEmpty)
             .padding(.horizontal, 16)
             .padding(.bottom, 8)

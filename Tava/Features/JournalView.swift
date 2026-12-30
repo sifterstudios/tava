@@ -64,7 +64,7 @@ struct JournalView: View {
                         Text("Days you practise or check in show up here.")
                     } actions: {
                         Button("Log past practice") { isLogging = true }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.raised)
                     }
                 } else {
                     List {
@@ -177,7 +177,7 @@ struct DayDetailView: View {
     init(day: Date) {
         self.day = day
         let start = Calendar.current.startOfDay(for: day)
-        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? start
+        let end = Calendar.current.dateInterval(of: .day, for: day)?.end ?? start
         _entries = Query(
             filter: #Predicate<PracticeEntry> { $0.startedAt >= start && $0.startedAt < end },
             sort: \.startedAt)
@@ -253,7 +253,7 @@ struct EntryEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 Section {
                     LabeledContent("Exercise", value: entry.exerciseName)
                     LabeledContent("When", value: entry.startedAt.formatted(date: .abbreviated, time: .shortened))
@@ -346,7 +346,7 @@ struct LogPastSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 Section {
                     if exercises.isEmpty {
                         Button("New exercise", systemImage: "plus") { isCreating = true }

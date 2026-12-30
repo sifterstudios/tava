@@ -29,6 +29,7 @@ struct RootView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        .listStyle(.plain)
         .onChange(of: phase, initial: true) { refreshWeather() }
         .onChange(of: autoWeather) { refreshWeather() }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in

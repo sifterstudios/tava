@@ -30,7 +30,7 @@ struct MetronomeView: View {
                             Label("Tap", systemImage: "hand.tap")
                                 .frame(maxWidth: .infinity, minHeight: 36)
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.raisedQuiet)
 
                         Menu {
                             Picker("Beats per bar", selection: Binding(
@@ -45,10 +45,9 @@ struct MetronomeView: View {
                             Label("\(metronome.beatsPerBar) per bar", systemImage: "square.grid.3x1.below.line.grid.1x2")
                                 .frame(maxWidth: .infinity, minHeight: 36)
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.raisedQuiet)
                     }
                     .font(.subheadline.weight(.semibold))
-                    .controlSize(.large)
 
                     Button {
                         metronome.toggle()
@@ -57,9 +56,7 @@ struct MetronomeView: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity, minHeight: 36)
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(.tavaViolet)
-                    .controlSize(.large)
+                    .buttonStyle(.raised(tint: .tavaViolet))
 
                     TrainerCard(suggestedTarget: nil)
                 }
@@ -216,7 +213,7 @@ struct TrainerCard: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 32)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.raisedQuiet)
                 .disabled(target <= metronome.bpm)
                 if target <= metronome.bpm {
                     Text("The tempo is already at or above \(target).")
@@ -227,6 +224,6 @@ struct TrainerCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.tertiarySystemGroupedBackground), in: .rect(cornerRadius: 18))
+        .background(Color.tavaWell, in: Tava.shape)
     }
 }

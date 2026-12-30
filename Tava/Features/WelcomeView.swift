@@ -102,7 +102,7 @@ struct WelcomeView: View {
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 36)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.raised)
 
                 Button("Start with an empty library") { finish() }
                     .font(.subheadline.weight(.semibold))

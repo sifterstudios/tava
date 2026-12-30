@@ -175,6 +175,33 @@ struct PracticeStoreTests {
         #expect(!PracticeStore.isEmpty(context))
     }
 
+    @Test func aRoutineWithoutStepsSkipsWelcome() throws {
+        context.insert(PracticeRoutine(name: "Warm-up"))
+        try context.save()
+        #expect(!PracticeStore.isEmpty(context))
+    }
+
+    @Test func aSessionAwaitingItsFirstExerciseSkipsWelcome() throws {
+        PracticeStore.startSession(in: context, now: start)
+        try context.save()
+        #expect(!PracticeStore.isEmpty(context))
+    }
+
+    @Test func welcomeDoesNotSeedOverALateImport() throws {
+        #expect(PracticeStore.isEmpty(context))
+        let other = ModelContext(container)
+        other.insert(Exercise(name: "Roll", category: .rudiments))
+        try other.save()
+        PracticeStore.addWelcomeExercises(to: context)
+        #expect(try context.fetchCount(FetchDescriptor<Exercise>()) == 1)
+    }
+
+    @Test func welcomeOnlySeedsOnce() throws {
+        PracticeStore.addWelcomeExercises(to: context)
+        PracticeStore.addWelcomeExercises(to: context)
+        #expect(try context.fetchCount(FetchDescriptor<Exercise>()) == PracticeStore.starterExercises.count)
+    }
+
     @Test func starterExercisesMakeTheJournalNonEmpty() {
         PracticeStore.addStarterExercises(to: context)
         #expect(!PracticeStore.isEmpty(context))

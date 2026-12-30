@@ -377,10 +377,21 @@ enum PracticeStore {
 
     /// True when nothing has been added or logged yet.
     static func isEmpty(_ context: ModelContext) -> Bool {
-        let exercises = (try? context.fetchCount(FetchDescriptor<Exercise>())) ?? 0
-        let entries = (try? context.fetchCount(FetchDescriptor<PracticeEntry>())) ?? 0
-        let logs = (try? context.fetchCount(FetchDescriptor<DayLog>())) ?? 0
-        return exercises + entries + logs == 0
+        // A routine can be saved before it has steps, and a running session before
+        // it has entries. A failed read isn't evidence of an empty journal either.
+        func empty<T: PersistentModel>(_ type: T.Type) -> Bool {
+            var descriptor = FetchDescriptor<T>()
+            descriptor.fetchLimit = 1
+            return (try? context.fetchCount(descriptor)) == 0
+        }
+        return empty(Exercise.self) && empty(PracticeEntry.self) && empty(DayLog.self)
+            && empty(PracticeRoutine.self) && empty(PracticeSession.self) && empty(RoutineStep.self)
+    }
+
+    /// An import can land between showing the welcome and choosing the starter set.
+    static func addWelcomeExercises(to context: ModelContext) {
+        guard isEmpty(context) else { return }
+        addStarterExercises(to: context)
     }
 
     // MARK: Starter library

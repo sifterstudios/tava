@@ -1,33 +1,64 @@
+import Combine
+import CoreData
 import SwiftData
 import SwiftUI
 
-/// Shows the welcome once, on a journal that has nothing in it yet.
+/// Keep the session presenter and deep-link handler outside the welcome.
 struct WelcomeOnFirstRun: ViewModifier {
     @Environment(\.modelContext) private var context
+    @Environment(\.localJournalOnly) private var localOnly
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
-    @State private var isPresented = false
+    @State private var waitingForImport = true
 
     func body(content: Content) -> some View {
-        content
-            .onAppear {
-                guard !hasSeenWelcome else { return }
-                // Someone who already has a journal, from an earlier version or from
-                // iCloud, does not need the introduction.
-                if PracticeStore.isEmpty(context) {
-                    isPresented = true
+        if hasSeenWelcome || ProcessInfo.processInfo.arguments.contains("-demoData") {
+            content
+        } else {
+            ZStack {
+                if waitingForImport {
+                    ProgressView("Opening journal…")
                 } else {
-                    hasSeenWelcome = true
+                    WelcomeView { hasSeenWelcome = true }
                 }
             }
-            .fullScreenCover(isPresented: $isPresented, onDismiss: { hasSeenWelcome = true }) {
-                WelcomeView()
+            .task {
+                guard PracticeStore.isEmpty(context) else {
+                    hasSeenWelcome = true
+                    return
+                }
+                // Give an initial iCloud import a chance without blocking offline use.
+                if !localOnly {
+                    try? await Task.sleep(for: .seconds(3))
+                    guard !Task.isCancelled else { return }
+                }
+                checkJournal()
             }
+            .onReceive(NotificationCenter.default.publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)
+                .receive(on: RunLoop.main)) { notification in
+                let key = NSPersistentCloudKitContainer.eventNotificationUserInfoKey
+                guard let event = notification.userInfo?[key] as? NSPersistentCloudKitContainer.Event,
+                    event.type == .import, event.endDate != nil else { return }
+                checkJournal()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange)
+                .receive(on: RunLoop.main)) { _ in
+                if !PracticeStore.isEmpty(context) { hasSeenWelcome = true }
+            }
+        }
+    }
+
+    private func checkJournal() {
+        if PracticeStore.isEmpty(context) {
+            waitingForImport = false
+        } else {
+            hasSeenWelcome = true
+        }
     }
 }
 
 struct WelcomeView: View {
     @Environment(\.modelContext) private var context
-    @Environment(\.dismiss) private var dismiss
+    let finish: () -> Void
 
     var body: some View {
         ScrollView {
@@ -64,8 +95,8 @@ struct WelcomeView: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 10) {
                 Button {
-                    PracticeStore.addStarterExercises(to: context)
-                    dismiss()
+                    PracticeStore.addWelcomeExercises(to: context)
+                    finish()
                 } label: {
                     Text("Start with drum exercises")
                         .font(.headline)
@@ -73,7 +104,7 @@ struct WelcomeView: View {
                 }
                 .buttonStyle(.glassProminent)
 
-                Button("Start with an empty library") { dismiss() }
+                Button("Start with an empty library") { finish() }
                     .font(.subheadline.weight(.semibold))
                     .frame(minHeight: 44)
                 Text("Twelve common exercises you can rename or delete. No account needed.")
@@ -84,7 +115,6 @@ struct WelcomeView: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 8)
         }
-        .interactiveDismissDisabled()
     }
 
     private func point(_ symbol: String, _ title: String, _ text: String) -> some View {

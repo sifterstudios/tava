@@ -41,6 +41,7 @@ struct RootView: View {
                 SessionAccessory(session: session)
             }
         }
+        .modifier(WelcomeOnFirstRun())
         .fullScreenCover(isPresented: $app.isSessionPresented, onDismiss: {
             // Wait until the cover has released its presenter.
             summary = pendingSummary
@@ -52,7 +53,6 @@ struct RootView: View {
             SessionSummaryView(summary: summary)
         }
         .modifier(SessionActivitySync())
-        .modifier(WelcomeOnFirstRun())
     }
 
     private func refreshWeather() {

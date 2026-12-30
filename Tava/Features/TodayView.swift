@@ -4,6 +4,8 @@ import SwiftUI
 struct TodayView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption2) private var largeTileWidth: CGFloat = 52
     @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
     @Query(sort: \PracticeEntry.startedAt, order: .reverse) private var entries: [PracticeEntry]
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
@@ -13,7 +15,7 @@ struct TodayView: View {
 
     var body: some View {
         NavigationStack {
-            // Align ticks with midnight so the check-in never lingers on yesterday's date.
+            // Schedule a tick at midnight as well as every half minute during practice.
             TimelineView(.periodic(from: Calendar.current.startOfDay(for: .now), by: 30)) { _ in
                 let now = Date.now
                 content(now: now)
@@ -104,14 +106,17 @@ struct TodayView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(streak)-day streak. \(streakNote(streak: streak, best: best, practisedToday: practisedToday))")
 
-                HStack(spacing: 6) {
+                let strip = HStack(spacing: 6) {
                     ForEach(week) { day in
-                        NavigationLink(value: day.day) {
-                            DayTile(day: day, today: today, goalSeconds: goalSeconds)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(day.day > today)
+                        DayTile(day: day, today: today, goalSeconds: goalSeconds)
+                            .frame(width: typeSize.isAccessibilitySize ? largeTileWidth : nil)
                     }
+                }
+                if typeSize.isAccessibilitySize {
+                    ScrollView(.horizontal) { strip }
+                        .defaultScrollAnchor(.init(x: CGFloat(week.prefix { $0.day < today }.count) / 6, y: 0))
+                } else {
+                    strip
                 }
             }
         }
@@ -131,7 +136,10 @@ struct TodayView: View {
         let progress = min(todaySeconds / goal, 1)
         return Card {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline) {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                layout {
                     Text(Format.duration(todaySeconds))
                         .font(.system(size: 34, weight: .bold))
                         .monospacedDigit()
@@ -139,7 +147,7 @@ struct TodayView: View {
                     Text("of \(Format.duration(goal)) today")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                     if progress >= 1 {
                         Label("Goal reached", systemImage: "checkmark")
                             .font(.subheadline.weight(.semibold))
@@ -206,36 +214,61 @@ private struct DayTile: View {
     let today: Date
     let goalSeconds: Double
 
+    private var isToday: Bool { day.day == today }
+    private var isFuture: Bool { day.day > today }
+    private var share: Double { min(day.seconds / goalSeconds, 1) }
+
     var body: some View {
-        let isToday = day.day == today
-        let isFuture = day.day > today
-        let share = min(day.seconds / goalSeconds, 1)
+        let date = day.day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        NavigationLink(value: day.day) { tile }
+            .buttonStyle(.plain)
+            .disabled(isFuture)
+            .accessibilityLabel(isToday ? "Today, \(date)" : date)
+            .accessibilityValue(practiceDescription)
+    }
+
+    private var practiceDescription: String {
+        if isFuture { return "Not yet" }
+        guard day.seconds > 0 else { return "No practice" }
+        let duration = Duration.seconds(max(1, day.seconds.rounded()))
+            .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
+        if share >= 1 { return "\(duration), goal reached" }
+        let percent = Int(share * 100)
+        return percent == 0 ? "\(duration), less than 1% of goal" : "\(duration), \(percent)% of goal"
+    }
+
+    private var tile: some View {
         VStack(spacing: 6) {
             Text(day.day.formatted(.dateTime.weekday(.abbreviated)))
                 .font(.caption2.weight(isToday ? .bold : .medium))
                 .foregroundStyle(isToday ? Color.primary : Color.secondary)
-            ZStack(alignment: .bottom) {
+            ZStack {
                 Rectangle().fill(Color.tavaWell)
-                Rectangle().fill(.tint)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .scaleEffect(y: share, anchor: .bottom)
-                    .animation(.smooth, value: share)
-                Group {
-                    if share >= 1 {
-                        Image(systemName: "checkmark")
-                            .foregroundStyle(.white)
-                    } else if isToday {
-                        Image(systemName: "flame.fill")
-                            .foregroundStyle(day.seconds > 0 ? Color.white : Color.orange)
-                    }
+                if isToday && share < 1 {
+                    Image(systemName: "flame.fill")
+                        .foregroundStyle(share > 0 ? Color.accentColor : Color.orange)
                 }
-                .font(.subheadline.weight(.bold))
-                .frame(maxHeight: .infinity)
+                // Keep the part of the flame over the fill white, even at half a goal.
+                Rectangle().fill(.tint)
+                    .overlay {
+                        if share >= 1 {
+                            Image(systemName: "checkmark")
+                        } else if isToday {
+                            Image(systemName: "flame.fill")
+                        }
+                    }
+                    .foregroundStyle(.white)
+                    .mask { Rectangle().scaleEffect(y: share, anchor: .bottom) }
+                    .animation(.smooth, value: share)
             }
-            .aspectRatio(1, contentMode: .fit)
+            .font(.subheadline.weight(.bold))
             .clipShape(Tava.shape)
+            .padding(isToday ? 4 : 0)
+            .aspectRatio(1, contentMode: .fit)
             .overlay {
-                Tava.shape.strokeBorder(isToday ? Color.accentColor : Color.clear, lineWidth: 2)
+                if isToday {
+                    Tava.shape.strokeBorder(Color.accentColor, lineWidth: 2)
+                }
             }
             .opacity(isFuture ? 0.45 : 1)
             Text(day.seconds > 0 ? Format.duration(day.seconds) : "–")
@@ -246,9 +279,6 @@ private struct DayTile: View {
         }
         .frame(maxWidth: .infinity)
         .contentShape(.rect)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(day.day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-        .accessibilityValue(day.seconds > 0 ? Format.duration(day.seconds) : (isFuture ? "Not yet" : "No practice"))
     }
 }
 

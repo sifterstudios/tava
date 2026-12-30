@@ -69,26 +69,37 @@ struct RoutineSummary: View {
 /// The routines at the top of the Library.
 struct LibraryRoutinesSection: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.paneSelection) private var paneSelection
     @Query(sort: \PracticeRoutine.createdAt) private var routines: [PracticeRoutine]
 
     var body: some View {
         Section {
             ForEach(routines) { routine in
-                NavigationLink(value: routine) {
+                PaneLink(value: routine) {
                     RoutineSummary(routine: routine)
                 }
                 .swipeActions {
                     Button("Delete", systemImage: "trash", role: .destructive) {
+                        if paneSelection?.wrappedValue == AnyHashable(routine) {
+                            paneSelection?.wrappedValue = nil
+                        }
                         context.delete(routine)
                         context.saveJournal()
                     }
                 }
             }
-            NavigationLink {
-                RoutineEditorView()
-            } label: {
-                Label("New routine", systemImage: "plus")
-                    .foregroundStyle(.tint)
+            if paneSelection != nil {
+                PaneLink(value: NewRoutine()) {
+                    Label("New routine", systemImage: "plus")
+                        .foregroundStyle(.tint)
+                }
+            } else {
+                NavigationLink {
+                    RoutineEditorView()
+                } label: {
+                    Label("New routine", systemImage: "plus")
+                        .foregroundStyle(.tint)
+                }
             }
         } header: {
             Text("Routines")
@@ -104,6 +115,7 @@ struct LibraryRoutinesSection: View {
 
 /// Edits a routine in place: its name, its steps and their minutes.
 struct RoutineEditorView: View {
+    @Environment(\.paneSelection) private var paneSelection
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
@@ -223,6 +235,7 @@ struct RoutineEditorView: View {
         }
         .confirmationDialog("Delete this routine?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
             Button("Delete routine", role: .destructive) {
+                paneSelection?.wrappedValue = nil
                 context.delete(routine)
                 context.saveJournal()
                 dismiss()

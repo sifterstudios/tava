@@ -1,0 +1,33 @@
+#if os(macOS)
+import SwiftData
+import SwiftUI
+
+/// The middle of Today on the Mac: the session runs here, in the window, instead of in a
+/// sheet. With no session it is the list of what to practise, one click from playing.
+struct SessionDesk: View {
+    @Environment(\.modelContext) private var context
+    @Environment(AppModel.self) private var app
+    @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
+    @State private var summary: SessionSummary?
+
+    var body: some View {
+        Group {
+            if activeSessions.isEmpty {
+                ExercisePicker(isInline: true, title: "What are you practising?") { exercise in
+                    app.practise(exercise, context: context)
+                }
+            } else {
+                SessionView(isInline: true) { summary = $0 }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.tavaSurface, in: Tava.shape)
+        .clipShape(Tava.shape)
+        .overlay { Tava.shape.strokeBorder(Color.primary.opacity(0.06)) }
+        .shadow(color: .black.opacity(0.10), radius: 12, y: 6)
+        .sheet(item: $summary) { summary in
+            SessionSummaryView(summary: summary)
+        }
+    }
+}
+#endif

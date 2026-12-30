@@ -106,7 +106,7 @@ struct ReadableWidth: ViewModifier {
             // A list in a Mac sheet has no height of its own and collapses to nothing.
             // Hiding its background lets the canvas run edge to edge in the window.
             .scrollContentBackground(.hidden)
-            .frame(minWidth: 420, minHeight: 380)
+            .frame(minWidth: 320, minHeight: 380)
             #endif
             .frame(maxWidth: width)
             .frame(maxWidth: .infinity)

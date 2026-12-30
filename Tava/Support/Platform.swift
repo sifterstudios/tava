@@ -107,16 +107,16 @@ extension View {
         #endif
     }
 
-    /// The session takes the whole screen on iPhone and iPad and is a sheet on the Mac.
+    /// The session takes the whole screen on iPhone and iPad. On the Mac it lives in the
+    /// Today window, so asking to show it only clears the request; RootView switches section.
     func sessionCover<Cover: View>(
         isPresented: Binding<Bool>, onDismiss: @escaping () -> Void, @ViewBuilder content: @escaping () -> Cover
     ) -> some View {
         #if os(iOS)
         fullScreenCover(isPresented: isPresented, onDismiss: onDismiss, content: content)
         #else
-        sheet(isPresented: isPresented, onDismiss: onDismiss) {
-            // Shorter than the smallest window, so its buttons never hang below the frame.
-            content().frame(width: 580, height: 540)
+        onChange(of: isPresented.wrappedValue) { _, shown in
+            if shown { isPresented.wrappedValue = false }
         }
         #endif
     }

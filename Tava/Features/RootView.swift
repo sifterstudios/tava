@@ -36,7 +36,15 @@ struct RootView: View {
         }
         .safeAreaInset(edge: .top) { SaveWarning() }
         .modifier(RoutineRunner(session: app.isSessionPresented ? nil : activeSessions.first))
+        #if os(macOS)
+        // On Today the session is on screen; elsewhere a bar leads back to it.
+        .sessionBar(app.tab == .today ? nil : activeSessions.first)
+        .onChange(of: app.isSessionPresented) { _, shown in
+            if shown { app.tab = .today }
+        }
+        #else
         .sessionBar(activeSessions.first)
+        #endif
         .focusedSceneValue(\.hasActiveSession, !activeSessions.isEmpty)
         .modifier(WelcomeOnFirstRun())
         .sessionCover(isPresented: $app.isSessionPresented, onDismiss: {

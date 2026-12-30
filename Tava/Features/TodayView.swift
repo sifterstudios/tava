@@ -12,6 +12,9 @@ struct TodayView: View {
     @State private var isMetronomePresented = false
     @State private var isSettingsPresented = false
     @State private var editing: PracticeEntry?
+    #if os(macOS)
+    @Environment(\.openWindow) private var openWindow
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -24,7 +27,14 @@ struct TodayView: View {
             .navigationTitle("Today")
             .toolbar {
                 ToolbarItem(placement: .tavaTrailing) {
-                    Button("Metronome", systemImage: "metronome") { isMetronomePresented = true }
+                    Button("Metronome", systemImage: "metronome") {
+                        #if os(macOS)
+                        // Its own window, so it can sit beside other apps.
+                        openWindow(id: "metronome")
+                        #else
+                        isMetronomePresented = true
+                        #endif
+                    }
                 }
                 #if os(iOS)
                 // The Mac has Settings in the app menu, on Command-comma.
@@ -64,6 +74,40 @@ struct TodayView: View {
         let best = Stats.longestStreak(practicedDays: practiced, calendar: calendar)
         let todayEntries = entries.filter { calendar.isDate($0.startedAt, inSameDayAs: now) }
 
+        #if os(macOS)
+        // A desk, not a feed: the streak on the left, the session in the middle where it
+        // stays visible, the day's notes on the right. Each side scrolls on its own.
+        return HStack(alignment: .top, spacing: 16) {
+            ScrollView {
+                VStack(spacing: 16) {
+                    streakCard(week, today: today, streak: streak, best: best, practisedToday: todaySeconds > 0)
+                    goalCard(todaySeconds: todaySeconds, showsStart: false)
+                    TodayRoutinesCard()
+                }
+                .padding(.bottom, 16)
+            }
+            .scrollIndicators(.never)
+            .frame(width: 320)
+            SessionDesk()
+                .padding(.bottom, 16)
+            ScrollView {
+                VStack(spacing: 16) {
+                    CheckInCard(day: today)
+                        .id(today)
+                    if !todayEntries.isEmpty {
+                        practiceCard(todayEntries, now: now)
+                    }
+                }
+                .padding(.bottom, 16)
+            }
+            .scrollIndicators(.never)
+            .frame(width: 300)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .background(Color.tavaCanvas)
+        .navigationDestination(for: Date.self) { DayDetailView(day: $0) }
+        #else
         return DashboardScrollView(widePadding: 24) { wide in
             // Changing the layout keeps the note field and its focus alive during a resize.
             let layout = wide
@@ -85,6 +129,7 @@ struct TodayView: View {
             }
         }
         .navigationDestination(for: Date.self) { DayDetailView(day: $0) }
+        #endif
     }
 
     /// The streak and the week it runs through. This is the first thing on the screen:
@@ -140,7 +185,7 @@ struct TodayView: View {
         return streak >= best ? "Your longest so far." : "Best \(best)."
     }
 
-    private func goalCard(todaySeconds: TimeInterval) -> some View {
+    private func goalCard(todaySeconds: TimeInterval, showsStart: Bool = true) -> some View {
         let goal = goalSeconds
         let progress = min(todaySeconds / goal, 1)
         return Card {
@@ -177,17 +222,19 @@ struct TodayView: View {
                 .clipShape(Tava.shape)
                 .accessibilityHidden(true)
 
-                Button {
-                    app.showPractice(in: context)
-                } label: {
-                    Label(
-                        activeSessions.isEmpty ? "Start practice" : "Continue practice",
-                        systemImage: activeSessions.isEmpty ? "play.fill" : "arrow.up.forward"
-                    )
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 36)
+                if showsStart {
+                    Button {
+                        app.showPractice(in: context)
+                    } label: {
+                        Label(
+                            activeSessions.isEmpty ? "Start practice" : "Continue practice",
+                            systemImage: activeSessions.isEmpty ? "play.fill" : "arrow.up.forward"
+                        )
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(.raised)
                 }
-                .buttonStyle(.raised)
             }
         }
     }

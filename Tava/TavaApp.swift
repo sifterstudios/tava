@@ -13,9 +13,19 @@ struct TavaApp: App {
         // All scenes share one session presenter. A second journal window would
         // also open its sheet and run the same routine timer.
         Window("Tava", id: "journal") { journalView }
-            .defaultSize(width: 1120, height: 780)
+            .defaultSize(width: 1360, height: 840)
             .windowResizability(.contentMinSize)
             .commands { commands }
+
+        // A small window of its own, so the click can sit beside a score or a video.
+        Window("Metronome", id: "metronome") {
+            MetronomeView()
+                .environment(metronome)
+                .frame(minWidth: 360, idealWidth: 400, minHeight: 520, idealHeight: 600)
+        }
+        .defaultSize(width: 400, height: 600)
+        .windowResizability(.contentMinSize)
+        .keyboardShortcut("m", modifiers: [.command, .shift])
         #else
         WindowGroup { journalView }
             .commands { commands }
@@ -45,7 +55,7 @@ struct TavaApp: App {
         if let journal {
             RootView()
                 #if os(macOS)
-                .frame(minWidth: 780, minHeight: 560)
+                .frame(minWidth: 1100, minHeight: 640)
                 #endif
                 // Set outside RootView so its covers and sheets get them too.
                 .listStyle(.plain)

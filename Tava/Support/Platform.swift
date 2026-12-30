@@ -55,6 +55,15 @@ extension ToolbarItemPlacement {
         #endif
     }
 
+    /// The Mac sheet needs a confirmation action to show Done.
+    static var tavaDone: ToolbarItemPlacement {
+        #if os(iOS)
+        .topBarTrailing
+        #else
+        .confirmationAction
+        #endif
+    }
+
     static var tavaTrailing: ToolbarItemPlacement {
         #if os(iOS)
         .topBarTrailing

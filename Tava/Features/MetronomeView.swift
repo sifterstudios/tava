@@ -67,8 +67,7 @@ struct MetronomeView: View {
             .navigationTitle("Metronome")
             .inlineTitle()
             .toolbar {
-                // A confirmation action also shows in a Mac sheet, where a primary action did not.
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .tavaDone) {
                     Button("Done") { dismiss() }
                 }
             }

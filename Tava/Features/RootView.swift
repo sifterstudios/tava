@@ -37,6 +37,7 @@ struct RootView: View {
         .safeAreaInset(edge: .top) { SaveWarning() }
         .modifier(RoutineRunner(session: app.isSessionPresented ? nil : activeSessions.first))
         .sessionBar(activeSessions.first)
+        .focusedSceneValue(\.hasActiveSession, !activeSessions.isEmpty)
         .modifier(WelcomeOnFirstRun())
         .sessionCover(isPresented: $app.isSessionPresented, onDismiss: {
             // Wait until the cover has released its presenter.

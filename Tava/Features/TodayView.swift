@@ -178,8 +178,7 @@ struct TodayView: View {
                 .accessibilityHidden(true)
 
                 Button {
-                    PracticeStore.startSession(in: context)
-                    app.isSessionPresented = true
+                    app.showPractice(in: context)
                 } label: {
                     Label(
                         activeSessions.isEmpty ? "Start practice" : "Continue practice",

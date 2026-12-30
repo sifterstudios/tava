@@ -1385,6 +1385,20 @@ struct RoutineTests {
         #expect(throws: (any Error).self) { try PracticeStore.loadRunnerID(in: file) }
     }
 
+    @Test func showingPracticeReopensARemoteRoutineWithoutTakingOver() throws {
+        let session = try #require(PracticeStore.startRoutine(routine([1]), context: context, now: start))
+        let entry = try #require(PracticeStore.currentEntry(of: session))
+        let owner = UUID()
+        session.routineRunnerID = owner
+        let app = AppModel()
+        app.showPractice(in: context)
+        #expect(app.isSessionPresented)
+        #expect(try context.fetchCount(PracticeStore.activeSessions) == 1)
+        #expect(PracticeStore.currentEntry(of: session) === entry)
+        #expect(session.routineRunnerID == owner)
+        #expect(entry.isRunning)
+    }
+
     @Test func pausedTimerNeedsTakeoverButCompletedRoutineDoesNot() throws {
         let session = try #require(PracticeStore.startRoutine(routine([1]), context: context, now: start))
         let entry = try #require(PracticeStore.currentEntry(of: session))

@@ -30,11 +30,13 @@ struct SettingsView: View {
                     if reminderOn {
                         DatePicker("Time", selection: reminderTime, displayedComponents: .hourAndMinute)
                     }
-                } footer: { Group {
+                } footer: {
                     if reminderDenied {
                         Text("Notifications are turned off for Tava. Allow them in the Settings app to get the reminder.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-}.font(.footnote).foregroundStyle(.secondary) }
+                }
 
                 Section("Metronome") {
                     Picker("Sound", selection: Binding(get: { metronome.sound }, set: { metronome.setSound($0) })) {
@@ -46,7 +48,7 @@ struct SettingsView: View {
                     Toggle("Fill in the weather automatically", isOn: $autoWeather)
                 } header: {
                     Text("Weather")
-                } footer: { Group {
+                } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Uses your location once a day, when you open Tava, to add the weather to your check-in. Your location is not stored.")
                         if let weatherLegalURL {
@@ -54,7 +56,9 @@ struct SettingsView: View {
                                 .foregroundStyle(.tint)
                         }
                     }
-}.font(.footnote).foregroundStyle(.secondary) }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
 
                 Section {
                     if let exportURL {
@@ -66,15 +70,19 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Your data")
-                } footer: { Group {
-                    if exportFailed {
-                        Text("The export couldn't be written. Try again.")
-                    } else {
-                        Text(localOnly
-                            ? "iCloud sync is unavailable. Export a copy of your journal for safekeeping."
-                            : "Your journal is stored on this iPhone and syncs when iCloud is available. The export is a JSON file with every exercise, practice entry and check-in.")
+                } footer: {
+                    Group {
+                        if exportFailed {
+                            Text("The export couldn't be written. Try again.")
+                        } else {
+                            Text(localOnly
+                                ? "iCloud sync is unavailable. Export a copy of your journal for safekeeping."
+                                : "Your journal is stored on this iPhone and syncs when iCloud is available. The export is a JSON file with every exercise, practice entry and check-in.")
+                        }
                     }
-}.font(.footnote).foregroundStyle(.secondary) }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
 
                 Section {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")

@@ -68,7 +68,7 @@ struct StatsTests {
         let totals = Stats.dailyTotals(
             [sample(day: 1, minutes: 30), sample(day: 1, minutes: 15), sample(day: 3, minutes: 20)],
             from: date(1), through: date(4), calendar: calendar)
-        #expect(totals.map(\.minutes) == [45, 0, 20, 0])
+        #expect(totals.map(\.seconds) == [2700, 0, 1200, 0])
         #expect(totals.first?.day == calendar.startOfDay(for: date(1)))
     }
 

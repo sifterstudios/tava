@@ -184,9 +184,11 @@ struct ExerciseEditor: View {
                                 .monospacedDigit()
                         }
                     }
-                } footer: { Group {
+                } footer: {
                     Text("The tempo you're working towards. It shows as a line in the tempo chart.")
-}.font(.footnote).foregroundStyle(.secondary) }
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Section("Notes") {
                     TextField("Sticking, book and page, things to watch", text: $notes, axis: .vertical)
                         .lineLimit(2...6)
@@ -387,9 +389,11 @@ struct ExerciseDetailView: View {
 
             Section {
                 Button("Delete exercise", role: .destructive) { isConfirmingDelete = true }
-            } footer: { Group {
+            } footer: {
                 Text("Practice already logged stays in the journal.")
-}.font(.footnote).foregroundStyle(.secondary) }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.large)

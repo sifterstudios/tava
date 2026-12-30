@@ -93,11 +93,13 @@ struct LibraryRoutinesSection: View {
             }
         } header: {
             Text("Routines")
-        } footer: { Group {
+        } footer: {
             if routines.isEmpty {
                 Text("A routine is a list of exercises with planned minutes. Start it from Today and Tava moves through it for you.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
-}.font(.footnote).foregroundStyle(.secondary) }
+        }
     }
 }
 
@@ -170,16 +172,20 @@ struct RoutineEditorView: View {
 
             Section {
                 Toggle("Move on automatically", isOn: $routine.autoAdvance)
-            } footer: { Group {
+            } footer: {
                 Text("When an exercise's time is up, Tava plays a short signal and starts the next one. Turn it off to move on yourself with Next.")
-}.font(.footnote).foregroundStyle(.secondary) }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
 
             if !isDraft {
                 Section {
                     Button("Delete routine", role: .destructive) { isConfirmingDelete = true }
-                } footer: { Group {
+                } footer: {
                     Text("Practice already logged stays in the journal.")
-}.font(.footnote).foregroundStyle(.secondary) }
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .navigationTitle(isDraft ? "New routine" : (routine.name.isEmpty ? "Untitled routine" : routine.name))

@@ -72,13 +72,6 @@ extension ButtonStyle where Self == RaisedButtonStyle {
 }
 
 extension View {
-    /// Lists and forms as flat sheets on the canvas instead of rounded groups.
-    func tavaList() -> some View {
-        listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(Color.tavaCanvas)
-    }
-
     /// The square tinted tile behind a row's symbol.
     func iconTile(_ color: Color, size: CGFloat = 34) -> some View {
         frame(width: size, height: size)

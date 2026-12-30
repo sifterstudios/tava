@@ -22,7 +22,6 @@ struct DayTotal: Identifiable, Equatable, Sendable {
     var day: Date
     var seconds: TimeInterval
     var id: Date { day }
-    var minutes: Double { seconds / 60 }
 }
 
 struct CategoryTotal: Identifiable, Equatable, Sendable {

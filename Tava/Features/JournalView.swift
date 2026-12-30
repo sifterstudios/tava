@@ -64,7 +64,7 @@ struct JournalView: View {
                         Text("Days you practise or check in show up here.")
                     } actions: {
                         Button("Log past practice") { isLogging = true }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.raised)
                     }
                 } else {
                     List {
@@ -253,7 +253,7 @@ struct EntryEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 Section {
                     LabeledContent("Exercise", value: entry.exerciseName)
                     LabeledContent("When", value: entry.startedAt.formatted(date: .abbreviated, time: .shortened))
@@ -346,7 +346,7 @@ struct LogPastSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 Section {
                     if exercises.isEmpty {
                         Button("New exercise", systemImage: "plus") { isCreating = true }

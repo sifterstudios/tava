@@ -3,6 +3,83 @@ import SwiftUI
 extension Color {
     /// Tava's second brand colour, used for tempo and anything metronome-related.
     static let tavaViolet = Color("Violet")
+    /// The page behind everything.
+    static let tavaCanvas = Color("Canvas")
+    /// Cards and rows that sit on the canvas.
+    static let tavaSurface = Color("Surface")
+    /// Tiles and wells inside a card.
+    static let tavaWell = Color("SurfaceRaised")
+}
+
+/// The shape language: corners are almost square and depth comes from shadow, not from
+/// rounding. System bars keep their own shape.
+enum Tava {
+    static let radius: CGFloat = 3
+    static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
+}
+
+/// A button that sits above the page on a shadow and sinks when pressed.
+struct RaisedButtonStyle: ButtonStyle {
+    var isProminent = true
+    var tint: Color = .accentColor
+    /// Set to false for a label that brings its own size, like a square icon button.
+    var padded = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        Raised(configuration: configuration, style: self)
+    }
+
+    private struct Raised: View {
+        @Environment(\.isEnabled) private var isEnabled
+        let configuration: Configuration
+        let style: RaisedButtonStyle
+
+        var body: some View {
+            let pressed = configuration.isPressed
+            configuration.label
+                .padding(.horizontal, style.padded ? 16 : 0)
+                .padding(.vertical, style.padded ? 10 : 0)
+                .foregroundStyle(style.isProminent ? Color.white : Color.primary)
+                .background(style.isProminent ? style.tint : Color.tavaSurface, in: Tava.shape)
+                .overlay {
+                    if !style.isProminent {
+                        Tava.shape.strokeBorder(Color.primary.opacity(0.08))
+                    }
+                }
+                .shadow(
+                    color: (style.isProminent ? style.tint : Color.black)
+                        .opacity(pressed || !isEnabled ? 0.08 : (style.isProminent ? 0.38 : 0.14)),
+                    radius: pressed ? 2 : 9, y: pressed ? 1 : 5)
+                .offset(y: pressed ? 2 : 0)
+                .opacity(isEnabled ? 1 : 0.45)
+                .animation(.snappy(duration: 0.14), value: pressed)
+                .contentShape(.rect)
+        }
+    }
+}
+
+extension ButtonStyle where Self == RaisedButtonStyle {
+    /// The main action on a screen.
+    static var raised: RaisedButtonStyle { RaisedButtonStyle() }
+    static func raised(tint: Color) -> RaisedButtonStyle { RaisedButtonStyle(tint: tint) }
+    /// A supporting action next to a main one.
+    static var raisedQuiet: RaisedButtonStyle { RaisedButtonStyle(isProminent: false) }
+    static var raisedIcon: RaisedButtonStyle { RaisedButtonStyle(isProminent: false, padded: false) }
+}
+
+extension View {
+    /// Lists and forms as flat sheets on the canvas instead of rounded groups.
+    func tavaList() -> some View {
+        listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Color.tavaCanvas)
+    }
+
+    /// The square tinted tile behind a row's symbol.
+    func iconTile(_ color: Color, size: CGFloat = 34) -> some View {
+        frame(width: size, height: size)
+            .background(color.opacity(0.15), in: Tava.shape)
+    }
 }
 
 extension ExerciseCategory {
@@ -92,7 +169,9 @@ struct Card<Content: View>: View {
         content
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+            .background(Color.tavaSurface, in: Tava.shape)
+            .overlay { Tava.shape.strokeBorder(Color.primary.opacity(0.06)) }
+            .shadow(color: .black.opacity(0.10), radius: 12, y: 6)
     }
 }
 
@@ -131,7 +210,7 @@ struct BPMStepper: View {
             stepButton("minus", by: -1)
             VStack(spacing: 0) {
                 Text("\(bpm)")
-                    .font(.system(size: 56, weight: .bold, design: .rounded))
+                    .font(.system(size: 56, weight: .bold, design: .default))
                     .monospacedDigit()
                     .contentTransition(.numericText(value: Double(bpm)))
                     .animation(.snappy, value: bpm)
@@ -153,8 +232,7 @@ struct BPMStepper: View {
                 .font(.title2.weight(.semibold))
                 .frame(width: 56, height: 56)
         }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
+        .buttonStyle(.raisedIcon)
         .buttonRepeatBehavior(.enabled)
         .accessibilityLabel(delta > 0 ? "Faster" : "Slower")
     }

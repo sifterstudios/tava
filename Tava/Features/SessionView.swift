@@ -121,8 +121,7 @@ struct SessionView: View {
                                     .font(.headline)
                                     .frame(maxWidth: .infinity, minHeight: 36)
                             }
-                            .buttonStyle(.glassProminent)
-                            .controlSize(.large)
+                            .buttonStyle(.raised)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
@@ -144,7 +143,7 @@ struct SessionView: View {
             }
             .padding(16)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color.tavaCanvas)
     }
 
     /// "Step 2 of 5" while the current entry is one of the routine's planned steps.
@@ -214,7 +213,7 @@ private struct CurrentEntryCard: View {
                         .multilineTextAlignment(.center)
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
                         Text(Format.clock(entry.elapsed(at: timeline.date)))
-                            .font(.system(size: 64, weight: .bold, design: .rounded))
+                            .font(.system(size: 64, weight: .bold, design: .default))
                             .monospacedDigit()
                             .minimumScaleFactor(0.6)
                             .lineLimit(1)
@@ -246,16 +245,15 @@ private struct CurrentEntryCard: View {
                                 .font(.headline)
                                 .frame(maxWidth: .infinity, minHeight: 36)
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.raisedQuiet)
 
                         Button(action: onNext) {
                             Label("Next", systemImage: "forward.fill")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity, minHeight: 36)
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.raised)
                     }
-                    .controlSize(.large)
                     if entry.plannedSeconds != nil {
                         HStack {
                             if let nextName {
@@ -332,7 +330,7 @@ private struct CurrentEntryCard: View {
                         Label("Tap", systemImage: "hand.tap")
                             .frame(maxWidth: .infinity, minHeight: 32)
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.raisedQuiet)
 
                     Button {
                         if !metronome.isPlaying { metronome.setBPM(bpm) }
@@ -344,8 +342,7 @@ private struct CurrentEntryCard: View {
                         )
                         .frame(maxWidth: .infinity, minHeight: 32)
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(.tavaViolet)
+                    .buttonStyle(.raised(tint: .tavaViolet))
                 }
                 .font(.subheadline.weight(.semibold))
                 trainerRow(bpm: bpm)

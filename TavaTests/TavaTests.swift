@@ -27,6 +27,23 @@ private func sample(
 
 @MainActor
 struct StatsTests {
+    @Test func theWeekStartsOnTheCalendarsFirstWeekday() {
+        var monday = Calendar(identifier: .gregorian)
+        monday.timeZone = TimeZone(identifier: "UTC")!
+        monday.firstWeekday = 2
+        // 30 December 2026 is a Wednesday.
+        let wednesday = monday.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 15))!
+        let week = Stats.week(containing: wednesday, calendar: monday)
+        #expect(week.count == 7)
+        #expect(monday.component(.day, from: week[0]) == 28)
+        #expect(monday.component(.month, from: week[6]) == 1)
+        #expect(monday.component(.day, from: week[6]) == 3)
+
+        var sunday = monday
+        sunday.firstWeekday = 1
+        #expect(sunday.component(.day, from: Stats.week(containing: wednesday, calendar: sunday)[0]) == 27)
+    }
+
     @Test func dailyTotalsFillEmptyDaysWithZero() {
         let totals = Stats.dailyTotals(
             [sample(day: 1, minutes: 30), sample(day: 1, minutes: 15), sample(day: 3, minutes: 20)],

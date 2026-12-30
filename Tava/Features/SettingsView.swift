@@ -18,7 +18,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 Section {
                     Stepper(value: $goalMinutes, in: 5...600, step: 5) {
                         LabeledContent("Daily goal", value: Format.duration(TimeInterval(goalMinutes * 60)))
@@ -30,11 +30,11 @@ struct SettingsView: View {
                     if reminderOn {
                         DatePicker("Time", selection: reminderTime, displayedComponents: .hourAndMinute)
                     }
-                } footer: {
+                } footer: { Group {
                     if reminderDenied {
                         Text("Notifications are turned off for Tava. Allow them in the Settings app to get the reminder.")
                     }
-                }
+}.font(.footnote).foregroundStyle(.secondary) }
 
                 Section("Metronome") {
                     Picker("Sound", selection: Binding(get: { metronome.sound }, set: { metronome.setSound($0) })) {
@@ -46,24 +46,27 @@ struct SettingsView: View {
                     Toggle("Fill in the weather automatically", isOn: $autoWeather)
                 } header: {
                     Text("Weather")
-                } footer: {
+                } footer: { Group {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Uses your location once a day, when you open Tava, to add the weather to your check-in. Your location is not stored.")
                         if let weatherLegalURL {
                             Link("Weather data from \u{F8FF} Weather. Data sources", destination: weatherLegalURL)
+                                .foregroundStyle(.tint)
                         }
                     }
-                }
+}.font(.footnote).foregroundStyle(.secondary) }
 
                 Section {
                     if let exportURL {
                         ShareLink("Share export", item: exportURL)
+                            .foregroundStyle(.tint)
                     } else {
                         Button("Export all data") { export() }
+                            .foregroundStyle(.tint)
                     }
                 } header: {
                     Text("Your data")
-                } footer: {
+                } footer: { Group {
                     if exportFailed {
                         Text("The export couldn't be written. Try again.")
                     } else {
@@ -71,7 +74,7 @@ struct SettingsView: View {
                             ? "iCloud sync is unavailable. Export a copy of your journal for safekeeping."
                             : "Your journal is stored on this iPhone and syncs when iCloud is available. The export is a JSON file with every exercise, practice entry and check-in.")
                     }
-                }
+}.font(.footnote).foregroundStyle(.secondary) }
 
                 Section {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")

@@ -59,7 +59,7 @@ struct SessionSummaryView: View {
                             .font(.system(size: 44))
                             .foregroundStyle(.tint)
                         Text(Format.duration(summary.seconds))
-                            .font(.system(size: 44, weight: .bold, design: .rounded))
+                            .font(.system(size: 44, weight: .bold, design: .default))
                             .monospacedDigit()
                         Text(headline(summary))
                             .font(.subheadline)
@@ -78,8 +78,7 @@ struct SessionSummaryView: View {
                             Image(systemName: line.category.symbol)
                                 .font(.subheadline)
                                 .foregroundStyle(line.category.color)
-                                .frame(width: 34, height: 34)
-                                .background(line.category.color.opacity(0.15), in: .circle)
+                                .iconTile(line.category.color)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(line.name)
                                     .lineLimit(1)

@@ -73,6 +73,15 @@ enum Stats {
         return result
     }
 
+    /// The seven days of the calendar week that holds `date`, starting on the calendar's
+    /// first weekday.
+    static func week(containing date: Date, calendar: Calendar) -> [Date] {
+        let today = calendar.startOfDay(for: date)
+        let offset = (calendar.component(.weekday, from: today) - calendar.firstWeekday + 7) % 7
+        guard let first = calendar.date(byAdding: .day, value: -offset, to: today) else { return [today] }
+        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: first) }
+    }
+
     /// Consecutive days with practice, ending today. A day not yet practised does not break
     /// the streak until it is over, so the count ending yesterday still stands.
     static func currentStreak(practicedDays: Set<Date>, today: Date, calendar: Calendar) -> Int {

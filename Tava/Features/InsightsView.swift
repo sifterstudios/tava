@@ -83,7 +83,7 @@ struct InsightsView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color.tavaCanvas)
     }
 
     // MARK: Time
@@ -97,7 +97,7 @@ struct InsightsView: View {
                 Chart(totals) { day in
                     BarMark(x: .value("Day", day.day, unit: unit), y: .value("Hours", day.seconds / 3600))
                         .foregroundStyle(.tint)
-                        .clipShape(.rect(cornerRadius: period == .week ? 5 : 2))
+                        .clipShape(.rect(cornerRadius: 1))
                 }
                 .chartYAxis {
                     AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
@@ -137,7 +137,7 @@ struct InsightsView: View {
                                     .foregroundStyle(.secondary)
                             }
                             GeometryReader { geometry in
-                                Capsule()
+                                Rectangle()
                                     .fill(item.category.color)
                                     .frame(width: max(6, geometry.size.width * item.seconds / largest))
                             }

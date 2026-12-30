@@ -86,8 +86,7 @@ struct ExerciseRow: View {
             Image(systemName: exercise.category.symbol)
                 .font(.subheadline)
                 .foregroundStyle(exercise.category.color)
-                .frame(width: 34, height: 34)
-                .background(exercise.category.color.opacity(0.15), in: .circle)
+                .iconTile(exercise.category.color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(exercise.name)
                     .lineLimit(1)
@@ -132,7 +131,7 @@ struct EmptyLibrary: View {
             Button("Add starter exercises") {
                 PracticeStore.addStarterExercises(to: context)
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.raised)
             Button("New exercise", action: onCreate)
         }
     }
@@ -167,7 +166,7 @@ struct ExerciseEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 Section {
                     TextField("Name", text: $name)
                         .focused($isNameFocused)
@@ -185,9 +184,9 @@ struct ExerciseEditor: View {
                                 .monospacedDigit()
                         }
                     }
-                } footer: {
+                } footer: { Group {
                     Text("The tempo you're working towards. It shows as a line in the tempo chart.")
-                }
+}.font(.footnote).foregroundStyle(.secondary) }
                 Section("Notes") {
                     TextField("Sticking, book and page, things to watch", text: $notes, axis: .vertical)
                         .lineLimit(2...6)
@@ -388,9 +387,9 @@ struct ExerciseDetailView: View {
 
             Section {
                 Button("Delete exercise", role: .destructive) { isConfirmingDelete = true }
-            } footer: {
+            } footer: { Group {
                 Text("Practice already logged stays in the journal.")
-            }
+}.font(.footnote).foregroundStyle(.secondary) }
         }
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.large)
@@ -408,8 +407,7 @@ struct ExerciseDetailView: View {
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 36)
             }
-            .buttonStyle(.glassProminent)
-            .controlSize(.large)
+            .buttonStyle(.raised)
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
         }
@@ -449,7 +447,7 @@ struct StatTile: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+        .background(Color.tavaSurface, in: Tava.shape)
         .accessibilityElement(children: .combine)
     }
 }

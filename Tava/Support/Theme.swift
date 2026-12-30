@@ -50,6 +50,11 @@ struct WeatherIcon: View {
 }
 
 enum Format {
+    /// Match the journal row, which rounds to the nearest second before dropping seconds.
+    static func entryMinutes(_ seconds: TimeInterval) -> Int {
+        Int(seconds.rounded()) / 60
+    }
+
     /// "1h 25m", "25m" or "40s".
     static func duration(_ seconds: TimeInterval) -> String {
         let whole = Int(seconds.rounded())

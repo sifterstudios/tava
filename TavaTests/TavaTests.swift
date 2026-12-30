@@ -863,6 +863,15 @@ struct MetronomeTests {
         #expect(metronome.tapTempo(now: origin.addingTimeInterval(5.75)) == 80)
     }
 
+    @Test func editorMinutesFollowTheJournalAtSecondBoundaries() {
+        #expect(Format.entryMinutes(20) == 0)
+        #expect(Format.duration(20) == "20s")
+        #expect(Format.entryMinutes(179.4) == 2)
+        #expect(Format.duration(179.4) == "2m")
+        #expect(Format.entryMinutes(179.6) == 3)
+        #expect(Format.duration(179.6) == "3m")
+    }
+
     @Test func formatsDurationsAndClocks() {
         #expect(Format.duration(0) == "0m")
         #expect(Format.duration(40) == "40s")

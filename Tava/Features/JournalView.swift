@@ -239,10 +239,12 @@ struct EntryEditor: View {
     @State private var note: String
 
     let entry: PracticeEntry
+    private let originalMinutes: Int
 
     init(entry: PracticeEntry) {
         self.entry = entry
-        _minutes = State(initialValue: max(1, Int(entry.accumulated / 60)))
+        originalMinutes = Format.entryMinutes(entry.accumulated)
+        _minutes = State(initialValue: originalMinutes)
         _hasTempo = State(initialValue: entry.bpm != nil)
         _bpm = State(initialValue: entry.bpm ?? PracticeStore.startingTempo(target: entry.exercise?.targetBPM) ?? 100)
         _rating = State(initialValue: entry.rating)
@@ -255,8 +257,10 @@ struct EntryEditor: View {
                 Section {
                     LabeledContent("Exercise", value: entry.exerciseName)
                     LabeledContent("When", value: entry.startedAt.formatted(date: .abbreviated, time: .shortened))
-                    Stepper(value: $minutes, in: 1...600) {
-                        LabeledContent("Time", value: Format.duration(TimeInterval(minutes * 60)))
+                    // Zero on the stepper represents the original sub-minute duration.
+                    Stepper(value: $minutes, in: min(1, originalMinutes)...600) {
+                        let seconds = minutes == originalMinutes ? entry.accumulated : TimeInterval(minutes * 60)
+                        LabeledContent("Time", value: Format.duration(seconds))
                     }
                 }
                 TempoSection(hasTempo: $hasTempo, bpm: $bpm)
@@ -290,7 +294,7 @@ struct EntryEditor: View {
 
     private func save() {
         // Leave the exact time alone unless the minutes were changed.
-        if minutes != max(1, Int(entry.accumulated / 60)) {
+        if minutes > 0, minutes != originalMinutes {
             entry.accumulated = TimeInterval(minutes * 60)
         }
         entry.bpm = hasTempo ? bpm : nil

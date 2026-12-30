@@ -74,6 +74,14 @@ extension ToolbarItemPlacement {
 }
 
 extension View {
+    func tavaFeedback<Trigger: Equatable>(_ feedback: SensoryFeedback, trigger: Trigger) -> some View {
+        #if os(iOS)
+        sensoryFeedback(feedback, trigger: trigger)
+        #else
+        self
+        #endif
+    }
+
     func inlineTitle() -> some View {
         #if os(iOS)
         navigationBarTitleDisplayMode(.inline)

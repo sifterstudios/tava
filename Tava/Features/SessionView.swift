@@ -74,7 +74,7 @@ struct SessionView: View {
         .onDisappear {
             Platform.keepScreenAwake(false)
         }
-        .sensoryFeedback(.success, trigger: finishedCount)
+        .tavaFeedback(.success, trigger: finishedCount)
     }
 
     private func sessionBody(_ session: PracticeSession) -> some View {

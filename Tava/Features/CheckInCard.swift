@@ -79,7 +79,7 @@ struct CheckInCard: View {
             }
         }
         .animation(.snappy, value: log?.mood)
-        .sensoryFeedback(.selection, trigger: log?.mood)
+        .tavaFeedback(.selection, trigger: log?.mood)
     }
 
     private var weatherRow: some View {

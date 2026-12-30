@@ -238,7 +238,7 @@ struct RatingPicker: View {
                 .accessibilityAddTraits((rating ?? 0) == value ? .isSelected : [])
             }
         }
-        .sensoryFeedback(.selection, trigger: rating)
+        .tavaFeedback(.selection, trigger: rating)
     }
 }
 

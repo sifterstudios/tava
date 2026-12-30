@@ -107,7 +107,7 @@ struct BeatDots: View {
                 }
             }
         }
-        .sensoryFeedback(.selection, trigger: metronome.accents)
+        .tavaFeedback(.selection, trigger: metronome.accents)
     }
 
     private func row(_ beats: Range<Int>, current: Int?) -> some View {

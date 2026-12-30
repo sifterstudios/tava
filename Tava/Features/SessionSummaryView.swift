@@ -114,7 +114,7 @@ struct SessionSummaryView: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .sensoryFeedback(.success, trigger: summary.id)
+        .tavaFeedback(.success, trigger: summary.id)
     }
 
     private func headline(_ summary: SessionSummary) -> String {

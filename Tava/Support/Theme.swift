@@ -41,7 +41,7 @@ struct RaisedButtonStyle: ButtonStyle {
             let onTint: Color = colorScheme == .dark ? .black : .white
             configuration.label
                 .padding(.horizontal, style.padded ? 16 : 0)
-                .padding(.vertical, style.padded ? 10 : 0)
+                .padding(.vertical, style.padded ? Platform.buttonPadding : 0)
                 .frame(minHeight: Platform.minimumTarget)
                 .foregroundStyle(style.isProminent ? onTint : Color.primary)
                 .background(style.isProminent ? style.tint : Color.tavaSurface, in: Tava.shape)

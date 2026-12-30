@@ -51,6 +51,7 @@ struct SettingsView: View {
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Uses your location once a day, when you open Tava, to add the weather to your check-in. Your location is not stored.")
+                            .lineLimit(nil)
                             .fixedSize(horizontal: false, vertical: true)
                         if let weatherLegalURL {
                             Link("Weather data from \u{F8FF} Weather. Data sources", destination: weatherLegalURL)

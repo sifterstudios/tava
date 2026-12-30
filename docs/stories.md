@@ -155,3 +155,14 @@ about the clock.
 - Insights shows its four numbers in one row and its cards in two columns.
 - Lists, the session and the metronome keep a readable width instead of stretching.
 - The iPad works in any orientation.
+
+## S15. Use Tava on a Mac
+
+- Tava is a Mac app with its own window, a sidebar for the four sections and the same
+  journal through iCloud.
+- The Practice menu starts or shows a session (Shift-Command-P) and starts or stops the
+  click (Shift-Command-K). Command-1 to Command-4 switch sections. Settings open with
+  Command-comma in their own window.
+- A session opens as a sheet over the window; a bar along the bottom shows the running
+  session when the sheet is closed.
+- There is no Lock Screen timer, widget or haptics on the Mac.

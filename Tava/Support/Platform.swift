@@ -21,6 +21,15 @@ enum Platform {
         #endif
     }
 
+    /// Vertical padding inside a raised button. Mac buttons are flatter.
+    static var buttonPadding: CGFloat {
+        #if os(iOS)
+        10
+        #else
+        2
+        #endif
+    }
+
     static func successHaptic() {
         #if os(iOS)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -89,7 +98,8 @@ extension View {
         fullScreenCover(isPresented: isPresented, onDismiss: onDismiss, content: content)
         #else
         sheet(isPresented: isPresented, onDismiss: onDismiss) {
-            content().frame(minWidth: 560, idealWidth: 640, minHeight: 640, idealHeight: 760)
+            // Shorter than the smallest window, so its buttons never hang below the frame.
+            content().frame(width: 580, height: 540)
         }
         #endif
     }

@@ -77,7 +77,7 @@ struct SettingsView: View {
                         } else {
                             Text(localOnly
                                 ? "iCloud sync is unavailable. Export a copy of your journal for safekeeping."
-                                : "Your journal is stored on this iPhone and syncs when iCloud is available. The export is a JSON file with every exercise, practice entry and check-in.")
+                                : "Your journal is stored on this device and syncs when iCloud is available. The export is a JSON file with every exercise, practice entry and check-in.")
                         }
                     }
                     .font(.footnote)

@@ -91,7 +91,7 @@ struct SessionView: View {
                             VStack(spacing: 8) {
                                 Text("To control this routine here, first stop using the timer on your other device.")
                                     .font(.subheadline)
-                                Button("Run timer on this iPhone") {
+                                Button("Run timer on this device") {
                                     PracticeStore.takeOverRoutine(session, context: context)
                                 }
                                 .buttonStyle(.borderedProminent)

@@ -24,7 +24,7 @@ struct TavaApp: App {
                 ContentUnavailableView {
                     Label("Couldn’t open your journal", systemImage: "externaldrive.badge.exclamationmark")
                 } description: {
-                    Text("Check the free space on this iPhone and try again. Don’t delete the app. It may contain unsynced practice.")
+                    Text("Check the free space on this device and try again. Don’t delete the app. It may contain unsynced practice.")
                 } actions: {
                     Button("Try again") { journal = AppContainer.make() }
                 }

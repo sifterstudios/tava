@@ -28,8 +28,7 @@ struct RootView: View {
                 InsightsView()
             }
         }
-        .scrollDismissesKeyboard(.interactively)
-        .listStyle(.plain)
+        .tabViewStyle(.sidebarAdaptable)
         .onChange(of: phase, initial: true) { refreshWeather() }
         .onChange(of: autoWeather) { refreshWeather() }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in

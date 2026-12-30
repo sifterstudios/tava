@@ -12,6 +12,9 @@ struct TavaApp: App {
         WindowGroup {
             if let journal {
                 RootView()
+                    // Set outside RootView so its covers and sheets get them too.
+                    .listStyle(.plain)
+                    .scrollDismissesKeyboard(.interactively)
                     .modelContainer(journal.store)
                     .environment(\.localJournalOnly, journal.localOnly)
                     .environment(app)

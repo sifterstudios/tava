@@ -84,6 +84,7 @@ struct JournalView: View {
                             }
                         }
                     }
+                    .readableWidth()
                 }
             }
             .navigationTitle("Journal")
@@ -217,6 +218,7 @@ struct DayDetailView: View {
                 }
             }
         }
+        .readableWidth()
         .navigationTitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { entry in
@@ -279,6 +281,7 @@ struct EntryEditor: View {
                     }
                 }
             }
+            .readableWidth()
             .navigationTitle("Edit practice")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -369,6 +372,7 @@ struct LogPastSheet: View {
                         .frame(maxWidth: .infinity)
                 }
             }
+            .readableWidth()
             .navigationTitle("Log practice")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

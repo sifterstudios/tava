@@ -40,6 +40,7 @@ struct ExercisePicker: View {
                             }
                         }
                     }
+                    .readableWidth()
                     .searchable(text: $search, prompt: "Search exercises")
                     .overlay {
                         if matches.isEmpty {
@@ -194,6 +195,7 @@ struct ExerciseEditor: View {
                         .lineLimit(2...6)
                 }
             }
+            .readableWidth()
             .navigationTitle(exercise == nil ? "New exercise" : "Edit exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -267,6 +269,7 @@ struct LibraryView: View {
                     }
                 }
             }
+            .readableWidth()
             .searchable(text: $search, prompt: "Search exercises")
             .overlay {
                 if !search.isEmpty && matches.isEmpty {
@@ -395,6 +398,8 @@ struct ExerciseDetailView: View {
                     .foregroundStyle(.secondary)
             }
         }
+
+        .readableWidth()
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.large)
         .toolbar {

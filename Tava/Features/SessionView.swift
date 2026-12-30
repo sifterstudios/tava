@@ -142,6 +142,8 @@ struct SessionView: View {
                 }
             }
             .padding(16)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
         }
         .background(Color.tavaCanvas)
     }

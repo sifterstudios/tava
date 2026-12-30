@@ -61,6 +61,8 @@ struct MetronomeView: View {
                     TrainerCard(suggestedTarget: nil)
                 }
                 .padding(20)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             }
             .navigationTitle("Metronome")
             .navigationBarTitleDisplayMode(.inline)

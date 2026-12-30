@@ -104,6 +104,7 @@ struct SessionSummaryView: View {
                     }
                 }
             }
+            .readableWidth()
             .navigationTitle("Session done")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

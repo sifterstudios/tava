@@ -145,3 +145,13 @@ about the clock.
 - Tapping a day opens that day in the journal.
 - The look: corners are almost square, buttons sit on a shadow and sink when pressed, lists
   are flat sheets. System bars and system controls keep their own shape.
+
+## S14. Use Tava on an iPad
+
+- On an iPad the four sections are in a sidebar I can hide. In a narrow split view the app
+  falls back to the iPhone layout.
+- Today puts the streak, the goal and the start button on the left and the day's check-in
+  and what I practised on the right.
+- Insights shows its four numbers in one row and its cards in two columns.
+- Lists, the session and the metronome keep a readable width instead of stretching.
+- The iPad works in any orientation.

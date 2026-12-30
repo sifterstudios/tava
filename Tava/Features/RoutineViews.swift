@@ -188,6 +188,7 @@ struct RoutineEditorView: View {
                 }
             }
         }
+        .readableWidth()
         .navigationTitle(isDraft ? "New routine" : (routine.name.isEmpty ? "Untitled routine" : routine.name))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

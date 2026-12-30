@@ -70,7 +70,8 @@ struct RoutineSummary: View {
 struct LibraryRoutinesSection: View {
     @Environment(\.modelContext) private var context
     @Environment(\.paneSelection) private var paneSelection
-    @Query(sort: \PracticeRoutine.createdAt) private var routines: [PracticeRoutine]
+    let routines: [PracticeRoutine]
+    var draft: PracticeRoutine? = nil
 
     var body: some View {
         Section {
@@ -80,7 +81,7 @@ struct LibraryRoutinesSection: View {
                 }
                 .swipeActions {
                     Button("Delete", systemImage: "trash", role: .destructive) {
-                        if paneSelection?.wrappedValue == AnyHashable(routine) {
+                        if paneSelection?.wrappedValue == routine.paneID {
                             paneSelection?.wrappedValue = nil
                         }
                         context.delete(routine)
@@ -88,8 +89,8 @@ struct LibraryRoutinesSection: View {
                     }
                 }
             }
-            if paneSelection != nil {
-                PaneLink(value: NewRoutine()) {
+            if let draft {
+                PaneLink(value: draft) {
                     Label("New routine", systemImage: "plus")
                         .foregroundStyle(.tint)
                 }
@@ -126,9 +127,9 @@ struct RoutineEditorView: View {
     @State private var isConfirmingDelete = false
     @FocusState private var isNameFocused: Bool
 
-    init(routine: PracticeRoutine? = nil) {
+    init(routine: PracticeRoutine? = nil, isDraft: Bool = false) {
         _routine = State(initialValue: routine ?? PracticeRoutine())
-        _isDraft = State(initialValue: routine == nil)
+        _isDraft = State(initialValue: isDraft || routine == nil)
     }
 
     private var name: Binding<String> {

@@ -1,22 +1,46 @@
+import SwiftData
 import SwiftUI
+
+/// Keep only a stable key in the pane. A sync can remove the model while it is selected.
+enum PaneID: Hashable {
+    case exercise(UUID)
+    case routine(UUID)
+    case day(Date)
+}
+
+protocol PaneItem {
+    var paneID: PaneID { get }
+}
+
+extension Exercise: PaneItem {
+    var paneID: PaneID { .exercise(id) }
+}
+
+extension PracticeRoutine: PaneItem {
+    var paneID: PaneID { .routine(id) }
+}
+
+extension Date: PaneItem {
+    var paneID: PaneID { .day(self) }
+}
 
 extension EnvironmentValues {
     /// Set by a two-pane screen. When present, rows select into the detail pane instead of
     /// pushing a new screen.
-    @Entry var paneSelection: Binding<AnyHashable?>? = nil
+    @Entry var paneSelection: Binding<PaneID?>? = nil
 }
 
 /// A row that pushes on iPhone and iPad and selects on the Mac.
-struct PaneLink<Value: Hashable, Label: View>: View {
+struct PaneLink<Value: PaneItem & Hashable, Label: View>: View {
     let value: Value
     @ViewBuilder var label: Label
     @Environment(\.paneSelection) private var selection
 
     var body: some View {
         if let selection {
-            let isSelected = selection.wrappedValue == AnyHashable(value)
+            let isSelected = selection.wrappedValue == value.paneID
             Button {
-                selection.wrappedValue = AnyHashable(value)
+                selection.wrappedValue = value.paneID
             } label: {
                 label
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -31,18 +55,15 @@ struct PaneLink<Value: Hashable, Label: View>: View {
     }
 }
 
-/// Stands for "a routine that does not exist yet" in a pane selection.
-struct NewRoutine: Hashable {}
-
 #if os(macOS)
 /// A list beside the thing selected in it, the way a desktop app shows a collection.
 struct TwoPane<Master: View, Detail: View>: View {
-    @State private var selection: AnyHashable?
+    @State private var selection: PaneID?
     var masterWidth: CGFloat = 360
     /// The heading above the detail, since a pane has no navigation bar to carry one.
-    var title: (AnyHashable?) -> String? = { _ in nil }
+    var title: (PaneID?) -> String? = { _ in nil }
     @ViewBuilder var master: Master
-    @ViewBuilder var detail: (AnyHashable?) -> Detail
+    @ViewBuilder var detail: (PaneID?) -> Detail
 
     var body: some View {
         HStack(spacing: 0) {

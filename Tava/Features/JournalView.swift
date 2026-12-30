@@ -56,11 +56,12 @@ struct JournalView: View {
     var body: some View {
         #if os(macOS)
         TwoPane(title: { selection in
-            (selection?.base as? Date)?.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
+            guard case .day(let day) = selection else { return nil }
+            return day.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
         }) {
             list
         } detail: { selection in
-            if let day = selection?.base as? Date {
+            if case .day(let day) = selection {
                 DayDetailView(day: day)
             } else {
                 PanePlaceholder(title: "Choose a day", symbol: "calendar")

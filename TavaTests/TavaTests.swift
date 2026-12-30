@@ -198,6 +198,40 @@ struct PracticeStoreTests {
         return exercise
     }
 
+    #if os(macOS)
+    @Test func librarySelectionSurvivesSavingAndArchivingButNotDeletion() throws {
+        let item = exercise()
+        var draft = PracticeRoutine()
+        func library() throws -> LibraryItems {
+            try LibraryItems(
+                exercises: context.fetch(FetchDescriptor<Exercise>()),
+                routines: context.fetch(FetchDescriptor<PracticeRoutine>()),
+                draft: draft)
+        }
+
+        let exerciseKey = item.paneID
+        let routineKey = draft.paneID
+        #expect(try library().routine(for: routineKey) === draft)
+        var isDraft = true
+        PracticeStore.setRoutineName("Warm-up", for: draft, isDraft: &isDraft, context: context)
+        let saved = draft
+        draft = PracticeRoutine()
+        item.isArchived = true
+        try context.save()
+        let updated = try library()
+        #expect(updated.exercise(for: exerciseKey) === item)
+        #expect(updated.routine(for: routineKey) === saved)
+        #expect(updated.routine(for: draft.paneID) === draft)
+
+        context.delete(saved)
+        context.delete(item)
+        try context.save()
+        let afterDeletion = try library()
+        #expect(afterDeletion.exercise(for: exerciseKey) == nil)
+        #expect(afterDeletion.routine(for: routineKey) == nil)
+    }
+    #endif
+
     @Test func firstTempoStartsBelowTheTarget() {
         #expect(PracticeStore.startingTempo(target: 160) == 130)
         #expect(PracticeStore.startingTempo(target: 100) == 80)

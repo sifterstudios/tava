@@ -292,9 +292,32 @@ struct ExerciseEditor: View {
 
 // MARK: Library
 
+#if os(macOS)
+/// Resolve against the entire current library, including archived and filtered-out rows.
+struct LibraryItems {
+    let exercises: [Exercise]
+    let routines: [PracticeRoutine]
+    let draft: PracticeRoutine
+
+    func exercise(for selection: PaneID?) -> Exercise? {
+        guard case .exercise(let id) = selection else { return nil }
+        return exercises.first { $0.id == id }
+    }
+
+    func routine(for selection: PaneID?) -> PracticeRoutine? {
+        guard case .routine(let id) = selection else { return nil }
+        return routines.first { $0.id == id } ?? (draft.id == id ? draft : nil)
+    }
+}
+#endif
+
 struct LibraryView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
+    @Query(sort: \PracticeRoutine.createdAt) private var routines: [PracticeRoutine]
+    #if os(macOS)
+    @State private var draft = PracticeRoutine()
+    #endif
     @State private var search = ""
     @State private var isCreating = false
 
@@ -304,22 +327,21 @@ struct LibraryView: View {
 
     var body: some View {
         #if os(macOS)
-        TwoPane(title: { selection in
-            if let exercise = selection?.base as? Exercise { return exercise.name }
-            // A routine's own name field is its heading.
-            return nil
-        }) {
+        let items = LibraryItems(exercises: exercises, routines: routines, draft: draft)
+        TwoPane(title: { items.exercise(for: $0)?.name }) {
             list
         } detail: { selection in
-            if let exercise = selection?.base as? Exercise {
+            if let exercise = items.exercise(for: selection) {
                 ExerciseDetailView(exercise: exercise)
-            } else if let routine = selection?.base as? PracticeRoutine {
-                RoutineEditorView(routine: routine)
-            } else if selection?.base is NewRoutine {
-                RoutineEditorView()
+            } else if let routine = items.routine(for: selection) {
+                RoutineEditorView(routine: routine, isDraft: routine === draft)
             } else {
                 PanePlaceholder(title: "Choose an exercise or a routine", symbol: "music.note.list")
             }
+        }
+        // The saved routine keeps its key and editor focus. New routine gets a fresh key.
+        .onChange(of: routines.contains { $0 === draft }) { _, saved in
+            if saved { draft = PracticeRoutine() }
         }
         #else
         list
@@ -330,7 +352,11 @@ struct LibraryView: View {
         NavigationStack {
             List {
                 if search.isEmpty {
-                    LibraryRoutinesSection()
+                    #if os(macOS)
+                    LibraryRoutinesSection(routines: routines, draft: draft)
+                    #else
+                    LibraryRoutinesSection(routines: routines)
+                    #endif
                 }
                 if exercises.isEmpty {
                     EmptyLibrary { isCreating = true }

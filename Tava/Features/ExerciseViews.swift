@@ -482,6 +482,15 @@ struct ExerciseDetailView: View {
                 }
             }
 
+            let timing = Stats.timingSeries(samples, exerciseID: exercise.id, calendar: .current)
+            if !timing.isEmpty {
+                Section("Timing") {
+                    TimingChart(series: timing)
+                        .frame(height: 160)
+                        .padding(.vertical, 8)
+                }
+            }
+
             if !exercise.notes.isEmpty {
                 Section("Notes") {
                     // Monospaced, so the small l of a grace note cannot be read as a capital I.

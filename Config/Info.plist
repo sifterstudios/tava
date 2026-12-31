@@ -21,6 +21,8 @@
 	<string>Tava reads how long you slept, to show whether sleep changes how you play. It reads nothing else.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Tava uses your location to add the day's weather to your practice journal.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Tava listens for your hits to measure your timing against the click. No sound is recorded or leaves your device.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

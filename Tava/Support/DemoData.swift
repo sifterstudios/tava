@@ -62,6 +62,15 @@ enum DemoData {
                     let base = Double(target) * (0.62 + 0.36 * progress)
                     entry.bpm = Int(base) + mood * 2 + rested * 5 + Int.random(in: -4...4, using: &random)
                 }
+                if exercise.category == .rudiments || exercise.category == .grooves {
+                    // Tighter over the weeks, looser after a short night.
+                    let trend = 48 + 30 * Double(75 - offset) / 75
+                    let score = Int(trend) + rested * 8 + Int.random(in: -6...6, using: &random)
+                    entry.timingScore = min(98, max(20, score))
+                    entry.timingSpreadMs = Double(100 - (entry.timingScore ?? 0)) * 0.4
+                    entry.timingOffsetMs = Double(Int.random(in: -12...4, using: &random))
+                    entry.timingHits = Int.random(in: 200...900, using: &random)
+                }
                 entry.rating = min(5, max(1, mood + rested - 1 + Int.random(in: 0...1, using: &random)))
                 context.insert(entry)
                 entry.session = session

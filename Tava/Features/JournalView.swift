@@ -286,6 +286,21 @@ struct EntryEditor: View {
                     }
                 }
                 TempoSection(hasTempo: $hasTempo, bpm: $bpm)
+                if let score = entry.timingScore, let spread = entry.timingSpreadMs {
+                    Section {
+                        LabeledContent("Tightness", value: "\(score) of 100")
+                        LabeledContent("Scatter", value: "±\(Int(spread.rounded())) ms")
+                        if let offset = entry.timingOffsetMs {
+                            LabeledContent("Against the click", value: Timing.offsetText(offset))
+                        }
+                    } header: {
+                        Text("Timing")
+                    } footer: {
+                        Text("Measured by listening to \(entry.timingHits ?? 0) hits against the click.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Section("How did it go?") {
                     RatingPicker(rating: $rating)
                         .frame(maxWidth: .infinity)

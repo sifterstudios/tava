@@ -2101,3 +2101,146 @@ struct CoachTests {
         #expect(all.first { $0.name == "Flam" }?.notes == "lR  rL")
     }
 }
+
+// S20
+@MainActor
+struct TimingTests {
+    private func hits(_ beats: [Double], lateMs: (Int) -> Double = { _ in 0 }, bpm: Double = 120) -> [TimingHit] {
+        let msPerBeat = 60_000 / bpm
+        return beats.enumerated().map { TimingHit(beat: $0.element + lateMs($0.offset) / msPerBeat, msPerBeat: msPerBeat) }
+    }
+
+    @Test func sixteenthsGiveTheOffsetAndTheScatter() throws {
+        // Every other hit 15 ms early, the rest 5 ms late: 5 ms ahead on average, 10 either side.
+        let played = hits((0..<32).map { Double($0 % 16) / 4 }, lateMs: { $0 % 2 == 0 ? -15 : 5 })
+        let result = try #require(Timing.analyse(played))
+        #expect(result.grid == 4)
+        #expect(result.hits == 32)
+        #expect(abs(result.offsetMs + 5) < 0.001)
+        #expect(abs(result.spreadMs - 14.826) < 0.001)
+        #expect(result.score == 63)
+    }
+
+    @Test func tripletsAndSextupletsAreJudgedOnTheirOwnGrid() throws {
+        let triplets = try #require(Timing.analyse(hits((0..<24).map { Double($0 % 12) / 3 })))
+        #expect(triplets.grid == 3)
+        #expect(triplets.score == 100)
+        let sextuplets = try #require(Timing.analyse(hits((0..<48).map { Double($0 % 24) / 6 })))
+        #expect(sextuplets.grid == 6)
+        #expect(sextuplets.score == 100)
+        // Clean sixteenths, eighths and quarters stay on the sixteenth grid.
+        for step in [0.25, 0.5, 1.0] {
+            #expect(Timing.analyse(hits((0..<16).map { Double($0) * step }))?.grid == 4)
+        }
+    }
+
+    @Test func looseSixteenthsAreNotExcusedByAFinerGrid() throws {
+        var random = SeededGenerator(seed: 3)
+        let played = hits((0..<200).map { Double($0 % 16) / 4 }, lateMs: { _ in Double.random(in: -30...30, using: &random) })
+        let result = try #require(Timing.analyse(played))
+        #expect(result.grid == 4)
+        #expect(result.score < 50)
+    }
+
+    @Test func fifteenHitsAreTooFewAndTheScoreStopsAtZero() {
+        #expect(Timing.analyse(hits((0..<15).map { Double($0) / 4 })) == nil)
+        #expect(Timing.score(spreadMs: 0) == 100)
+        #expect(Timing.score(spreadMs: 10) == 75)
+        #expect(Timing.score(spreadMs: 80) == 0)
+        #expect(Timing.offsetText(-6.4) == "6 ms ahead")
+        #expect(Timing.offsetText(9) == "9 ms behind")
+        #expect(Timing.offsetText(-3) == "on the click")
+    }
+
+    /// A stick attack: a few milliseconds of noise, then a drum that rings.
+    private func drumming(at times: [Double], ring: Double, sampleRate: Double = 48_000, seconds: Double) -> [Float] {
+        var random = SeededGenerator(seed: 11)
+        var samples = (0..<Int(seconds * sampleRate)).map { _ in Float.random(in: -0.002...0.002, using: &random) }
+        for time in times {
+            let start = Int(time * sampleRate)
+            for index in 0..<Int(ring * 4 * sampleRate) where start + index < samples.count {
+                let t = Double(index) / sampleRate
+                var value = 0.7 * exp(-t / ring) * sin(2 * .pi * 120 * t)
+                if t < 0.003 { value += Double.random(in: -0.5...0.5, using: &random) }
+                samples[start + index] = max(-1, min(1, samples[start + index] + Float(value)))
+            }
+        }
+        return samples
+    }
+
+    private func onsets(in samples: [Float], chunk: Int, sampleRate: Double = 48_000) -> [Double] {
+        var detector = OnsetDetector(sampleRate: sampleRate)
+        var found: [Int] = []
+        var start = 0
+        while start < samples.count {
+            let end = min(start + chunk, samples.count)
+            samples[start..<end].withUnsafeBufferPointer { found += detector.process($0) }
+            start = end
+        }
+        return found.map { Double($0) / sampleRate }
+    }
+
+    @Test func everyHitIsFoundWithinThreeMillisecondsAlsoOverARingingDrum() {
+        // Sixteenths at 120 BPM on a drum that rings for well over the gap between hits.
+        let times = (0..<24).map { 0.25 + Double($0) * 0.125 }
+        let found = onsets(in: drumming(at: times, ring: 0.4, seconds: 4), chunk: 1024)
+        #expect(found.count == times.count)
+        for (heard, played) in zip(found, times) {
+            #expect(abs(heard - played) < 0.003)
+        }
+    }
+
+    @Test func silenceAndARingAloneAreNotHitsAndChunkingChangesNothing() {
+        #expect(onsets(in: drumming(at: [], ring: 0.4, seconds: 2), chunk: 1024).isEmpty)
+        // One stroke left to ring for two seconds is one hit.
+        #expect(onsets(in: drumming(at: [0.5], ring: 0.5, seconds: 2.5), chunk: 1024).count == 1)
+        let samples = drumming(at: [0.3, 0.52, 0.9, 1.4], ring: 0.2, seconds: 2)
+        #expect(onsets(in: samples, chunk: 1024) == onsets(in: samples, chunk: 333))
+        #expect(onsets(in: samples, chunk: 1024) == onsets(in: samples, chunk: samples.count))
+        // A flam's two strokes 20 ms apart count as one hit, 60 ms apart as two.
+        #expect(onsets(in: drumming(at: [0.5, 0.52], ring: 0.05, seconds: 1), chunk: 1024).count == 1)
+        #expect(onsets(in: drumming(at: [0.5, 0.56], ring: 0.05, seconds: 1), chunk: 1024).count == 2)
+    }
+
+    @Test func aHitIsPlacedInTheBarAlsoAfterTheTempoHasStepped() throws {
+        // Four beats at 120 BPM, then 132 BPM looping, at 44.1 kHz.
+        let fast = 44_100.0 * 60 / 132
+        let segments: [(start: AVAudioFramePosition, framesPerBeat: Double, barFrames: AVAudioFramePosition, bpm: Int)] = [
+            (0, 22_050, 88_200, 120), (176_400, fast, AVAudioFramePosition((fast * 4).rounded()), 132),
+        ]
+        let early = try #require(Metronome.pulse(atFrame: 22_050 * 5.25, in: segments))
+        #expect(abs(early.beat - 1.25) < 0.0001)
+        #expect(early.msPerBeat == 500)
+        let late = try #require(Metronome.pulse(atFrame: 176_400 + fast * 6.5, in: segments))
+        #expect(abs(late.beat - 2.5) < 0.001)
+        #expect(abs(late.msPerBeat - 454.545) < 0.001)
+        #expect(Metronome.pulse(atFrame: -1, in: segments) == nil)
+        #expect(Metronome.pulse(atFrame: 10, in: []) == nil)
+    }
+
+    @Test func theListenerBuildsATakeFromItsHits() {
+        let listener = Listener()
+        for index in 0..<15 {
+            listener.add(TimingHit(beat: Double(index % 16) / 4, msPerBeat: 500))
+        }
+        #expect(listener.result == nil)
+        #expect(listener.hitCount == 15)
+        for index in 15..<64 {
+            listener.add(TimingHit(beat: Double(index % 16) / 4 + 0.02, msPerBeat: 500))
+        }
+        #expect(listener.result?.hits == 64)
+        #expect(listener.result?.grid == 4)
+        #expect(listener.recent.count == 24)
+        #expect(abs((listener.recent.last ?? 0) - 10) < 0.001)
+    }
+
+    @Test func theBestTimingOfEachDayMakesTheChart() {
+        let id = UUID()
+        func entry(_ day: Int, _ timing: Int?, _ exercise: UUID? = nil) -> EntrySample {
+            EntrySample(start: date(day), seconds: 60, category: .rudiments, exerciseID: exercise ?? id, name: "x", timing: timing)
+        }
+        let series = Stats.timingSeries(
+            [entry(1, 60), entry(1, 72), entry(2, nil), entry(3, 80), entry(3, 99, UUID())], exerciseID: id, calendar: calendar)
+        #expect(series.map(\.bpm) == [72, 80])
+    }
+}

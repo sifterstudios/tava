@@ -6,3 +6,7 @@ xcuserdata/
 *.xcresult
 *.ipa
 *.xcarchive
+
+# Impeccable working files: review captures and decision mockups
+.impeccable/review/
+.impeccable/mocks/

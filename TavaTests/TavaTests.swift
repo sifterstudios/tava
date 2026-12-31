@@ -732,6 +732,7 @@ struct MetronomeTests {
         let entry = PracticeStore.startEntry(for: exercise, in: session, context: context)
         var reports: [Int] = []
         await listener.start(with: m, report: { result, _ in
+            #expect(!m.isPlaying)
             reports.append(result.hits)
             entry.timingScore = result.score
         })
@@ -755,11 +756,19 @@ struct MetronomeTests {
         let click = try OfflineClick()
         let listener = Listener(simulated: true)
         defer { click.metronome.stop() }
+        click.metronome.setSubdivision(.triplet)
         var reports = 0
         await listener.start(with: click.metronome, report: { _, _ in reports += 1 })
-        for _ in 0..<6016 { listener.add(TimingHit(beat: 0, msPerBeat: 500)) }
+        for i in 0..<6016 {
+            // 3,008 triplets followed by 3,008 sextuplets. Only the rolling
+            // window has a majority of sextuplet gaps.
+            let beat = i < 3008 ? Double(i) / 3 : Double(3008 + i) / 6
+            listener.add(TimingHit(beat: beat.truncatingRemainder(dividingBy: 2),
+                                   msPerBeat: 500, hostSeconds: beat / 2))
+        }
         #expect(listener.hitCount == 6016)
         #expect(listener.result?.hits == 6000)
+        #expect(listener.result?.grid == 6)
         #expect(reports == 6016 / 32)
     }
 
@@ -770,10 +779,23 @@ struct MetronomeTests {
         m.startTrainer(to: 140, step: 5, bars: 2)
         try click.render(44100 + 100)
         m.start(listening: true)
+        try click.render(100)
+        m.restartForPlaybackOnly()
         try click.render(44100)
         m.updateTrainer()
         #expect(m.bpm == 125)
         #expect(m.trainer?.target == 140)
+    }
+
+    @Test func endingATakeCannotReviveAnInterruptedClick() throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        m.start(listening: true)
+        let schedule = m.scheduleCount
+        click.engine.stop()
+        m.restartForPlaybackOnly()
+        #expect(!m.isPlaying && !click.engine.isRunning)
+        #expect(m.scheduleCount == schedule)
     }
 
     @Test func changingMeterRechecksTheBudgetAndKeepsCompletedBars() throws {
@@ -2238,6 +2260,38 @@ struct TimingTests {
         // Every hit is placed on the same side as the offset, none a whole cell away.
         let placed = Timing.deviations(steady, grid: 4, around: result.offsetMs)
         #expect(placed.allSatisfy { abs($0 - result.offsetMs) < 2 })
+    }
+
+    @Test func tripletGridUsesTheGapAcrossBarLinesAndTheStrictThreshold() {
+        // In a one-beat bar the short gap to the next downbeat changes the median.
+        let positions = [0.0, 0.305, 0.61, 0.76, 0.89]
+        let played = (0...60).map { index in
+            let beat = positions[index % 5]
+            return TimingHit(beat: beat, msPerBeat: 500, hostSeconds: (Double(index / 5) + beat) / 2)
+        }
+        #expect(Timing.grid(for: played, triplets: true) == 6)
+        func grid(_ rate: Double) -> Int {
+            let hits = (0..<32).map { index in
+                TimingHit(beat: 0, msPerBeat: 500, hostSeconds: 1_000_000 + Double(index) / rate / 2)
+            }
+            return Timing.grid(for: hits, triplets: true)
+        }
+        #expect(grid(4.49) == 3)
+        #expect(grid(4.5) == 3)
+        #expect(grid(4.51) == 6)
+    }
+
+    @Test func cancellingAndHalfCellPhasesDoNotDependOnBarPosition() throws {
+        for start in 0..<16 {
+            let beats = (0..<16).map { Double(($0 + start) % 16) / 4 }
+            let cancelling = hits(beats, lateMs: { $0.isMultiple(of: 2) ? 0 : 62.5 })
+            let result = try #require(Timing.analyse(cancelling))
+            #expect(result.score == 0)
+            #expect(result.offsetMs == 31.25)
+            let half = try #require(Timing.analyse(hits(beats, lateMs: { _ in 62.5 })))
+            #expect(half.score == 100)
+            #expect(half.offsetMs == 62.5)
+        }
     }
 
     @Test func fifteenHitsAreTooFewAndTheScoreStopsAtZero() {

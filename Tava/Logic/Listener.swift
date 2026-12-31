@@ -210,7 +210,7 @@ final class Listener {
         // waits several beats before playing again.
         let skip = metronome.scheduleCount == initialSchedule ? 0.0 : 0.3
         guard let pulse = metronome.pulse(atHostSeconds: seconds, ignoringFirst: skip) else { return }
-        add(TimingHit(beat: pulse.beat, msPerBeat: pulse.msPerBeat))
+        add(TimingHit(beat: pulse.beat, msPerBeat: pulse.msPerBeat, hostSeconds: seconds))
     }
 
     func add(_ hit: TimingHit) {

@@ -306,6 +306,8 @@ final class Metronome {
     /// Puts a playing click back on a session that cannot record, keeping any tempo ramp.
     func restartForPlaybackOnly() {
         guard isPlaying else { return }
+        // A route change may have stopped the engine before its notification arrived.
+        guard engine.isRunning else { return stop() }
         let completedBars = updateTrainer()
         stopPlayback()
         do {
@@ -328,9 +330,12 @@ final class Metronome {
     }
 
     func stop() {
-        listener?.stop()
         updateTrainer()
         endTrainer()
+        // The listener must see the click as stopped so it won't reactivate audio.
+        // Still shut down input before deactivating the shared session.
+        isPlaying = false
+        listener?.stop()
         stopPlayback()
     }
 

@@ -60,6 +60,8 @@ nonisolated struct OnsetDetector: Sendable {
 struct TimingHit: Equatable, Sendable {
     var beat: Double
     var msPerBeat: Double
+    /// Consecutive microphone hits can straddle a bar line or even several bars.
+    var hostSeconds: Double? = nil
 }
 
 struct TimingResult: Equatable, Sendable {
@@ -84,8 +86,16 @@ enum Timing {
     static func grid(for hits: [TimingHit], triplets: Bool) -> Int {
         guard triplets else { return 4 }
         // More than four and a half notes to the beat is sextuplets.
-        let gaps = zip(hits, hits.dropFirst()).map { $1.beat - $0.beat }.filter { $0 > 0 }.sorted()
-        return !gaps.isEmpty && median(gaps) < 1 / 4.5 ? 6 : 3
+        let gaps = zip(hits, hits.dropFirst()).compactMap { previous, next -> Double? in
+            // A gap spanning a tempo step has no single beat length.
+            guard previous.msPerBeat == next.msPerBeat else { return nil }
+            if let from = previous.hostSeconds, let to = next.hostSeconds {
+                return (to - from) * 1000 / next.msPerBeat
+            }
+            return next.beat - previous.beat
+        }.filter { $0 > 0 }.sorted()
+        // Allow for subtraction of large host timestamps at exactly 4.5 notes per beat.
+        return !gaps.isEmpty && median(gaps) < 1 / 4.5 - 1e-8 ? 6 : 3
     }
 
     /// How far each hit is from its grid line, in milliseconds. Negative is early. A player
@@ -113,7 +123,17 @@ enum Timing {
             y += sin(angle)
         }
         let cell = median(hits.map(\.msPerBeat).sorted()) / Double(grid)
-        let centre = (x == 0 && y == 0 ? 0 : atan2(y, x) / (2 * .pi)) * cell
+        // Round-off in sin/cos must not pick the direction for cancelling phases
+        // or flip a take exactly halfway between two lines from behind to ahead.
+        let tolerance = Double(hits.count) * 1e-12
+        let centre: Double
+        if hypot(x, y) < tolerance {
+            centre = 0
+        } else if x < 0 && abs(y) < tolerance {
+            centre = cell / 2
+        } else {
+            centre = atan2(y, x) / (2 * .pi) * cell
+        }
         let all = deviations(hits, grid: grid, around: centre).sorted()
         let offset = median(all)
         // The middle of the scatter, so a few stray hits do not decide the number.

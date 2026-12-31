@@ -137,8 +137,9 @@ final class AppModel {
 
     var tab: Tab = .today
     #if os(macOS)
-    var todayPath: [Date] = []
-    var isSessionDeskVisible: Bool { tab == .today && todayPath.isEmpty }
+    /// A past day opened from Today's week strip, shown over the desk.
+    var shownDay: Date?
+    var isSessionDeskVisible: Bool { tab == .today && shownDay == nil }
     #else
     var isSessionPresented = false
     #endif
@@ -156,7 +157,7 @@ final class AppModel {
     /// A day opened from the week strip can cover the desk even when Today is selected.
     func showSession() {
         #if os(macOS)
-        todayPath.removeAll()
+        shownDay = nil
         tab = .today
         #else
         isSessionPresented = true

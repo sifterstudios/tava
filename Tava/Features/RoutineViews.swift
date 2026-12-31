@@ -68,6 +68,7 @@ struct RoutineSummary: View {
 
 /// The routines at the top of the Library.
 struct LibraryRoutinesSection: View {
+    private static let hint = "A routine is a list of exercises with planned minutes. Start it from Today and Tava moves through it for you."
     @Environment(\.modelContext) private var context
     @Environment(\.paneSelection) private var paneSelection
     let routines: [PracticeRoutine]
@@ -102,17 +103,25 @@ struct LibraryRoutinesSection: View {
                         .foregroundStyle(.tint)
                 }
             }
+            #if os(macOS)
+            // A Mac list cuts a footer to one line, so here the hint is a row.
+            if routines.isEmpty {
+                Text(Self.hint)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            #endif
         } header: {
             Text("Routines")
         } footer: {
+            #if os(iOS)
             if routines.isEmpty {
-                Text("A routine is a list of exercises with planned minutes. Start it from Today and Tava moves through it for you.")
-                    #if os(macOS)
-                    .fixedSize(horizontal: false, vertical: true)
-                    #endif
+                Text(Self.hint)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+            #endif
         }
     }
 }

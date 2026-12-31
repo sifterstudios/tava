@@ -483,10 +483,9 @@ struct ExerciseDetailView: View {
                     StatTile(title: "Times", value: "\(entries.count)")
                 }
                 #if os(macOS)
-                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
-                #else
-                .listRowInsets(EdgeInsets())
+                .padding(.bottom, 10)
                 #endif
+                .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
 

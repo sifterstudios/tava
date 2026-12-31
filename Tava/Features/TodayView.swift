@@ -18,8 +18,27 @@ struct TodayView: View {
 
     var body: some View {
         #if os(macOS)
-        @Bindable var app = app
-        NavigationStack(path: $app.todayPath) { dashboard }
+        // The day covers the desk instead of being pushed. A pushed day crashed SwiftUI
+        // once another tab had been visited, and the desk underneath keeps its session.
+        NavigationStack {
+            ZStack {
+                dashboard
+                    .opacity(app.shownDay == nil ? 1 : 0)
+                    .allowsHitTesting(app.shownDay == nil)
+                    .accessibilityHidden(app.shownDay != nil)
+                if let day = app.shownDay {
+                    DayDetailView(day: day)
+                        // Keeps the day's card off the toolbar, as the desk's own cards are.
+                        .padding(.top, 12)
+                        .background(Color.tavaCanvas)
+                        .toolbar {
+                            ToolbarItem(placement: .navigation) {
+                                Button("Today", systemImage: "chevron.left") { app.shownDay = nil }
+                            }
+                        }
+                }
+            }
+        }
         #else
         NavigationStack { dashboard }
         #endif
@@ -30,20 +49,13 @@ struct TodayView: View {
         TimelineView(.periodic(from: Calendar.current.startOfDay(for: .now), by: 30)) { _ in
             let now = Date.now
             content(now: now)
-                .navigationSubtitle(now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                .navigationSubtitle(subtitle(now))
         }
-        .navigationTitle("Today")
+        .navigationTitle(title)
+        #if os(iOS)
         // Declared outside the timeline, whose content is rebuilt every half minute.
-        .navigationDestination(for: Date.self) { day in
-            #if os(macOS)
-            // Keeps the day's card off the toolbar, as the desk's own cards are.
-            DayDetailView(day: day)
-                .padding(.top, 12)
-                .background(Color.tavaCanvas)
-            #else
-            DayDetailView(day: day)
-            #endif
-        }
+        .navigationDestination(for: Date.self) { DayDetailView(day: $0) }
+        #endif
         .toolbar {
             ToolbarItem(placement: .tavaTrailing) {
                 Button("Metronome", systemImage: "metronome") {
@@ -73,6 +85,21 @@ struct TodayView: View {
         .sheet(item: $editing) { entry in
             EntryEditor(entry: entry)
         }
+    }
+
+    /// While a day covers the desk on the Mac, the window is titled for that day.
+    private var title: String {
+        #if os(macOS)
+        if let day = app.shownDay { return day.formatted(.dateTime.weekday(.wide).day().month(.wide)) }
+        #endif
+        return "Today"
+    }
+
+    private func subtitle(_ now: Date) -> String {
+        #if os(macOS)
+        if app.shownDay != nil { return "" }
+        #endif
+        return now.formatted(.dateTime.weekday(.wide).day().month(.wide))
     }
 
     private var goalSeconds: TimeInterval { Double(max(goalMinutes, 1)) * 60 }
@@ -107,7 +134,8 @@ struct TodayView: View {
             }
             .scrollIndicators(.never)
             // The sides give up width first, so the session keeps room in a small window.
-            .frame(minWidth: 250, idealWidth: 320, maxWidth: 320)
+            // The minimums are the cards' own: narrower, and they spill out of their column.
+            .frame(minWidth: 272, idealWidth: 320, maxWidth: 320)
             SessionDesk()
                 .frame(minWidth: 420)
                 .layoutPriority(1)
@@ -123,7 +151,7 @@ struct TodayView: View {
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.never)
-            .frame(minWidth: 240, idealWidth: 300, maxWidth: 300)
+            .frame(minWidth: 262, idealWidth: 300, maxWidth: 300)
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
@@ -307,12 +335,10 @@ private struct DayTile: View {
             .accessibilityValue(practiceDescription)
     }
 
-    /// On the Mac the window owns the path, so the day is put on it directly. A link here
-    /// stopped answering after going back.
     @ViewBuilder
     private var link: some View {
         #if os(macOS)
-        Button { app.todayPath = [day.day] } label: { tile }
+        Button { app.shownDay = day.day } label: { tile }
         #else
         NavigationLink(value: day.day) { tile }
         #endif

@@ -114,40 +114,11 @@ enum Timing {
     static func analyse(_ hits: [TimingHit], triplets: Bool = false) -> TimingResult? {
         guard hits.count >= minimumHits else { return nil }
         let grid = grid(for: hits, triplets: triplets)
-        // Where in the cell the hits gather, found on a circle so that a steady player near
-        // the half-way point is not split between two grid lines.
-        var x = 0.0, y = 0.0
-        for hit in hits {
-            let angle = 2 * Double.pi * hit.beat * Double(grid)
-            x += cos(angle)
-            y += sin(angle)
-        }
-        let cell = median(hits.map(\.msPerBeat).sorted()) / Double(grid)
-        // Round-off in sin/cos must not pick the direction for cancelling phases
-        // or flip a take exactly halfway between two lines from behind to ahead.
-        let tolerance = Double(hits.count) * 1e-12
         let centre: Double
         if let slowest = hits.map(\.msPerBeat).max(), hits.contains(where: { $0.msPerBeat != slowest }) {
-            // Across a tempo ramp the same lateness is a different share of the cell at each
-            // tempo, so a circle does not add up. Look for the lateness itself, in
-            // milliseconds, that the hits gather around most closely. Smaller offsets are
-            // tried first and win a tie.
-            let reach = Int((slowest / Double(grid)).rounded(.up))
-            var best = (cost: Double.infinity, offset: 0.0)
-            for step in 0...reach {
-                for candidate in step == 0 ? [0.0] : [Double(step) / 2, -Double(step) / 2] {
-                    let cost = deviations(hits, grid: grid, around: candidate)
-                        .reduce(0) { $0 + abs($1 - candidate) }
-                    if cost < best.cost - 1e-9 { best = (cost, candidate) }
-                }
-            }
-            centre = best.offset
-        } else if hypot(x, y) < tolerance {
-            centre = 0
-        } else if x < 0 && abs(y) < tolerance {
-            centre = cell / 2
+            centre = rampCentre(hits, grid: grid, slowestCell: slowest / Double(grid))
         } else {
-            centre = atan2(y, x) / (2 * .pi) * cell
+            centre = circularCentre(hits, grid: grid)
         }
         let all = deviations(hits, grid: grid, around: centre).sorted()
         let offset = median(all)
@@ -155,6 +126,75 @@ enum Timing {
         let spread = 1.4826 * median(all.map { abs($0 - offset) }.sorted())
         return TimingResult(
             hits: hits.count, grid: grid, offsetMs: offset, spreadMs: spread, score: score(spreadMs: spread))
+    }
+
+    /// At one tempo a circle keeps hits near the midpoint together.
+    private static func circularCentre(_ hits: [TimingHit], grid: Int) -> Double {
+        var x = 0.0, y = 0.0
+        for hit in hits {
+            let angle = 2 * Double.pi * hit.beat * Double(grid)
+            x += cos(angle)
+            y += sin(angle)
+        }
+        let cell = hits[0].msPerBeat / Double(grid)
+        let tolerance = Double(hits.count) * 1e-12
+        if hypot(x, y) < tolerance { return 0 }
+        if x < 0 && abs(y) < tolerance { return cell / 2 }
+        return atan2(y, x) / (2 * .pi) * cell
+    }
+
+    /// Across tempos, minimise the sum of distances to the nearest grid lines in ms.
+    /// Search both directions out to one slowest cell, at half-ms intervals.
+    private static func rampCentre(_ hits: [TimingHit], grid: Int, slowestCell: Double) -> Double {
+        let reach = Int((2 * slowestCell).rounded(.up))
+        let start = -Double(reach) / 2
+        let last = 2 * reach
+        var changes = [Double](repeating: 0, count: last + 1)
+        var slope = 0.0
+        // Each hit's distance is a triangle wave. It changes by ±0.5 ms per step,
+        // reversing at each grid line and midpoint. Accumulate just those turns
+        // instead of rescanning up to 6,000 hits for every candidate.
+        let placed = deviations(hits, grid: grid, around: start)
+        for (hit, position) in zip(hits, placed) {
+            let cell = hit.msPerBeat / Double(grid)
+            let delta = position - start
+            var change = delta > 0 ? 1.0 : -1.0
+            slope -= change / 2
+            // A half-cell in milliseconds is exactly 'cell' half-ms steps.
+            var turn = max(0, 2 * delta + (delta > 0 ? 0 : cell))
+            while turn < Double(last) {
+                // Split a turn between samples in proportion to the step on each side.
+                let index = Int(turn)
+                let fraction = turn - Double(index)
+                changes[index] += change * (1 - fraction)
+                changes[index + 1] += change * fraction
+                change = -change
+                turn += cell
+            }
+        }
+        // Only differences in cost matter. Integrate from a zero baseline.
+        var cost = 0.0
+        for index in 0..<last {
+            slope += changes[index]
+            changes[index] = cost
+            cost += slope
+        }
+        changes[last] = cost
+        // Try smaller offsets first, then positive before negative for exact ties.
+        let tolerance = Double(hits.count) * 1e-10
+        let halfway = Int(slowestCell.rounded(.up))
+        var best = reach
+        var nearest = reach
+        for step in 1...reach {
+            if changes[reach + step] < changes[best] - tolerance { best = reach + step }
+            if changes[reach - step] < changes[best] - tolerance { best = reach - step }
+            if step == halfway { nearest = best }
+        }
+        // A small tempo change can make a neighbouring line fit a fraction better
+        // and turn a near-zero offset into a whole note interval. Go beyond half
+        // a cell only if it saves more than one detector hop (2 ms) per hit.
+        if changes[nearest] - changes[best] <= 2 * Double(hits.count) + tolerance { best = nearest }
+        return Double(best - reach) / 2
     }
 
     static func score(spreadMs: Double) -> Int {

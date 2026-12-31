@@ -122,9 +122,14 @@ final class Metronome {
 
     func setSubdivision(_ value: Subdivision) {
         guard value != subdivision else { return }
+        let changedGrid = (subdivision == .triplet) != (value == .triplet)
         subdivision = value
         defaults.set(value.rawValue, forKey: "metronome.subdivision")
-        restartIfPlaying()
+        // End the take even in silence. Returning to playback-only may already
+        // have scheduled the new subdivision.
+        let previousSchedule = scheduleCount
+        if changedGrid { listener?.stop() }
+        if scheduleCount == previousSchedule { restartIfPlaying() }
     }
 
     // MARK: Tempo trainer

@@ -752,6 +752,31 @@ struct MetronomeTests {
         #expect(reports == [19, 32, 35])
     }
 
+    @Test func changingGridEndsTheTakeEvenBeforeTheNextHit() async throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        let listener = Listener(simulated: true)
+        var reports: [TimingResult] = []
+        await listener.start(with: m, report: { result, _ in reports.append(result) })
+        for i in 0..<19 { listener.add(TimingHit(beat: Double(i % 8) / 4, msPerBeat: 500)) }
+        m.setSubdivision(.sixteenth)
+        #expect(listener.isListening)
+        let before = m.scheduleCount
+        m.setSubdivision(.triplet)
+        #expect(!listener.isListening && listener.recent.isEmpty)
+        #expect(m.isPlaying && m.listener == nil)
+        #expect(m.scheduleCount == before + 1)
+        #expect(reports.map(\.hits) == [19])
+        #expect(reports.first?.grid == 4)
+        await listener.start(with: m, report: { result, _ in reports.append(result) })
+        for i in 0..<17 { listener.add(TimingHit(beat: Double(i % 6) / 3, msPerBeat: 500)) }
+        m.setSubdivision(.quarter)
+        #expect(!listener.isListening)
+        #expect(reports.map(\.grid) == [4, 3])
+        #expect(reports.map(\.hits) == [19, 17])
+    }
+
     @Test func aFullTimingWindowStillReportsOnlyEvery32Hits() async throws {
         let click = try OfflineClick()
         let listener = Listener(simulated: true)
@@ -2316,6 +2341,26 @@ struct TimingTests {
             loose += hits((0..<64).map { Double($0 % 16) / 4 }, lateMs: { _ in Double.random(in: -30...30, using: &random) }, bpm: bpm)
         }
         #expect(try #require(Timing.analyse(loose)).score < 50)
+    }
+
+    @Test func rampOffsetsBeyondHalfACellNeedClearEvidence() throws {
+        let beats = (0..<16).map { Double($0) / 4 }
+        for delay in [-60.0, 60.0] {
+            let fast = hits(beats, lateMs: { _ in delay }, bpm: 180)
+                + hits(beats, lateMs: { _ in delay }, bpm: 240)
+            let result = try #require(Timing.analyse(fast))
+            #expect(result.score == 100)
+            #expect(abs(result.offsetMs - delay) < 0.001)
+        }
+        // The preceding line is 125 ms away at 120 BPM, 124 ms at 121 BPM.
+        // That small difference must not turn two nearly on-time bars into 123 ms early.
+        let near = hits(beats, lateMs: { _ in 2 }, bpm: 120)
+            + hits(beats, lateMs: { _ in 1 }, bpm: 121)
+        #expect(abs(try #require(Timing.analyse(near)).offsetMs - 1.5) < 0.001)
+        // At twice the speed both signs are equivalent. Prefer positive on an exact tie.
+        let tie = hits(beats, lateMs: { _ in 62.5 }, bpm: 120)
+            + hits(beats, lateMs: { _ in 62.5 }, bpm: 240)
+        #expect(try #require(Timing.analyse(tie)).offsetMs == 62.5)
     }
 
     @Test func switchingTheClickToTripletsMidTakeDoesNotRejudgeWhatWasPlayed() {

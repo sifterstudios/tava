@@ -158,6 +158,7 @@ struct TodayView: View {
                 .padding(.bottom, Metric.large)
             }
             .scrollIndicators(.never)
+            .revealsOpenRows()
             .frame(minWidth: 240, idealWidth: 300, maxWidth: 300)
         }
         .padding(.horizontal, Metric.large)

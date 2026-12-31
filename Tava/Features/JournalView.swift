@@ -249,6 +249,9 @@ struct DayDetailView: View {
                 .sectionLabel()
             }
         }
+        .environment(\.reveal) { id in
+            withAnimation { proxy.scrollTo(id, anchor: .bottom) }
+        }
         .onChange(of: isLogging) {
             // The unfolded row ends with its buttons, which may be below the window's edge.
             guard isLogging else { return }

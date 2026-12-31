@@ -26,6 +26,7 @@ struct DashboardScrollView<Content: View>: View {
             // Solid ink charts ghost through a soft edge and swallow the status bar.
             .scrollEdgeEffectStyle(.hard, for: .top)
             #endif
+            .revealsOpenRows()
         }
         .background(Color.tavaGround)
     }

@@ -304,10 +304,28 @@ struct EntryEditFields: View {
 
 /// The practice entries of a day or a session as rows. A finished entry opens under its
 /// own row when chosen, and one is open at a time.
+extension EnvironmentValues {
+    /// Scrolls the enclosing page until the row with this id is wholly in view. Set by a
+    /// page with `revealsOpenRows()`.
+    @Entry var reveal: ((UUID) -> Void)? = nil
+}
+
+extension View {
+    /// Lets a row that unfolds inside this scrolling page bring its whole self into view.
+    func revealsOpenRows() -> some View {
+        ScrollViewReader { proxy in
+            environment(\.reveal) { id in
+                withAnimation { proxy.scrollTo(id, anchor: .bottom) }
+            }
+        }
+    }
+}
+
 struct EntryRows: View {
     let entries: [PracticeEntry]
     let now: Date
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reveal) private var reveal
     @State private var open: UUID?
 
     var body: some View {
@@ -330,6 +348,16 @@ struct EntryRows: View {
                     }
                 }
                 if index < entries.count - 1 { Rule() }
+            }
+            .id(entry.id)
+        }
+        .onChange(of: open) {
+            // An entry opened low on the page would end below its edge. Wait for the row
+            // to unfold, then bring its last line into view.
+            guard let open, let reveal else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                reveal(open)
             }
         }
     }

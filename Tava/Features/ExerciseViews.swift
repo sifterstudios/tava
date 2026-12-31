@@ -45,6 +45,9 @@ struct ExercisePicker: View {
                 .focused($isFieldFocused)
                 .padding(Metric.small)
                 .background(Color.tavaWell, in: Surface.well)
+                // The whole box takes the click, not only its line of text.
+                .contentShape(.rect)
+                .onTapGesture { isFieldFocused = true }
                 .padding(.horizontal, Metric.large)
                 .padding(.vertical, Metric.small)
             if isNew {
@@ -370,12 +373,21 @@ struct LibraryView: View {
                             .focused($isNewNameFocused)
                             .padding(Metric.small)
                             .background(Color.tavaWell, in: Surface.well)
+                            // The whole box takes the click, not only its line of text.
+                            .contentShape(.rect)
+                            .onTapGesture { isNewNameFocused = true }
                         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !name.isEmpty {
-                            NewExerciseRow(name: name, showsName: false) { _ in closeNew() }
+                        // One row of a fixed height, so the list never has to resize the
+                        // row as the name is typed.
+                        HStack(spacing: Metric.medium) {
+                            Button("Cancel") { closeNew() }
+                                .buttonStyle(.actionQuiet)
+                            if name.isEmpty {
+                                Spacer()
+                            } else {
+                                NewExerciseRow(name: name, showsName: false) { _ in closeNew() }
+                            }
                         }
-                        Button("Cancel") { closeNew() }
-                            .buttonStyle(.actionQuiet)
                     }
                     .padding(.vertical, Metric.small)
                     .id("new-exercise")

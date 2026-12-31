@@ -1,6 +1,46 @@
 import SwiftData
 import SwiftUI
 
+/// A free-practice chooser belongs to one pause. A later exercise or a resume on
+/// another device supersedes it, even if the same session is still on screen.
+struct FreePracticeChoice {
+    private let sessionID: UUID
+    private let entryID: UUID
+    private let elapsed: TimeInterval
+    private let resumeOnCancel: Bool
+
+    init?(
+        entry: PracticeEntry, in session: PracticeSession, context: ModelContext,
+        metronome: Metronome? = nil, now: Date = .now
+    ) {
+        guard session.modelContext != nil, !session.isDeleted, session.endedAt == nil,
+            PracticeStore.currentEntry(of: session) === entry, entry.plannedSeconds == nil
+        else { return nil }
+        sessionID = session.id
+        entryID = entry.id
+        resumeOnCancel = entry.isRunning
+        if resumeOnCancel { PracticeStore.pauseCurrent(in: session, context: context, now: now) }
+        elapsed = entry.accumulated
+        // Leave the click playing, but stop raising the recorded tempo while choosing.
+        if let metronome, metronome.trainer?.entryID == entryID { metronome.holdTempo() }
+    }
+
+    func isCurrent(in session: PracticeSession?) -> Bool {
+        guard let session, session.modelContext != nil, !session.isDeleted, session.endedAt == nil,
+            session.id == sessionID, let entry = PracticeStore.currentEntry(of: session)
+        else { return false }
+        return entry.id == entryID && !entry.isRunning && entry.plannedSeconds == nil && entry.accumulated == elapsed
+    }
+
+    func cancel(in session: PracticeSession?, now: Date = .now) {
+        guard resumeOnCancel, let session, isCurrent(in: session),
+            let entry = PracticeStore.currentEntry(of: session), let context = session.modelContext
+        else { return }
+        PracticeStore.resume(entry, now: now)
+        context.saveJournal()
+    }
+}
+
 /// The running practice session: pick an exercise, watch the clock, set the tempo.
 struct SessionView: View {
     @Environment(\.modelContext) private var context
@@ -14,8 +54,7 @@ struct SessionView: View {
     @Environment(\.verticalSizeClass) private var verticalClass
     @State private var isLandscapeWide = false
     @State private var isPickerPresented = false
-    /// The entry whose clock was stopped when Next opened the chooser.
-    @State private var pausedToChoose: UUID?
+    @State private var freeChoice: FreePracticeChoice?
     @State private var summary: SessionSummary?
     @State private var finishedCount = 0
 
@@ -50,6 +89,9 @@ struct SessionView: View {
         .onChange(of: sessionTempo, initial: true) { _, tempo in
             metronome.followSessionTempo(tempo?.bpm, entryID: tempo?.id)
         }
+        .onChange(of: freeChoice?.isCurrent(in: session)) { _, current in
+            if current == false { closeChooser() }
+        }
         .onDisappear {
             Platform.keepScreenAwake(false)
         }
@@ -71,7 +113,6 @@ struct SessionView: View {
                             onCancel: isFirst ? nil : { cancelChoosing() }
                         ) { exercise in
                             start(exercise)
-                            isPickerPresented = false
                         }
                         // A column on a tablet, not a list as wide as the screen.
                         .frame(maxWidth: 720)
@@ -126,7 +167,7 @@ struct SessionView: View {
             if let session {
                 let isFirst = session.sortedEntries.isEmpty
                 if !isFirst {
-                    // Stays up while choosing what's next: the session is still running.
+                    // The clock stays visible while choosing and shows only played time.
                     HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
                         TimelineView(.periodic(from: .now, by: 1)) { timeline in
                             Text(Format.clock(session.elapsed(at: timeline.date)))
@@ -151,7 +192,6 @@ struct SessionView: View {
                         onCancel: { isFirst ? finishSession() : cancelChoosing() }
                     ) { exercise in
                         start(exercise)
-                        isPickerPresented = false
                     }
                 } else {
                     sessionBody(session)
@@ -162,7 +202,7 @@ struct SessionView: View {
             // Practise now in Library can make the choice while this picker is offscreen.
             // Leave it open when an automatic routine simply advances to its next step.
             if let session, let current = PracticeStore.currentEntry(of: session), current.plannedSeconds == nil {
-                isPickerPresented = false
+                closeChooser()
             }
         }
     }
@@ -276,33 +316,41 @@ struct SessionView: View {
             PracticeStore.advanceRoutine(session, context: context)
             finishedCount += 1
         } else {
-            // The exercise is over when Next is pressed: its clock stops while the next one
-            // is chosen, and starts again only if choosing is cancelled.
-            if entry.isRunning {
-                PracticeStore.pauseCurrent(in: session, context: context)
-                pausedToChoose = entry.id
-            }
+            guard let choice = FreePracticeChoice(
+                entry: entry, in: session, context: context, metronome: metronome)
+            else { return }
+            freeChoice = choice
             isPickerPresented = true
         }
     }
 
-    private func cancelChoosing() {
+    private func closeChooser() {
         isPickerPresented = false
-        if let session, let entry = PracticeStore.currentEntry(of: session), entry.id == pausedToChoose {
-            PracticeStore.resume(entry)
-            context.saveJournal()
-        }
-        pausedToChoose = nil
+        freeChoice = nil
+    }
+
+    private func cancelChoosing() {
+        freeChoice?.cancel(in: session)
+        closeChooser()
     }
 
     private func start(_ exercise: Exercise) {
-        guard let session else { return }
+        defer { closeChooser() }
+        guard let session, session.modelContext != nil, !session.isDeleted, session.endedAt == nil,
+            isPickerPresented || session.sortedEntries.isEmpty, freeChoice?.isCurrent(in: session) != false,
+            exercise.modelContext != nil, !exercise.isDeleted, !exercise.isArchived
+        else { return }
         metronome.updateTrainer()
         PracticeStore.startEntry(for: exercise, in: session, context: context)
         finishedCount += 1
     }
 
     private func finishSession() {
+        guard freeChoice?.isCurrent(in: session) != false else {
+            closeChooser()
+            return
+        }
+        closeChooser()
         metronome.stop()
         if let session {
             if PracticeStore.finishSession(session, context: context) {

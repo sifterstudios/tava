@@ -368,6 +368,70 @@ struct PracticeStoreTests {
         #expect(entry.elapsed(at: start.addingTimeInterval(9999)) == 160)
     }
 
+    @Test func choosingTheNextExerciseDoesNotLogTheGap() throws {
+        let session = PracticeStore.startSession(in: context, now: start)
+        let first = PracticeStore.startEntry(for: exercise("A"), in: session, context: context, now: start)
+        let choice = try #require(FreePracticeChoice(
+            entry: first, in: session, context: context, now: start.addingTimeInterval(14)))
+        let picked = start.addingTimeInterval(19)
+        #expect(session.elapsed(at: picked) == 14)
+        let activity = try #require(SessionActivity.state(for: session, now: picked))
+        #expect(activity.runningSince == nil)
+        #expect(activity.pausedElapsed == 14)
+        let second = PracticeStore.startEntry(for: exercise("B"), in: session, context: context, now: picked)
+        #expect(first.isFinished && first.accumulated == 14)
+        #expect(!choice.isCurrent(in: session))
+        PracticeStore.pauseCurrent(in: session, context: context, now: start.addingTimeInterval(29))
+        choice.cancel(in: session, now: start.addingTimeInterval(30))
+        #expect(!second.isRunning)
+        #expect(session.elapsed(at: start.addingTimeInterval(35)) == 24)
+        #expect(PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(35)))
+        let summary = SessionSummary(session: session)
+        #expect(summary.seconds == 24)
+        #expect(summary.lines.map(\.seconds) == [14, 10])
+    }
+
+    @Test func cancellingNextResumesOnlyTheClockThatNextPaused() throws {
+        let session = PracticeStore.startSession(in: context, now: start)
+        let entry = PracticeStore.startEntry(for: exercise(), in: session, context: context, now: start)
+        let choice = try #require(FreePracticeChoice(
+            entry: entry, in: session, context: context, now: start.addingTimeInterval(14)))
+        choice.cancel(in: session, now: start.addingTimeInterval(19))
+        #expect(entry.isRunning)
+        #expect(!context.hasChanges)
+        let later = start.addingTimeInterval(30)
+        #expect(entry.elapsed(at: later) == 25)
+        #expect(SessionActivity.state(for: session, now: later)?.runningSince == start.addingTimeInterval(5))
+
+        PracticeStore.pauseCurrent(in: session, context: context, now: later)
+        // A resume and subsequent pause elsewhere invalidates the original choice.
+        #expect(!choice.isCurrent(in: session))
+        choice.cancel(in: session, now: start.addingTimeInterval(31))
+        #expect(!entry.isRunning)
+        let alreadyPaused = try #require(FreePracticeChoice(
+            entry: entry, in: session, context: context, now: start.addingTimeInterval(32)))
+        alreadyPaused.cancel(in: session, now: start.addingTimeInterval(40))
+        #expect(!entry.isRunning)
+        #expect(entry.accumulated == 25)
+    }
+
+    @Test func finishingFromTheChooserAfterReopeningKeepsOnlyPlayedTime() throws {
+        let session = PracticeStore.startSession(in: context, now: start)
+        let entry = PracticeStore.startEntry(for: exercise(), in: session, context: context, now: start)
+        _ = try #require(FreePracticeChoice(
+            entry: entry, in: session, context: context, now: start.addingTimeInterval(14)))
+        let reopened = ModelContext(container)
+        let saved = try #require(PracticeStore.activeSession(in: reopened))
+        let later = start.addingTimeInterval(3600)
+        #expect(saved.elapsed(at: later) == 14)
+        #expect(PracticeStore.currentEntry(of: saved)?.isRunning == false)
+        #expect(PracticeStore.finishSession(saved, context: reopened, now: later))
+        let summary = SessionSummary(session: saved)
+        #expect(summary.seconds == 14)
+        #expect(summary.lines.first?.seconds == 14)
+        #expect(SessionActivity.state(for: saved, now: later) == nil)
+    }
+
     @Test func pausingTwiceDoesNotCountTimeTwice() {
         let session = PracticeStore.startSession(in: context, now: start)
         let entry = PracticeStore.startEntry(for: exercise(), in: session, context: context, now: start)
@@ -984,6 +1048,28 @@ struct MetronomeTests {
         try click.render(1)
         m.updateTrainer()
         #expect(m.bpm == 120 + step)
+    }
+
+    @Test func nextHoldsTheLastPlayedTempoWhileChoosing() throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        let container = AppContainer.inMemory()
+        let context = container.mainContext
+        let exercise = Exercise(name: "Roll", category: .rudiments)
+        context.insert(exercise)
+        let session = PracticeStore.startSession(in: context)
+        let entry = PracticeStore.startEntry(for: exercise, in: session, context: context)
+        entry.bpm = 120
+        m.startTrainer(to: 140, step: 5, bars: 1, entry: entry)
+        try click.render(44100 + 100)
+        _ = try #require(FreePracticeChoice(entry: entry, in: session, context: context, metronome: m))
+        #expect(entry.bpm == 125)
+        #expect(m.isPlaying && m.trainer == nil)
+        try click.render(44100 * 3)
+        m.updateTrainer()
+        #expect(entry.bpm == 125)
+        #expect(!entry.isRunning)
     }
 
     @Test func advancingToAnUnplayedExerciseStopsTheClickAndTrainer() throws {

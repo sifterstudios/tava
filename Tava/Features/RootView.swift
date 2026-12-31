@@ -94,10 +94,17 @@ struct SessionAccessory: View {
             app.showSession()
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "record.circle")
-                    .foregroundStyle(Color.tavaLive)
-                    .symbolEffect(.pulse)
-                Text(PracticeStore.currentEntry(of: session)?.exerciseName ?? "Practice in progress")
+                let entry = PracticeStore.currentEntry(of: session)
+                if entry?.isRunning == true {
+                    Image(systemName: "record.circle")
+                        .foregroundStyle(Color.tavaLive)
+                        .symbolEffect(.pulse)
+                        .accessibilityLabel("Running")
+                } else {
+                    Image(systemName: "pause.circle")
+                        .accessibilityLabel("Paused")
+                }
+                Text(entry?.exerciseName ?? "Practice in progress")
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                 Spacer()
@@ -112,7 +119,7 @@ struct SessionAccessory: View {
         }
         .buttonStyle(.plain)
         .tavaContentStyle()
-        .accessibilityHint("Opens the running session")
+        .accessibilityHint("Opens the session")
     }
 }
 

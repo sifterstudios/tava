@@ -17,6 +17,8 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Tava reads how long you slept, to show whether sleep changes how you play. It reads nothing else.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Tava uses your location to add the day's weather to your practice journal.</string>
 	<key>NSSupportsLiveActivities</key>

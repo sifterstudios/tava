@@ -1,7 +1,8 @@
 # Experience stories
 
-Tava is a practice journal for a drummer who practises several hours most days and wants to
-see that the hours lead somewhere. Each story has an ID used in tests and pull requests.
+Tava is a practice coach for drummers, and only for drummers. It is for someone who practises
+several hours most days and wants to see that the hours lead somewhere, what helps, and what to
+play next. Each story has an ID used in tests and pull requests.
 
 Assumptions are marked (assumption). They come from the first brief, not from watching anyone
 use the app.
@@ -25,8 +26,8 @@ working on, and not touch the phone again until I change exercise.
 
 ## S2. Check in on the day in a few seconds
 
-I don't want to write a diary. I want one tap for how I felt and to have the weather filled
-in for me, so I can later see whether either makes a difference.
+I don't want to write a diary. I want one tap for how I felt and to have the weather and my
+sleep filled in for me, so I can later see whether any of it makes a difference (S17).
 
 - Today shows five faces, from Rough to Great. One tap saves it; tapping the same face again
   clears it.
@@ -45,9 +46,7 @@ After a few weeks I want to see where my time went and whether my tempos are goi
   month, three months or year.
 - "Where the time went" splits the time by category, largest first.
 - "Tempo" shows the best tempo per day for one exercise, with its target as a dashed line.
-- "How you felt" and "Weather" show the average practice time and average rating for days
-  with each mood and each kind of weather. With under 14 days of check-ins the card says the
-  numbers are still thin.
+- What helps and what is neglected are in S16 and S17.
 - Each exercise in the Library has its own tempo chart and history.
 
 ## S4. Keep a library of what I practise
@@ -77,8 +76,10 @@ After a few weeks I want to see where my time went and whether my tempos are goi
 - Is one tap for "Next" enough at the kit, or does it need larger targets or a foot pedal or
   headphone-button shortcut? (assumption: on-screen buttons are enough)
 - Are five moods the right grain, or would three be quicker? (assumption: five)
-- Do sleep and energy belong in the check-in? The first brief asked only for how the day felt
-  and the weather, so they are left out.
+- Is "form" a number a drummer trusts? It mixes ratings, tempo and timing. (assumption: yes,
+  as long as the card says what it is made of)
+- Is an even spread over the eight areas what a drummer means by all-round? A jazz player and
+  a metal player would weigh them differently. (assumption: even, for now)
 
 ## S7. Practise a planned routine
 
@@ -173,3 +174,51 @@ about the clock.
   Command-comma.
 - In another section a bar along the bottom shows the running session and leads back to it.
 - There is no Lock Screen timer, widget or haptics on the Mac.
+
+## S16. See my drumming all round
+
+I want to know what I am strong at and what I keep avoiding, without doing the sums myself.
+
+- Insights shows a wheel with eight spokes: rudiments, technique, grooves, fills,
+  independence, reading, songs and improvisation. A spoke reaches further out the more time
+  the area got in the period and the better it went. There are no grades.
+- "Better" comes from my ratings, my timing where Tava has listened, and how close my tempo
+  is to the targets I set. An area I practise but never rate sits in the middle.
+- Under the wheel it names my strongest area and up to three thin ones.
+- With under an hour of practice in the period the card says so instead of drawing a wheel.
+- VoiceOver reads each area with its level out of 100.
+
+## S17. Know what helps
+
+- The check-in holds last night's sleep next to mood and weather. On iPhone and iPad I can
+  let Tava read sleep from Health; it then fills in every night by itself, also for the last
+  three months. Without Health data I can pick the hours by hand, on any device.
+- Tava asks for nothing in Health but sleep, and only when I choose "Read from Health". If
+  Health cannot be read the card says so, which is not the same as Health holding no sleep.
+- Sleep stays on the device it was read or entered on. It is not part of the journal that
+  syncs through iCloud and is left out of device backups, because health data may not be
+  stored in iCloud. So the Mac only knows the nights I enter there. The export includes it.
+- Insights has one list, "What affects your playing": sleep, mood, time of day, days off and
+  weather. Each compares my form on the days of one kind with the others.
+- Form is 0 to 100 for a day: my ratings, my timing, and my tempo against my own earlier
+  best. The card says so.
+- A line says "You play best …" only when both sides have at least four days and differ by
+  six points or more. Otherwise it says there is no clear difference, or that it needs more
+  days, or what to turn on.
+- The clearest differences come first.
+
+## S18. Be told what to practise next
+
+- Today shows up to three exercises under "Practise next", each with the reason, and one tap
+  starts timing it.
+- The reasons: an area that got under a twentieth of my time in four weeks; an exercise
+  within 8% of its target tempo; one whose timing is the loosest lately; one with no new best
+  in three sessions; one I used to play and have left for two weeks.
+- With under three days of practice there are no suggestions. These are fixed rules, with no
+  chat and no generated text.
+
+## S19. A library for drummers
+
+- The Library can add the 40 standard rudiments in one tap, each with its sticking. Ones I
+  already have, by name, are skipped.
+- An exercise's notes, such as the sticking, show under its name while I play it.

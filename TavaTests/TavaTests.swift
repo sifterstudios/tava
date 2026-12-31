@@ -143,47 +143,6 @@ struct StatsTests {
         #expect(series.map(\.bpm) == [100, 110])
         #expect(series.map(\.day) == [1, 2].map { calendar.startOfDay(for: date($0)) })
     }
-
-    @Test func moodBreakdownAveragesOverDaysIncludingRestDays() {
-        let days = [
-            DaySample(day: date(1), mood: 4),
-            DaySample(day: date(2), mood: 4),
-            DaySample(day: date(3), mood: 2),
-            DaySample(day: date(4), mood: nil),
-        ]
-        let rows = Stats.moodBreakdown(
-            [
-                sample(day: 1, minutes: 60, rating: 5),
-                sample(day: 1, minutes: 30, rating: 4),
-                sample(day: 3, minutes: 20),
-                sample(day: 4, minutes: 500, rating: 1),
-            ], days: days, calendar: calendar)
-        #expect(rows.map(\.key) == [2, 4])
-        #expect(rows[0].days == 1)
-        #expect(rows[0].averageMinutes == 20)
-        #expect(rows[0].averageRating == nil)
-        #expect(rows[1].days == 2)
-        #expect(rows[1].averageMinutes == 45)
-        #expect(rows[1].averageRating == 4.5)
-    }
-
-    @Test func weatherBreakdownSortsByAverageTime() {
-        let days = [
-            DaySample(day: date(1), weather: .rain),
-            DaySample(day: date(2), weather: .clear),
-        ]
-        let rows = Stats.weatherBreakdown(
-            [sample(day: 1, minutes: 90), sample(day: 2, minutes: 30)], days: days, calendar: calendar)
-        #expect(rows.map(\.key) == [.rain, .clear])
-    }
-
-    @Test func duplicateDayLogsCountAsOneDay() {
-        let days = [DaySample(day: date(1), mood: 3), DaySample(day: date(1, hour: 0), mood: 3)]
-        let rows = Stats.moodBreakdown([sample(day: 1, minutes: 30)], days: days, calendar: calendar)
-        #expect(rows.count == 1)
-        #expect(rows[0].days == 1)
-        #expect(rows[0].averageMinutes == 30)
-    }
 }
 
 @MainActor
@@ -489,7 +448,6 @@ struct PracticeStoreTests {
         #expect(PracticeStore.dayLog(for: start, in: context, calendar: calendar) === latest)
         let resolved = PracticeStore.latestLogs([latest, old], calendar: calendar)
         #expect(resolved.map(\.weather) == [.rain])
-        #expect(Stats.moodBreakdown([], days: resolved.map(\.sample), calendar: calendar).isEmpty)
         latest.weather = nil
         #expect(PracticeStore.latestLogs([old, latest], calendar: calendar).isEmpty)
     }
@@ -510,12 +468,17 @@ struct PracticeStoreTests {
 
     @Test func exportIncludesEverything() throws {
         let paradiddle = exercise()
-        PracticeStore.logPast(
+        let entry = PracticeStore.logPast(
             exercise: paradiddle, start: start, minutes: 10, bpm: 120, rating: 3, context: context)
-        PracticeStore.dayLogForEditing(start, in: context, calendar: calendar).weather = .snow
+        entry.timingScore = 89
+        entry.timingOffsetMs = -2.5
+        entry.timingSpreadMs = 4.75
+        entry.timingHits = 24
+        let day = PracticeStore.dayLogForEditing(start, in: context, calendar: calendar)
+        day.weather = .snow
         try context.save()
 
-        let export = try JournalExport(context: context, now: start)
+        let export = try JournalExport(context: context, sleep: ["2026-03-01": 7.5], now: start)
         #expect(export.exercises.map(\.name) == ["Paradiddle"])
         #expect(export.entries.first?.seconds == 600)
         #expect(export.entries.first?.exerciseID == paradiddle.id)
@@ -527,6 +490,12 @@ struct PracticeStoreTests {
         let decoded = try decoder.decode(JournalExport.self, from: Data(contentsOf: url))
         #expect(decoded.entries.count == 1)
         #expect(decoded.entries.first?.bpm == 120)
+        #expect(decoded.entries.first?.timingScore == 89)
+        #expect(decoded.entries.first?.timingOffsetMs == -2.5)
+        #expect(decoded.entries.first?.timingSpreadMs == 4.75)
+        #expect(decoded.entries.first?.timingHits == 24)
+        #expect(decoded.sleep == ["2026-03-01": 7.5])
+        #expect(try JournalExport(context: context, now: start).sleep == nil)
     }
 
     @Test func exportPreservesSessionsAndUnfinishedTimers() throws {
@@ -549,7 +518,10 @@ struct PracticeStoreTests {
     }
 
     @Test func demoDataFillsEveryScreen() throws {
-        DemoData.seed(into: context, now: start, calendar: calendar)
+        let sleep = SleepProvider(url: nil)
+        DemoData.seed(into: context, sleep: sleep, now: start, calendar: calendar)
+        #expect(sleep.nights.count == 75)
+        #expect(!sleep.storageFailed)
         #expect(try context.fetch(FetchDescriptor<Exercise>()).count == PracticeStore.starterExercises.count)
         #expect(try context.fetch(FetchDescriptor<DayLog>()).count == 75)
         #expect(try context.fetch(FetchDescriptor<PracticeEntry>()).count > 100)
@@ -1753,5 +1725,379 @@ struct DashboardTests {
         // The Mac has no Dynamic Type, so the minimum width does not grow there.
         #expect(usesColumns(width: 820, sizeClass: .regular, typeSize: .accessibility1) == false)
         #endif
+    }
+}
+
+@MainActor
+struct CoachTests {
+    private func info(_ id: UUID, _ name: String = "x", _ category: ExerciseCategory = .rudiments, target: Int? = nil) -> ExerciseInfo {
+        ExerciseInfo(id: id, name: name, category: category, targetBPM: target)
+    }
+
+    // S16
+    @Test func theWheelNeedsAnHourOfPractice() {
+        #expect(Coach.wheel([sample(day: 1, minutes: 59)], exercises: []) == nil)
+        #expect(Coach.wheel([sample(day: 1, minutes: 60)], exercises: []) != nil)
+        // Warm-up is time, not a skill.
+        #expect(Coach.wheel([sample(day: 1, minutes: 90, category: .warmup)], exercises: []) == nil)
+    }
+
+    @Test func aSpokeReachesFurtherWithMoreTimeAndBetterResults() throws {
+        let wheel = try #require(Coach.wheel(
+            [
+                sample(day: 1, minutes: 60, category: .rudiments, rating: 5),
+                sample(day: 1, minutes: 60, category: .grooves, rating: 1),
+                sample(day: 2, minutes: 60, category: .fills),
+                sample(day: 2, minutes: 6, category: .reading, rating: 5),
+            ], exercises: []))
+        func level(_ area: ExerciseCategory) -> Double { wheel.areas.first { $0.category == area }!.level }
+        #expect(wheel.areas.map(\.category) == ExerciseCategory.skillAreas)
+        #expect(level(.rudiments) == 1)
+        #expect(level(.grooves) == 0.5)
+        #expect(level(.fills) == 0.75)
+        #expect(level(.reading) < level(.grooves))
+        #expect(level(.independence) == 0)
+        #expect(wheel.strongest == .rudiments)
+        #expect(wheel.thinnest.count == 3)
+        #expect(!wheel.thinnest.contains(.rudiments))
+    }
+
+    @Test func changingCategoryDoesNotMovePastTemposToAnotherSpoke() throws {
+        let id = UUID()
+        let wheel = try #require(Coach.wheel(
+            [sample(day: 1, minutes: 30, exercise: id, bpm: 150),
+             sample(day: 2, minutes: 30, category: .grooves, exercise: id, bpm: 75)],
+            exercises: [info(id, "Roll", .grooves, target: 150)]))
+        #expect(wheel.areas.first { $0.category == .rudiments }?.quality == 1)
+        #expect(wheel.areas.first { $0.category == .grooves }?.quality == 0.5)
+    }
+
+    @Test func tempoAgainstTheTargetCountsTowardsTheSpoke() throws {
+        let near = UUID(), far = UUID()
+        let wheel = try #require(Coach.wheel(
+            [
+                sample(day: 1, minutes: 60, category: .rudiments, exercise: near, bpm: 150),
+                sample(day: 1, minutes: 60, category: .grooves, exercise: far, bpm: 50),
+            ],
+            exercises: [info(near, target: 150), info(far, "y", .grooves, target: 100)]))
+        #expect(wheel.areas.first { $0.category == .rudiments }?.quality == 1)
+        #expect(wheel.areas.first { $0.category == .grooves }?.quality == 0.5)
+    }
+
+    // S17
+    @Test func formComesFromRatingsTimingAndTempoAgainstTheEarlierBest() {
+        let id = UUID()
+        let points = Coach.form([
+            sample(day: 1, minutes: 10, exercise: id, bpm: 100),
+            sample(day: 2, minutes: 10, exercise: id, bpm: 90),
+            sample(day: 3, minutes: 10, exercise: id, bpm: 120, rating: 3),
+            sample(day: 4, minutes: 10, rating: 5),
+            EntrySample(start: date(5), seconds: 600, category: .grooves, name: "x", timing: 70),
+            sample(day: 6, minutes: 10),
+        ])
+        // The first tempo has nothing to compare with, and an unrated entry says nothing.
+        #expect(points.map { ($0.value * 10).rounded() / 10 } == [50, 75, 100, 70])
+    }
+
+    private func nights(_ hours: [Double], ratings: [Int]) -> ([EntrySample], [DaySample]) {
+        let entries = ratings.enumerated().map { sample(day: $0.offset * 2 + 1, minutes: 30, rating: $0.element) }
+        let days = hours.enumerated().map { DaySample(day: date($0.offset * 2 + 1), sleepHours: $0.element) }
+        return (entries, days)
+    }
+
+    @Test func sleepIsCalledOutWhenBothSidesHaveFourDaysAndDiffer() throws {
+        let (entries, days) = nights([8, 8, 7.5, 7, 6, 6, 5.5, 5], ratings: [5, 5, 4, 5, 2, 3, 2, 2])
+        let effects = Coach.factors(entries, days: days, calendar: calendar)
+        let sleep = try #require(effects.first)
+        #expect(sleep.kind == .sleep)
+        #expect(sleep.isClear)
+        #expect(sleep.groups.map(\.label) == ["after 7 h of sleep or more", "after less than 7 h of sleep"])
+        #expect(sleep.groups.map(\.days) == [4, 4])
+        #expect(FactorsCard.verdict(sleep) == "You play best after 7 h of sleep or more.")
+        // Every one of these days follows a day off, so there is nothing to compare.
+        let rest = try #require(effects.first { $0.kind == .rest })
+        #expect(!rest.canCompare)
+        #expect(FactorsCard.verdict(rest) == "Not enough days to compare yet.")
+        #expect(FactorsCard.verdict(try #require(effects.first { $0.kind == .mood })) == "Tap how the day feels on Today, and this fills in.")
+    }
+
+    @Test func aSmallDifferenceIsNotCalledADifference() throws {
+        let (entries, days) = nights([8, 8, 8, 7.5, 7, 6, 6, 6, 5.5, 5], ratings: [4, 4, 4, 4, 4, 4, 4, 4, 4, 3])
+        let sleep = try #require(Coach.factors(entries, days: days, calendar: calendar).first { $0.kind == .sleep })
+        #expect(sleep.canCompare)
+        #expect(!sleep.isClear)
+        #expect(FactorsCard.verdict(sleep) == "No clear difference so far.")
+    }
+
+    @Test func threeDaysOnOneSideIsTooFew() throws {
+        let (entries, days) = nights([8, 8, 8, 8, 5, 5, 5], ratings: [5, 5, 5, 5, 1, 1, 1])
+        let sleep = try #require(Coach.factors(entries, days: days, calendar: calendar).first { $0.kind == .sleep })
+        #expect(!sleep.canCompare)
+        #expect(sleep.days == 7)
+    }
+
+    @Test func moodAndWeatherCompareDistinctDaysAtTheSixPointBoundary() throws {
+        let entries = (1...8).map { day in
+            EntrySample(start: date(day), seconds: 600, category: .fills, name: "x", timing: day <= 4 ? 76 : 70)
+        }
+        let days = (1...8).map { day in
+            DaySample(day: date(day), mood: day <= 4 ? 4 : 3, weather: day <= 4 ? .rain : .clear)
+        }
+        let effects = Coach.factors(entries + entries, days: days, calendar: calendar)
+        let mood = try #require(effects.first { $0.kind == .mood })
+        let weather = try #require(effects.first { $0.kind == .weather })
+        #expect(mood.groups.map(\.days) == [4, 4])
+        #expect(FactorsCard.verdict(mood) == "You play best on days you feel good.")
+        #expect(FactorsCard.verdict(weather) == "You play best in grey or wet weather.")
+    }
+
+    @Test func equallyGoodTimesOfDayAreBothNamed() throws {
+        let entries = (1...4).flatMap { day in
+            [8, 14, 20].map { hour in
+                EntrySample(start: date(day, hour: hour), seconds: 120, category: .fills, name: "x", rating: hour == 20 ? 1 : 5)
+            }
+        }
+        let time = try #require(Coach.factors(entries, days: [], calendar: calendar).first { $0.kind == .timeOfDay })
+        #expect(time.days == 4)
+        #expect(FactorsCard.verdict(time) == "You play best in the afternoon and in the morning.")
+    }
+
+    @Test func timeOfDayAndDaysOffAreReadFromThePracticeItself() throws {
+        var entries: [EntrySample] = []
+        // Mornings on days 1 to 4, evenings on days 6, 8, 10 and 12.
+        for day in 1...4 {
+            entries.append(EntrySample(start: date(day, hour: 8), seconds: 1800, category: .grooves, name: "x", rating: 5))
+        }
+        for day in [6, 8, 10, 12] {
+            entries.append(EntrySample(start: date(day, hour: 20), seconds: 1800, category: .grooves, name: "x", rating: 2))
+        }
+        let effects = Coach.factors(entries, days: [], calendar: calendar)
+        let time = try #require(effects.first { $0.kind == .timeOfDay })
+        #expect(time.groups.map(\.label) == ["in the morning", "in the evening"])
+        #expect(time.isClear)
+        let rest = try #require(effects.first { $0.kind == .rest })
+        // Day 1 has no day before it to judge by, which leaves three days after practising:
+        // one short of enough to compare.
+        #expect(rest.groups.map(\.label) == ["after a day off"])
+        #expect(rest.days == 7)
+        #expect(!rest.canCompare)
+    }
+
+    // S18
+    @Test func thereAreNoSuggestionsFromTwoDaysOfPractice() {
+        let id = UUID()
+        let entries = [sample(day: 1, minutes: 30, exercise: id), sample(day: 2, minutes: 30, exercise: id)]
+        #expect(Coach.suggestions(entries, exercises: [info(id), info(UUID(), "r", .reading)], now: date(3), calendar: calendar).isEmpty)
+    }
+
+    @Test func aNeglectedAreaIsSuggestedWithItsLeastRecentExercise() throws {
+        let roll = UUID(), old = UUID(), newer = UUID()
+        let entries = [
+            sample(day: 1, minutes: 30, exercise: roll), sample(day: 2, minutes: 30, exercise: roll),
+            sample(day: 3, minutes: 30, exercise: roll),
+            EntrySample(start: date(1, month: 1), seconds: 600, category: .reading, exerciseID: newer, name: "b"),
+        ]
+        let suggestions = Coach.suggestions(
+            entries,
+            exercises: [info(roll, "Roll"), info(old, "Syncopation", .reading), info(newer, "Etude", .reading)],
+            now: date(4), calendar: calendar)
+        let first = try #require(suggestions.first)
+        #expect(first.kind == .neglected)
+        #expect(first.exerciseID == old)
+        #expect(first.reason == "No reading in four weeks")
+    }
+
+    @Test func tempoRulesPickNearTargetStalledAndForgotten() {
+        let near = UUID(), stalled = UUID(), forgotten = UUID(), archived = UUID()
+        var entries = [
+            sample(day: 20, minutes: 20, exercise: near, bpm: 150),
+            EntrySample(start: date(1, month: 2), seconds: 3600, category: .rudiments, exerciseID: forgotten, name: "f"),
+            EntrySample(start: date(1, month: 2), seconds: 3600, category: .rudiments, exerciseID: archived, name: "a"),
+        ]
+        for (day, bpm) in [(10, 100), (12, 104), (14, 104), (16, 102), (18, 104)] {
+            entries.append(sample(day: day, minutes: 20, exercise: stalled, bpm: bpm))
+        }
+        var gone = info(archived, "Archived")
+        gone.isArchived = true
+        let suggestions = Coach.suggestions(
+            entries,
+            exercises: [info(near, "Paradiddle", target: 160), info(stalled, "Shuffle"), info(forgotten, "Flam"), gone],
+            now: date(21), calendar: calendar)
+        #expect(suggestions.map(\.kind) == [.nearTarget, .stalled, .forgotten])
+        #expect(suggestions.map(\.reason) == [
+            "10 BPM from your target of 160",
+            "No new best in three sessions. Start at 95 BPM and build up.",
+            "Not played for 48 days",
+        ])
+    }
+
+    @Test func stalledCountsDistinctSessionsEvenOnTheSameDay() throws {
+        let context = ModelContext(AppContainer.inMemory())
+        let roll = Exercise(name: "Roll", category: .rudiments)
+        context.insert(roll)
+        let entries = [(1, 9), (2, 9), (3, 9), (3, 16)].map { day, hour in
+            PracticeStore.logPast(
+                exercise: roll, start: date(day, hour: hour), minutes: 10, bpm: 100, rating: nil, context: context)
+        }
+        func stalled() -> Bool {
+            Coach.suggestions(
+                entries.map { $0.sample(at: date(4)) }, exercises: [roll.info], now: date(4), calendar: calendar
+            ).contains { $0.kind == .stalled }
+        }
+        #expect(stalled())
+        // Two stretches of the same exercise in a single session count once.
+        entries[3].session = entries[2].session
+        #expect(!stalled())
+    }
+
+    @Test func aBriefVisitToAnAreaCountsInTheReason() {
+        let entries = (1...3).map { sample(day: $0, minutes: 30) } + [sample(day: 2, minutes: 0.5, category: .reading)]
+        let suggestions = Coach.suggestions(
+            entries, exercises: [info(UUID(), "Etude", .reading)], now: date(3), calendar: calendar)
+        #expect(suggestions.first?.reason == "Only 30s of reading in four weeks")
+    }
+
+    @Test func looseTimingIsSuggestedWithASlowerTempo() throws {
+        let id = UUID()
+        let entries = (1...3).map {
+            EntrySample(start: date($0), seconds: 600, category: .rudiments, exerciseID: id, name: "x", bpm: 120, timing: 40)
+        }
+        let suggestion = try #require(Coach.suggestions(entries, exercises: [info(id)], now: date(4), calendar: calendar).first)
+        #expect(suggestion.kind == .loose)
+        #expect(suggestion.reason == "Your loosest timing lately. Try 110 BPM.")
+    }
+
+    // S17
+    @Test func sleepWindowEndsAtLocalSixOnBothClockChanges() {
+        for (month, day) in [(3, 29), (10, 25)] {
+            let nap = DateInterval(start: date(day, hour: 17, month: month), end: date(day, hour: 19, month: month))
+            #expect(Sleep.hours(asleep: [nap], wakeDay: nap.start, calendar: calendar) == 1)
+            #expect(Sleep.hours(asleep: [nap], wakeDay: date(day + 1, month: month), calendar: calendar) == 1)
+        }
+    }
+
+    @Test func aNightCountsOverlappingSourcesOnceAndStopsAtTheWindow() throws {
+        func span(_ fromDay: Int, _ fromHour: Int, _ toDay: Int, _ toHour: Int) -> DateInterval {
+            DateInterval(start: date(fromDay, hour: fromHour), end: date(toDay, hour: toHour))
+        }
+        let asleep = [
+            span(9, 23, 10, 3), span(10, 2, 10, 6),  // watch and phone overlap by an hour
+            span(10, 14, 10, 15),  // a nap
+            span(10, 17, 10, 20),  // only the hour before 18:00 belongs to this day
+            span(9, 12, 9, 13),  // the day before
+        ]
+        #expect(Sleep.hours(asleep: asleep, wakeDay: date(10), calendar: calendar) == 9)
+        #expect(Sleep.hours(asleep: asleep, wakeDay: date(12), calendar: calendar) == nil)
+        #expect(Coach.sleepText(7) == "7 h")
+        #expect(Coach.sleepText(7.5) == "7½ h")
+        #expect(Format.sleep(7.34) == "7 h 20 min")
+        #expect(Format.sleep(8) == "8 h")
+        #expect(Format.sleep(0.55) == "33 min")
+    }
+
+    @Test func sleepStaysInAFileOnTheDeviceAndOutOfTheSyncedJournal() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "sleep-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let sleep = SleepProvider(url: url)
+        sleep.set(6.5, on: date(5), calendar: calendar)
+        #expect(try URL(filePath: url.path).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        sleep.set(8, on: date(6, hour: 23), calendar: calendar)
+        #expect(try URL(filePath: url.path).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        // Health wins where it has a night and leaves the other days alone.
+        sleep.merge([calendar.startOfDay(for: date(5)): 7.25, calendar.startOfDay(for: date(7)): 5], calendar: calendar)
+        #expect(sleep.hours(on: date(5, hour: 3), calendar: calendar) == 7.25)
+        #expect(sleep.hours(on: date(6), calendar: calendar) == 8)
+        sleep.set(nil, on: date(7), calendar: calendar)
+        #expect(sleep.hours(on: date(7), calendar: calendar) == nil)
+
+        #expect(!sleep.storageFailed)
+        let reopened = SleepProvider(url: url)
+        #expect(reopened.nights == ["2026-03-05": 7.25, "2026-03-06": 8])
+        #expect(try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        // Nothing about sleep is a field of the synced day log.
+        #expect(!Mirror(reflecting: DayLog(day: date(5))).children.contains { $0.label?.contains("sleep") == true })
+        #expect(SleepProvider(url: nil).nights.isEmpty)
+    }
+
+    @Test func localSleepDatesSurviveCalendarChangesAndTravel() throws {
+        let sleep = SleepProvider(url: nil)
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = calendar.timeZone
+        sleep.set(7, on: date(29, hour: 0), calendar: buddhist)
+        #expect(sleep.nights == ["2026-03-29": 7])
+        #expect(sleep.hours(on: date(29, hour: 23), calendar: calendar) == 7)
+        var west = calendar
+        west.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        #expect(sleep.hours(on: date(29, hour: 0), calendar: west) == nil)
+        let localDay = try #require(west.date(from: DateComponents(year: 2026, month: 3, day: 29)))
+        #expect(sleep.samples(merging: [], calendar: west) == [DaySample(day: localDay, sleepHours: 7)])
+        #expect(sleep.samples(merging: [], calendar: buddhist).first?.day == date(29, hour: 0))
+    }
+
+    @Test func unreadableSleepHistoryCannotBeOverwrittenByARefresh() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "sleep-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let damaged = Data("{".utf8)
+        try damaged.write(to: url)
+        let sleep = SleepProvider(url: url)
+        sleep.merge([date(5): 6], calendar: calendar)
+        #expect(sleep.storageFailed)
+        #expect(try Data(contentsOf: url) == damaged)
+    }
+
+    @Test func aFailedSleepWriteIsVisibleAndCanRecover() throws {
+        let parent = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let url = parent.appending(path: "sleep.json")
+        let sleep = SleepProvider(url: url)
+        try Data().write(to: parent)
+        sleep.set(7, on: date(1), calendar: calendar)
+        #expect(sleep.storageFailed)
+        try FileManager.default.removeItem(at: parent)
+        sleep.set(6, on: date(2), calendar: calendar)
+        #expect(!sleep.storageFailed)
+        #expect(SleepProvider(url: url).nights == ["2026-03-01": 7, "2026-03-02": 6])
+    }
+
+    @Test func reopeningRepairsAMissingBackupExclusion() throws {
+        var url = FileManager.default.temporaryDirectory.appending(path: "sleep-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("{}".utf8).write(to: url)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = false
+        try url.setResourceValues(values)
+        _ = SleepProvider(url: url)
+        #expect(try URL(filePath: url.path).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    }
+
+    @Test func nightsJoinTheCheckInsOfTheirDaysForComparison() {
+        let sleep = SleepProvider(url: nil)
+        sleep.set(7, on: date(5), calendar: calendar)
+        sleep.set(6, on: date(9), calendar: calendar)
+        let days = sleep.samples(
+            merging: [DaySample(day: date(5, hour: 0), mood: 4), DaySample(day: date(6, hour: 0), mood: 2)],
+            calendar: calendar
+        ).sorted { $0.day < $1.day }
+        #expect(days.map(\.sleepHours) == [7, nil, 6])
+        #expect(days.map(\.mood) == [4, 2, nil])
+        #expect(days.last?.day == calendar.startOfDay(for: date(9)))
+    }
+
+    // S19
+    @Test func theRudimentsAreFortyAndSkipWhatTheLibraryHas() throws {
+        #expect(Rudiments.all.count == 40)
+        #expect(Set(Rudiments.all.map { $0.name.lowercased() }).count == 40)
+        #expect(Rudiments.all.allSatisfy { !$0.sticking.isEmpty })
+        let context = ModelContext(AppContainer.inMemory())
+        PracticeStore.addStarterExercises(to: context)
+        context.insert(Exercise(name: " flam TAP", category: .technique))
+        // The starter set has the single and double stroke rolls, the paradiddle and the flam accent.
+        #expect(Rudiments.add(to: context) == 35)
+        #expect(Rudiments.add(to: context) == 0)
+        let all = try context.fetch(FetchDescriptor<Exercise>())
+        let ratamacue = try #require(all.first { $0.name == "Triple ratamacue" })
+        #expect(ratamacue.category == .rudiments)
+        #expect(ratamacue.notes == "llR llR llR L R L\nrrL rrL rrL R L R")
+        #expect(all.first { $0.name == "Flam" }?.notes == "lR  rL")
     }
 }

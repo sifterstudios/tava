@@ -39,6 +39,10 @@ struct JournalExport: Codable {
         var bpm: Int?
         var rating: Int?
         var note: String
+        var timingScore: Int?
+        var timingOffsetMs: Double?
+        var timingSpreadMs: Double?
+        var timingHits: Int?
     }
 
     struct DayRow: Codable {
@@ -73,9 +77,13 @@ struct JournalExport: Codable {
     var sessions: [SessionRow]
     var entries: [EntryRow]
     var days: [DayRow]
+    /// Hours asleep by the day the night ended on, "2026-12-31". Kept on this device only,
+    /// so an export is the one way to carry it elsewhere. Missing in older exports.
+    var sleep: [String: Double]?
 
-    init(context: ModelContext, now: Date = .now) throws {
+    init(context: ModelContext, sleep: [String: Double] = [:], now: Date = .now) throws {
         exportedAt = now
+        self.sleep = sleep.isEmpty ? nil : sleep
         exercises = try context.fetch(FetchDescriptor<Exercise>(sortBy: [SortDescriptor(\.name)])).map {
             ExerciseRow(
                 id: $0.id, createdAt: $0.createdAt, name: $0.name, category: $0.categoryRaw,
@@ -102,7 +110,9 @@ struct JournalExport: Codable {
                 exercise: $0.exerciseName, category: $0.categoryRaw,
                 start: $0.startedAt, seconds: $0.elapsed(at: now), plannedSeconds: $0.plannedSeconds,
                 accumulated: $0.accumulated, resumedAt: $0.resumedAt, isFinished: $0.isFinished,
-                bpm: $0.bpm, rating: $0.rating, note: $0.note)
+                bpm: $0.bpm, rating: $0.rating, note: $0.note,
+                timingScore: $0.timingScore, timingOffsetMs: $0.timingOffsetMs,
+                timingSpreadMs: $0.timingSpreadMs, timingHits: $0.timingHits)
         }
         days = try context.fetch(FetchDescriptor<DayLog>(sortBy: [SortDescriptor(\.day)])).map {
             DayRow(

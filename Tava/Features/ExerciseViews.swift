@@ -192,6 +192,9 @@ struct EmptyLibrary: View {
                 PracticeStore.addStarterExercises(to: context)
             }
             .buttonStyle(.raised)
+            Button("Add the 40 rudiments") {
+                Rudiments.add(to: context)
+            }
             Button("New exercise", action: onCreate)
         }
     }
@@ -388,7 +391,18 @@ struct LibraryView: View {
             .navigationTitle("Library")
             .toolbar {
                 ToolbarItem(placement: .tavaTrailing) {
-                    Button("New exercise", systemImage: "plus") { isCreating = true }
+                    let missing = Rudiments.missing(from: exercises.map(\.name)).count
+                    Menu("Add", systemImage: "plus") {
+                        Button("New exercise", systemImage: "plus") { isCreating = true }
+                        if missing > 0 {
+                            Button(
+                                missing == Rudiments.all.count ? "Add the 40 rudiments" : "Add the \(missing) missing rudiments",
+                                systemImage: "square.stack.3d.up"
+                            ) {
+                                Rudiments.add(to: context)
+                            }
+                        }
+                    }
                 }
             }
             .sheet(isPresented: $isCreating) {
@@ -470,7 +484,9 @@ struct ExerciseDetailView: View {
 
             if !exercise.notes.isEmpty {
                 Section("Notes") {
+                    // Monospaced, so the small l of a grace note cannot be read as a capital I.
                     Text(exercise.notes)
+                        .font(.body.monospaced())
                 }
             }
 

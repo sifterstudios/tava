@@ -1,12 +1,14 @@
 import SwiftData
 import SwiftUI
 
-/// The daily check-in: one tap for how the day felt, one for the weather, and an optional
-/// line of text. Used on Today and on each day in the journal.
+/// The daily check-in: one tap for how the day felt, the weather and last night's sleep,
+/// which fill in by themselves when allowed, and an optional line of text. Used on Today and on each day in the journal.
 struct CheckInCard: View {
     @Environment(\.modelContext) private var context
     @Environment(WeatherProvider.self) private var weatherProvider
+    @Environment(SleepProvider.self) private var sleepProvider
     @AppStorage("autoWeather") private var autoWeather = false
+    @AppStorage("autoSleep") private var autoSleep = false
     @Query private var logs: [DayLog]
     @FocusState private var isNoteFocused: Bool
 
@@ -32,6 +34,13 @@ struct CheckInCard: View {
                 moodRow
                 Divider()
                 weatherRow
+                Divider()
+                sleepRow
+                if sleepProvider.storageFailed {
+                    Text("Sleep storage is unavailable. Changes may be lost when Tava closes.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Divider()
                 TextField("A line about the day (optional)", text: Binding(
                     get: { log?.note ?? "" },
@@ -140,11 +149,71 @@ struct CheckInCard: View {
         }
     }
 
+    /// Last night's sleep. Health fills it in; days Health knows nothing about can be set by
+    /// hand. It is kept on this device, apart from the synced check-in.
+    private var sleepRow: some View {
+        HStack {
+            Menu {
+                if SleepProvider.isAvailable {
+                    Button("Read from Health", systemImage: "heart.text.square") {
+                        autoSleep = true
+                        Task { await sleepProvider.refresh(askFirst: true) }
+                    }
+                    Divider()
+                }
+                ForEach(Array(stride(from: 4.0, through: 10.0, by: 0.5)), id: \.self) { hours in
+                    Button(Coach.sleepText(hours)) {
+                        setSleep(hours)
+                    }
+                }
+                if slept != nil {
+                    Divider()
+                    Button("Remove sleep", systemImage: "xmark", role: .destructive) {
+                        setSleep(nil)
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "bed.double.fill")
+                        .foregroundStyle(slept == nil ? Color.accentColor : Color.indigo)
+                        .accessibilityHidden(true)
+                    if let hours = slept {
+                        Text("Slept \(Format.sleep(hours))")
+                            .foregroundStyle(.primary)
+                    } else {
+                        Text("Add sleep")
+                    }
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                .font(.subheadline.weight(.medium))
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            Spacer()
+            if isToday, sleepProvider.isLoading {
+                ProgressView()
+            } else if isToday, autoSleep, slept == nil, sleepProvider.foundNothing || sleepProvider.failed {
+                Text(sleepProvider.failed ? "Couldn't read Health. Pick the hours instead." : "No sleep in Health. Pick the hours instead.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+            }
+        }
+    }
+
+    private var slept: Double? { sleepProvider.hours(on: day) }
+
     private func weatherText(_ weather: WeatherKind) -> String {
         if let temperature = log?.temperatureC {
             return "\(weather.title), \(Format.temperature(temperature))"
         }
         return weather.title
+    }
+
+    private func setSleep(_ hours: Double?) {
+        sleepProvider.set(hours, on: day)
     }
 
     private func edit(_ change: (DayLog) -> Void) {

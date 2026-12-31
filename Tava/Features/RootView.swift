@@ -6,7 +6,9 @@ struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var phase
     @Environment(WeatherProvider.self) private var weather
+    @Environment(SleepProvider.self) private var sleep
     @AppStorage("autoWeather") private var autoWeather = false
+    @AppStorage("autoSleep") private var autoSleep = false
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
 
     #if os(iOS)
@@ -31,7 +33,10 @@ struct RootView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .onChange(of: phase, initial: true) { refreshWeather() }
+        .onChange(of: phase, initial: true) {
+            refreshWeather()
+            refreshSleep()
+        }
         .onChange(of: autoWeather) { refreshWeather() }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             refreshWeather()
@@ -70,6 +75,11 @@ struct RootView: View {
     private func refreshWeather() {
         guard phase == .active, autoWeather else { return }
         Task { await weather.fillToday(in: context) }
+    }
+
+    private func refreshSleep() {
+        guard phase == .active, autoSleep else { return }
+        Task { await sleep.refresh() }
     }
 }
 

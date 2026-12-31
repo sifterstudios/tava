@@ -270,6 +270,14 @@ private struct CurrentEntryCard: View {
                     Text(entry.exerciseName)
                         .font(.title2.weight(.bold))
                         .multilineTextAlignment(.center)
+                    // The sticking, or whatever else the drummer wrote down to have at the kit.
+                    if let notes = entry.exercise?.notes, !notes.isEmpty {
+                        Text(notes)
+                            .font(.callout.monospaced())
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(3)
+                    }
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
                         Text(Format.clock(entry.elapsed(at: timeline.date)))
                             .font(.system(size: 64, weight: .bold, design: .default))

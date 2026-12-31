@@ -9,6 +9,8 @@ struct SettingsView: View {
     @Environment(Metronome.self) private var metronome
     @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
     @AppStorage("autoWeather") private var autoWeather = false
+    @AppStorage("autoSleep") private var autoSleep = false
+    @Environment(SleepProvider.self) private var sleepProvider
     @AppStorage("reminderOn") private var reminderOn = false
     @AppStorage("reminderMinutes") private var reminderMinutes = 17 * 60
     @State private var exportURL: URL?
@@ -62,6 +64,22 @@ struct SettingsView: View {
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                }
+
+                if SleepProvider.isAvailable {
+                    Section {
+                        Toggle("Read sleep from Health", isOn: $autoSleep)
+                            .onChange(of: autoSleep) {
+                                guard autoSleep else { return }
+                                Task { await sleepProvider.refresh(askFirst: true) }
+                            }
+                    } header: {
+                        Text("Sleep")
+                    } footer: {
+                        Text("Adds how long you slept to each day, so Insights can show whether sleep changes how you play. Tava reads nothing else from Health and writes nothing to it. Your sleep stays on this device and is not synced to iCloud.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Section {
@@ -140,7 +158,7 @@ struct SettingsView: View {
 
     private func export() {
         do {
-            exportURL = try JournalExport(context: context).write()
+            exportURL = try JournalExport(context: context, sleep: sleepProvider.nights).write()
             exportFailed = false
         } catch {
             exportFailed = true

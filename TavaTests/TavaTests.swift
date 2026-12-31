@@ -1017,6 +1017,9 @@ struct MetronomeTests {
         listener.clearCalibration()
         #expect(listener.calibrationMs == nil && listener.calibrationSucceeded == nil)
         await listener.calibrate(with: m)
+        play(24, offset: -250)
+        #expect(listener.calibrationSucceeded == false && listener.calibrationMs == nil)
+        await listener.calibrate(with: m)
         play(23, offset: 10)
         #expect(!listener.checkRoute("another wireless pair"))
         #expect(!listener.isListening && !listener.isCalibrating && listener.result == nil)
@@ -1036,7 +1039,7 @@ struct MetronomeTests {
         let m = click.metronome
         defer { m.stop() }
         let listener = Listener(simulated: true)
-        listener.pattern = try #require(Rudiments.pattern(named: "Paradiddle"))
+        listener.pattern = Rudiments.pattern(named: "Paradiddle")
         await listener.start(with: m)
         func play(at start: Double, late: Double) {
             for index in 0..<24 {

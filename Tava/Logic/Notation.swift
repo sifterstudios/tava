@@ -12,7 +12,7 @@ struct RhythmNote: Equatable, Sendable, Identifiable {
     var id: Int
     /// Beats from the start of the pattern.
     var start: Double
-    /// Beats until the next stroke.
+    /// Written length in beats, excluding any following rest.
     var duration: Double
     var hand: Hand
     var isAccent = false
@@ -30,6 +30,11 @@ struct RhythmPattern: Equatable, Sendable {
     /// Beats that are beamed together: 1, or 1.5 where the rudiment is written in 6/8.
     var group = 1.0
 
+    /// The ten and eleven stroke rolls finish with an eighth rest.
+    var endsWithRest = false
+    /// A sextuplet can be played and written as two groups of three.
+    var tupletSize = 3
+
     /// The sticking and the note values side by side. `sticking` is one token per stroke,
     /// separated by spaces: a capital is the hand, small letters before it are grace
     /// notes, a `z` after it is a buzz, and a doubled capital is a diddle of two strokes.
@@ -46,7 +51,7 @@ struct RhythmPattern: Equatable, Sendable {
                 strokes.append((hand, index == 0 ? graces : 0, buzz))
             }
         }
-        guard strokes.count == values.count, values.allSatisfy({ $0 > 0 }) else { return nil }
+        guard strokes.count == values.count, values.allSatisfy({ $0.isFinite && $0 > 0 }) else { return nil }
         var start = 0.0
         notes = []
         for (index, stroke) in strokes.enumerated() {
@@ -89,8 +94,8 @@ extension Rudiments {
         "Six stroke roll": ("s z*4 s", [0, 5]),
         "Seven stroke roll": ("z*6 s", [6]),
         "Nine stroke roll": ("z*8 q", [8]),
-        "Ten stroke roll": ("z*8 s 0.75", [8, 9]),
-        "Eleven stroke roll": ("z*10 0.75", [10]),
+        "Ten stroke roll": ("z*8 s s", [8, 9]),
+        "Eleven stroke roll": ("z*10 s", [10]),
         "Thirteen stroke roll": ("z*12 e", [12]),
         "Fifteen stroke roll": ("z*14 s", [14]),
         "Seventeen stroke roll": ("z*16 q", [16]),
@@ -106,7 +111,7 @@ extension Rudiments {
         "Single flammed mill": ("s*8", [0, 4]),
         "Flam paradiddle-diddle": ("s*12", [0, 6]),
         "Pataflafla": ("s*8", [0, 3, 4, 7]),
-        "Swiss army triplet": ("t*6", [0, 3]),
+        "Swiss army triplet": ("x*6", [0, 3]),
         "Inverted flam tap": ("s*4", [0, 2]),
         "Flam drag": ("e s s e e s s e", [0, 4]),
         "Drag": ("q q", []),
@@ -133,6 +138,11 @@ extension Rudiments {
         var pattern = RhythmPattern(
             sticking: rudiment.sticking, values: RhythmPattern.values(rhythm.values), accents: rhythm.accents)
         if compound.contains(rudiment.name) { pattern?.group = 1.5 }
+        if rudiment.name == "Single stroke seven" { pattern?.tupletSize = 6 }
+        if rudiment.name == "Ten stroke roll" || rudiment.name == "Eleven stroke roll" {
+            pattern?.endsWithRest = true
+            pattern?.length += 0.5
+        }
         return pattern
     }
 

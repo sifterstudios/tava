@@ -2830,6 +2830,24 @@ struct NotationTests {
         }
     }
 
+    @Test func pasLeadsTupletsAndRestLengths() throws {
+        let four = try #require(Rudiments.pattern(named: "Single stroke four"))
+        #expect(four.notes.map(\.hand) == [.right, .left, .right, .left, .right, .left, .right, .left])
+        for name in ["Triple stroke roll", "Swiss army triplet"] {
+            let pattern = try #require(Rudiments.pattern(named: name))
+            #expect(pattern.notes.map(\.duration) == RhythmPattern.values("x*6"))
+            #expect(pattern.tupletSize == 3)
+        }
+        #expect(Rudiments.pattern(named: "Single stroke seven")?.tupletSize == 6)
+        for name in ["Ten stroke roll", "Eleven stroke roll"] {
+            let pattern = try #require(Rudiments.pattern(named: name))
+            #expect(pattern.endsWithRest && pattern.length == 2)
+            #expect(pattern.notes.last?.duration == 0.25)
+            #expect(pattern.notes.last?.start == 1.25)
+            #expect(pattern.notes.last?.isAccent == true)
+        }
+    }
+
     @Test func stickingsBecomeHandsGraceNotesAndBuzzes() throws {
         let flam = try #require(Rudiments.pattern(named: "Flam tap"))
         #expect(flam.notes.map(\.hand) == [.right, .right, .left, .left])

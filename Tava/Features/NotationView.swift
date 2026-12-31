@@ -59,7 +59,7 @@ struct NotationView: View {
         let inset: CGFloat = notes.contains { $0.graces > 0 } ? 20 : 10
         let width = size.width - inset - 10
         // The last note needs room for itself, not for the whole of its length.
-        let span = pattern.length - (notes.last?.duration ?? 0) + min(notes.last?.duration ?? 0, notes.map(\.duration).min() ?? 0)
+        let span = pattern.endsWithRest ? pattern.length : pattern.length - (notes.last?.duration ?? 0) + min(notes.last?.duration ?? 0, notes.map(\.duration).min() ?? 0)
         func x(_ note: RhythmNote) -> CGFloat { inset + width * note.start / span + 4 }
         let gap = notes.map { width * $0.duration / span }.min() ?? width
         let line: CGFloat = 68
@@ -93,6 +93,11 @@ struct NotationView: View {
                 small.addLine(to: CGPoint(x: graceX + 1.6, y: line - 17))
                 context.stroke(small, with: ink, lineWidth: 1)
                 if note.graces == 1 {
+                    var flag = Path()
+                    flag.move(to: CGPoint(x: graceX + 1.6, y: line - 17))
+                    flag.addQuadCurve(to: CGPoint(x: graceX + 5, y: line - 9),
+                                      control: CGPoint(x: graceX + 7, y: line - 13))
+                    context.stroke(flag, with: ink, lineWidth: 1)
                     var slash = Path()
                     slash.move(to: CGPoint(x: graceX - 2.5, y: line - 8))
                     slash.addLine(to: CGPoint(x: graceX + 5.5, y: line - 14))
@@ -104,6 +109,8 @@ struct NotationView: View {
                 let first = centre - head.width / 2 - 5 + 1.6
                 beam.move(to: CGPoint(x: first - 5.5, y: line - 17))
                 beam.addLine(to: CGPoint(x: first, y: line - 17))
+                beam.move(to: CGPoint(x: first - 5.5, y: line - 13))
+                beam.addLine(to: CGPoint(x: first, y: line - 13))
                 context.stroke(beam, with: ink, lineWidth: 2)
             }
             if note.isBuzz {
@@ -127,6 +134,17 @@ struct NotationView: View {
                 at: CGPoint(x: centre, y: line + 17))
         }
 
+        if pattern.endsWithRest {
+            let centre = inset + width * (span - 0.5) / span + 4
+            var rest = Path()
+            rest.move(to: CGPoint(x: centre - 2, y: line - 5))
+            rest.addQuadCurve(to: CGPoint(x: centre + 4, y: line - 7),
+                              control: CGPoint(x: centre + 1, y: line - 2))
+            rest.addLine(to: CGPoint(x: centre - 1, y: line + 8))
+            context.stroke(rest, with: ink, style: stroke)
+            context.fill(Path(ellipseIn: CGRect(x: centre - 4, y: line - 8, width: 5, height: 5)), with: ink)
+        }
+
         // Beams, one group of notes at a time.
         let groups = Dictionary(grouping: notes) { Int(($0.start + 0.0001) / pattern.group) }
         for group in groups.values {
@@ -143,6 +161,10 @@ struct NotationView: View {
                     var end = index
                     while end + 1 < beamed.count, Self.beams(beamed[end + 1].duration) >= level,
                         beamed[end + 1].id == beamed[end].id + 1 { end += 1 }
+                    // Break the secondary beam between two sixteenth triplets.
+                    if level == 2, pattern.tupletSize == 3, Self.isTriplet(beamed[index].duration) {
+                        end = min(end, index + 2)
+                    }
                     let y = top + CGFloat(level - 1) * 5 + 1.5
                     var from = stemX(beamed[index])
                     var to = stemX(beamed[end])
@@ -177,8 +199,7 @@ struct NotationView: View {
                 var end = index
                 while end + 1 < beamed.count, Self.isTriplet(beamed[end + 1].duration),
                     abs(beamed[end + 1].duration - beamed[index].duration) < 0.01 { end += 1 }
-                let count = end - index + 1
-                let size = count >= 6 && count.isMultiple(of: 6) ? 6 : 3
+                let size = pattern.tupletSize
                 var start = index
                 while start + size - 1 <= end {
                     let middle = (stemX(beamed[start]) + stemX(beamed[start + size - 1])) / 2

@@ -57,6 +57,9 @@ struct NotationView: View {
             ScrollView(.horizontal) { canvas.frame(width: width) }
         }
         .frame(height: (marks == nil ? 100 : 138) * scale)
+        // In a wide Mac pane the notes would drift apart and stop reading as groups.
+        .frame(maxWidth: 560 * scale, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Notation")
         .accessibilityValue(spoken)

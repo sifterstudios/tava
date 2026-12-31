@@ -337,6 +337,12 @@ struct LibraryView: View {
         let items = LibraryItems(exercises: exercises, routines: routines, draft: draft)
         TwoPane(selection: $selection, title: { items.exercise(for: $0)?.name }) {
             list
+                .task {
+                    guard selection == nil, let name = Demo.openExercise,
+                        let exercise = exercises.first(where: { $0.name == name })
+                    else { return }
+                    selection = .exercise(exercise.id)
+                }
         } detail: { selection in
             if let exercise = items.exercise(for: selection) {
                 ExerciseDetailView(exercise: exercise)

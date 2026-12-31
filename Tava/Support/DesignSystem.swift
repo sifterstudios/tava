@@ -138,16 +138,28 @@ extension View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    /// The style every window and sheet starts from: ink for text and for the system's own
-    /// buttons, and the live colour for a switch that is on.
-    func tavaStyle() -> some View {
+    /// The style of content: ink for text and for the system's own buttons, and the live
+    /// colour for a switch that is on.
+    func tavaContentStyle() -> some View {
         tint(Color.tavaInk)
             .foregroundStyle(Color.tavaInk)
             .toggleStyle(SwitchToggleStyle(tint: .tavaLive))
+    }
+
+    /// The style a window starts from. On the Mac the main window's sidebar is left to the
+    /// system: ink forced onto it would make the selected item's label vanish into its
+    /// own highlight. Each tab takes the content style for itself.
+    func tavaStyle(sidebar: Bool = false) -> some View {
+        #if os(macOS)
+        Group {
+            if sidebar { self } else { tavaContentStyle() }
+        }
+        .background(Color.tavaGround)
+        .containerBackground(Color.tavaGround, for: .window)
+        #else
+        tavaContentStyle()
             .background(Color.tavaGround)
-            #if os(macOS)
-            .containerBackground(Color.tavaGround, for: .window)
-            #endif
+        #endif
     }
 
     /// A supporting action inside the content. On the Mac the system would draw it as a
@@ -206,6 +218,10 @@ struct TitledSection<Content: View>: View {
             Text(title)
                 .sectionLabel()
                 .frame(maxWidth: .infinity, alignment: .leading)
+                #if os(macOS)
+                // A column form sets a heading flush against the row above it.
+                .padding(.top, Metric.medium)
+                #endif
                 .background(Color.tavaGround)
         }
     }

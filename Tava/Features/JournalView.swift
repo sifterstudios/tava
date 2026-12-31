@@ -290,7 +290,7 @@ struct EntryEditor: View {
 
     var body: some View {
         NavigationStack {
-            EditorForm(height: 540) {
+            EditorForm {
                 Section {
                     LabeledContent("Exercise", value: entry.exerciseName)
                     LabeledContent("When", value: entry.startedAt.formatted(date: .abbreviated, time: .shortened))

@@ -59,7 +59,7 @@ struct TavaApp: App {
     private var journalView: some View {
         if let journal {
             RootView()
-                .tavaStyle()
+                .tavaStyle(sidebar: true)
                 #if os(macOS)
                 // Today's three columns beside the sidebar need this much. Narrower, and
                 // the outer cards slide under the sidebar and past the window's edge.

@@ -71,6 +71,7 @@ struct WelcomeView: View {
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.tavaGround)
+        .tavaContentStyle()
         #else
         ScrollView {
             intro

@@ -88,6 +88,7 @@ private extension View {
     func tabContent() -> some View {
         #if os(macOS)
         listStyle(.plain)
+            .tavaContentStyle()
         #else
         self
         #endif
@@ -121,6 +122,7 @@ struct SessionAccessory: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .tavaContentStyle()
         .accessibilityHint("Opens the running session")
     }
 }

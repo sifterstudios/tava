@@ -29,6 +29,36 @@
           "alpha": "1.000"
         }
       }
+    },
+    {
+      "idiom": "mac",
+      "color": {
+        "color-space": "srgb",
+        "components": {
+          "red": "0x2A",
+          "green": "0x2A",
+          "blue": "0x2C",
+          "alpha": "1.000"
+        }
+      }
+    },
+    {
+      "idiom": "mac",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "color": {
+        "color-space": "srgb",
+        "components": {
+          "red": "0x5A",
+          "green": "0x5A",
+          "blue": "0x5E",
+          "alpha": "1.000"
+        }
+      }
     }
   ],
   "info": {

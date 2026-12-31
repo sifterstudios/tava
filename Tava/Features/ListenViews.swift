@@ -19,7 +19,7 @@ struct ListenPanel: View {
                 Text("\(min(listener.hitCount, Calibration.hitsNeeded)) of \(Calibration.hitsNeeded)")
                     .font(.figure(34))
                     .contentTransition(.numericText(value: Double(listener.hitCount)))
-                Text("One hit on every click, nothing in between. Tava measures how late these headphones play it.")
+                Text("One hit on every beat. Skip subdivisions. Tava measures how late these headphones play it.")
                     .font(.footnote)
                     .foregroundStyle(Color.tavaSecondary)
                     .multilineTextAlignment(.center)
@@ -75,7 +75,7 @@ struct ListenPanel: View {
                 calibration
             }
         }
-        .onAppear { listener.refreshCalibration() }
+        .task { await listener.observeCalibration() }
         // A take belongs to one exercise, and to a session that is on screen.
         .onChange(of: entry.id) { listener.stop() }
         .onChange(of: phase) {
@@ -166,6 +166,8 @@ struct ListenPanel: View {
             "Tava may not use the microphone. Allow it in the Settings app, under Tava."
         case .noMicrophone:
             "No microphone is available right now."
+        case .calibrationTempo:
+            "Use a steady tempo of \(Calibration.maximumBPM) BPM or less so the delay is shorter than half a beat."
         }
     }
 }

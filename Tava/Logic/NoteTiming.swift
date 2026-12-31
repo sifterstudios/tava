@@ -139,6 +139,18 @@ enum Calibration {
     /// Larger than this is not latency but a drummer on the wrong beat.
     static let limitMs = 250.0
 
+    static let maximumBPM = Int(30_000 / limitMs)
+
+    /// A tight cluster of double triggers or subdivision hits is not one hit per beat.
+    static func validBeats(_ hits: [TimingHit]) -> Bool {
+        guard let first = hits.first, first.msPerBeat >= 2 * limitMs,
+            hits.allSatisfy({ $0.msPerBeat == first.msPerBeat }) else { return false }
+        return zip(hits, hits.dropFirst()).allSatisfy { a, b in
+            guard let start = a.hostSeconds, let end = b.hostSeconds else { return false }
+            return abs((end - start) * 1000 / first.msPerBeat - 1) < 0.5
+        }
+    }
+
     private static func key(_ route: String) -> String { "calibration." + route }
 
     /// The correction for a pair of headphones, in milliseconds. Nil when never calibrated.
@@ -153,7 +165,7 @@ enum Calibration {
         offsetMs: Double, spreadMs: Double, hits: Int, previous: Double, route: String, in defaults: UserDefaults = .standard
     ) -> Bool {
         let correction = previous + offsetMs
-        guard hits >= hitsNeeded, spreadMs <= maximumSpreadMs, abs(correction) <= limitMs else { return false }
+        guard hits >= hitsNeeded, (0...maximumSpreadMs).contains(spreadMs), abs(correction) <= limitMs else { return false }
         defaults.set(correction, forKey: key(route))
         return true
     }

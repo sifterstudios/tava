@@ -926,6 +926,77 @@ struct MetronomeTests {
     }
     #endif
 
+    #if os(iOS)
+    @Test func cancellingCalibrationDuringPermissionDoesNotPoisonNextStart() async throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        let listener = Listener(simulated: false)
+        await listener.calibrate(with: m, requestPermission: {
+            #expect(listener.isCalibrating)
+            listener.stop()
+            #expect(!listener.isCalibrating)
+            await listener.start(with: m, requestPermission: {
+                #expect(!listener.isCalibrating)
+                return false
+            })
+            return true
+        })
+        #expect(!listener.isListening && listener.problem == .microphoneDenied)
+        #expect(m.listener == nil)
+    }
+    #endif
+
+    @Test func calibrationDoesNotReportATakeOrKeepCancelledHits() async throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        let name = "calibration-\\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let listener = Listener(simulated: true, defaults: defaults)
+        var reports: [Int] = []
+        await listener.start(with: m, report: { result, _ in reports.append(result.hits) })
+        func play(_ count: Int, offset: Double, spacing: Double = 0.5) {
+            for i in 0..<count {
+                listener.add(TimingHit(beat: Double(i % 4) + offset / 500, msPerBeat: 500,
+                                       hostSeconds: 1_000 + Double(i) * spacing + offset / 1000))
+            }
+        }
+        play(19, offset: 0)
+        listener.stop()
+        await listener.calibrate(with: m)
+        play(18, offset: 180)
+        #expect(listener.result?.grid == 1)
+        listener.stop()
+        #expect(listener.hitCount == 0 && listener.result == nil && listener.calibrationMs == nil)
+        await listener.calibrate(with: m)
+        play(24, offset: 180)
+        #expect(listener.calibrationSucceeded == true && !listener.isListening && !listener.isCalibrating)
+        #expect(abs(try #require(listener.calibrationMs) - 180) < 0.001)
+        await listener.calibrate(with: m)
+        play(24, offset: -10)
+        #expect(abs(try #require(listener.calibrationMs) - 170) < 0.001)
+        await listener.calibrate(with: m)
+        play(24, offset: -10, spacing: 0.25)
+        #expect(listener.calibrationSucceeded == false)
+        #expect(abs(try #require(listener.calibrationMs) - 170) < 0.001)
+        listener.clearCalibration()
+        #expect(listener.calibrationMs == nil && listener.calibrationSucceeded == nil)
+        await listener.calibrate(with: m)
+        play(23, offset: 10)
+        #expect(!listener.checkRoute("another wireless pair"))
+        #expect(!listener.isListening && !listener.isCalibrating && listener.result == nil)
+        #expect(listener.calibrationMs == nil && listener.hitCount == 0)
+        await listener.start(with: m, report: { result, _ in reports.append(result.hits) })
+        play(17, offset: 0)
+        #expect(!listener.checkRoute(nil))
+        #expect(listener.problem == .needsHeadphones)
+        #expect(reports == [19, 17])
+        m.setBPM(200)
+        await listener.calibrate(with: m)
+        #expect(listener.problem == .calibrationTempo && !listener.isCalibrating)
+    }
+
     @Test func stoppingClickFlushesTheWholeTakeBeforeTheSummary() async throws {
         let click = try OfflineClick()
         let m = click.metronome

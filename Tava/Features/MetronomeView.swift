@@ -137,7 +137,7 @@ struct BeatDots: View {
 
     @ViewBuilder
     private func dot(_ accent: BeatAccent, isSounding: Bool) -> some View {
-        let color = isSounding ? Color.tavaInk : Color.secondary
+        let color = isSounding ? Color.tavaInk : Color.tavaSecondary
         switch accent {
         case .accent:
             Circle().fill(color).frame(width: 18, height: 18)
@@ -164,7 +164,7 @@ struct TrainerStepNotice: View {
         if actual > step {
             Text("For this range and bar length, the step will be +\(actual) BPM.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.tavaSecondary)
         }
     }
 }
@@ -183,7 +183,7 @@ struct TrainerPanel: View {
             if let trainer = metronome.trainer {
                 Text("Going up \(trainer.step) BPM every \(trainer.bars) \(trainer.bars == 1 ? "bar" : "bars") to \(trainer.target).")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                 ProgressView(
                     value: Double(min(metronome.bpm, trainer.target)),
                     total: Double(trainer.target))
@@ -218,7 +218,7 @@ struct TrainerPanel: View {
                 if target <= metronome.bpm {
                     Text("The tempo is already at or above \(target).")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                 }
             }
         }

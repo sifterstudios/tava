@@ -50,7 +50,7 @@ struct SuggestionsPanel: View {
                         .lineLimit(1)
                     Text(suggestion.reason)
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -99,12 +99,12 @@ struct SkillWheelPanel: View {
                     }
                     Text("Further out means more of your time and better results: your ratings, your timing, and your tempo against your targets.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text("After an hour of practice in this period, a wheel here shows how strong each area of your drumming is and what you leave out.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                 }
             }
         }
@@ -113,7 +113,7 @@ struct SkillWheelPanel: View {
     private func line(_ title: String, _ areas: [ExerciseCategory]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
             Text(title)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.tavaSecondary)
                 .frame(width: 78, alignment: .leading)
             Text(areas.map(\.title).joined(separator: ", "))
                 .fontWeight(.semibold)
@@ -223,7 +223,7 @@ struct FactorsPanel: View {
                 }
                 Text("Form is how a day's practice went, from 0 to 100: your ratings, your timing, and your tempo against your own best. A pattern here is a hint, not proof.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -231,22 +231,24 @@ struct FactorsPanel: View {
 
     private func row(_ effect: FactorEffect) -> some View {
         VStack(alignment: .leading, spacing: Metric.small) {
-            Label(effect.kind.title, systemImage: effect.kind.symbol)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(effect.isClear ? Color.tavaInk : Color.secondary)
-            Text(Self.verdict(effect))
-                .font(effect.isClear ? .body.weight(.semibold) : .subheadline)
-                .foregroundStyle(effect.isClear ? Color.tavaInk : Color.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            // One heading per factor: its symbol and what the days say. A finding names its
+            // own subject; the others are introduced by it.
+            Label(
+                effect.isClear ? Self.verdict(effect) : Self.introduced(effect),
+                systemImage: effect.kind.symbol
+            )
+            .font(effect.isClear ? .body.weight(.semibold) : .subheadline)
+            .foregroundStyle(effect.isClear ? Color.tavaInk : Color.tavaSecondary)
+            .fixedSize(horizontal: false, vertical: true)
             if effect.canCompare {
                 ForEach(effect.groups) { group in
                     VStack(alignment: .leading, spacing: 3) {
                         HStack {
                             Text(group.label.prefix(1).uppercased() + group.label.dropFirst())
                             Spacer()
-                            Text("\(Int(group.form.rounded())) · \(group.days) days")
+                            Text("form \(Int(group.form.rounded())) · \(group.days) days")
                                 .monospacedDigit()
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.tavaSecondary)
                         }
                         .font(.caption)
                         LineMeter(
@@ -258,6 +260,12 @@ struct FactorsPanel: View {
                 }
             }
         }
+    }
+
+    /// "Days off: no clear difference so far."
+    static func introduced(_ effect: FactorEffect) -> String {
+        let verdict = verdict(effect)
+        return "\(effect.kind.title): \(verdict.prefix(1).lowercased())\(verdict.dropFirst())"
     }
 
     static func verdict(_ effect: FactorEffect) -> String {

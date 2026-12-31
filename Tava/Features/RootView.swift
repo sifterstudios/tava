@@ -115,7 +115,7 @@ struct SessionAccessory: View {
                 TimelineView(.periodic(from: .now, by: 1)) { timeline in
                     Text(Format.clock(session.elapsed(at: timeline.date)))
                         .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                 }
             }
             .padding(.horizontal, Metric.large)

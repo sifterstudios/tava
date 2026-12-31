@@ -62,7 +62,7 @@ struct SessionSummaryView: View {
                             .font(.figure(56))
                         Text(headline(summary))
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
@@ -91,7 +91,7 @@ struct SessionSummaryView: View {
                                     }
                                 }
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.tavaSecondary)
                             }
                             Spacer(minLength: 0)
                             if let gain = line.gain {

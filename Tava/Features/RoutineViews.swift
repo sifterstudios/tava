@@ -47,7 +47,7 @@ struct TodayRoutinesPanel: View {
                     if !activeSessions.isEmpty {
                         Text("Finish the running session to start a routine.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                     }
                 }
             }
@@ -66,7 +66,7 @@ struct RoutineSummary: View {
             let count = routine.sortedSteps.count
             Text("\(count) \(count == 1 ? "exercise" : "exercises"), \(Format.duration(TimeInterval(routine.totalMinutes * 60)))")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.tavaSecondary)
         }
     }
 }
@@ -113,7 +113,7 @@ struct LibraryRoutinesSection: View {
             if routines.isEmpty {
                 Text(Self.hint)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             #endif
@@ -125,7 +125,7 @@ struct LibraryRoutinesSection: View {
             if routines.isEmpty {
                 Text(Self.hint)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
             }
             #endif
         }
@@ -212,7 +212,7 @@ struct RoutineEditorView: View {
             } footer: {
                 Text("When an exercise's time is up, Tava plays a short signal and starts the next one. Turn it off to move on yourself with Next.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
             }
 
             if !isDraft {
@@ -222,7 +222,7 @@ struct RoutineEditorView: View {
                 } footer: {
                     Text("Practice already logged stays in the journal.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                 }
             }
         }
@@ -291,7 +291,7 @@ private struct StepRow: View {
                             .lineLimit(1)
                         Text(Format.duration(TimeInterval(step.minutes * 60)))
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                     }
                 }
             }

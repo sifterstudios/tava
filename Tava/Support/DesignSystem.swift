@@ -38,6 +38,8 @@ extension Color {
     static let tavaOnInk = Color(light: 0xF3F2EE, dark: 0x0B0B0C)
     /// Secondary control outlines and data marks, distinct from decorative rules.
     static let tavaMark = tavaInk.opacity(0.52)
+    /// Supporting text: a reason, a unit, a caption. Dark enough to read at small sizes.
+    static let tavaSecondary = Color(light: 0x5E5E5B, dark: 0xA6A6A2)
     /// Hairlines, and the part of a track not yet filled.
     static let tavaRule = Color(light: 0xC6C5BE, dark: 0x3A3A3C)
 
@@ -133,7 +135,7 @@ extension View {
         font(.system(.caption, design: .monospaced).weight(.medium))
             .textCase(.uppercase)
             .tracking(1)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.tavaSecondary)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -164,6 +166,7 @@ extension View {
         }
         .background(Color.tavaGround)
         .containerBackground(Color.tavaGround, for: .window)
+        .toolbarBackground(Color.tavaGround, for: .windowToolbar)
         #else
         tavaContentStyle()
             .background(Color.tavaGround)
@@ -426,10 +429,7 @@ nonisolated struct PulseLine: SwiftUI.Shape {
         let step = rect.width / CGFloat(values.count - 1)
         for (index, value) in values.enumerated() {
             let x = rect.minX + step * CGFloat(index)
-            // A peak leans a little from one sample to the next, so a busy stretch reads
-            // as a ridge and not as a block.
-            let lean = index.isMultiple(of: 2) ? 1.0 : 0.72
-            let y = baseline - (rect.height - 2) * min(1, max(0, value)) * lean
+            let y = baseline - (rect.height - 2) * min(1, max(0, value))
             path.addLine(to: CGPoint(x: x, y: value > 0 ? y : baseline))
         }
         path.addLine(to: CGPoint(x: rect.maxX, y: baseline))

@@ -215,6 +215,30 @@ enum Format {
     }
 }
 
+/// A stepper with its name and its value. Under a finger the value sits beside the name; in
+/// a Mac column form the name is the label and the value goes with the control.
+struct StepperField: View {
+    let title: String
+    let text: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    var step = 1
+
+    var body: some View {
+        #if os(macOS)
+        LabeledContent(title) {
+            Stepper(value: $value, in: range, step: step) {
+                Text(text).monospacedDigit()
+            }
+        }
+        #else
+        Stepper(value: $value, in: range, step: step) {
+            LabeledContent(title, value: text)
+        }
+        #endif
+    }
+}
+
 /// Five tappable stars for rating how an exercise went.
 struct RatingPicker: View {
     @Binding var rating: Int?
@@ -255,7 +279,7 @@ struct BPMStepper: View {
                     .animation(.snappy, value: bpm)
                 Text("BPM")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
             }
             .frame(minWidth: 130)
             .accessibilityElement(children: .combine)

@@ -156,7 +156,7 @@ struct ExerciseRow: View {
                 if let subtitle {
                     Text(subtitle)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                 }
             }
             Spacer(minLength: 0)
@@ -270,7 +270,7 @@ struct ExerciseEditor: View {
                 } footer: {
                     Text("The tempo you're working towards. It shows as a line in the tempo chart.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                 }
                 TitledSection("Notes") {
                     TextField("Notes", text: $notes, prompt: Text("Sticking, book and page, things to watch"), axis: .vertical)
@@ -495,7 +495,7 @@ struct ExerciseDetailView: View {
                 if series.isEmpty {
                     Text("Log a tempo while practising this and the progress shows here.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                 } else {
                     BPMChart(series: series, target: exercise.targetBPM)
                         .frame(height: 200)
@@ -534,7 +534,7 @@ struct ExerciseDetailView: View {
                                         .foregroundStyle(Color.tavaInk)
                                 }
                                 Text(Format.duration(entry.elapsed(at: now)))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.tavaSecondary)
                                     .frame(minWidth: 56, alignment: .trailing)
                             }
                             .font(.subheadline.monospacedDigit())
@@ -552,7 +552,7 @@ struct ExerciseDetailView: View {
             } footer: {
                 Text("Practice already logged stays in the journal.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
             }
         }
 
@@ -604,7 +604,7 @@ struct StatFigure: View {
         VStack(alignment: .leading, spacing: Metric.tight) {
             Text(title)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.tavaSecondary)
             Text(value)
                 .font(.system(.title3, design: .monospaced))
                 .lineLimit(1)
@@ -648,12 +648,12 @@ struct BPMChart: View {
             if let target {
                 RuleMark(y: .value("Target", target))
                     .lineStyle(StrokeStyle(lineWidth: Metric.hair, dash: [4, 4]))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                     // The line climbs towards the target on the right, so the label goes left.
                     .annotation(position: .top, alignment: .leading) {
                         Text("Target \(target)")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                     }
             }
         }

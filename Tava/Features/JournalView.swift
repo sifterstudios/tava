@@ -161,7 +161,7 @@ struct JournalView: View {
             VStack(spacing: 0) {
                 Text(day.day.formatted(.dateTime.weekday(.abbreviated)))
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                 Text(day.day.formatted(.dateTime.day()))
                     .font(.system(.title3, design: .monospaced))
             }
@@ -320,7 +320,7 @@ struct EntryEditor: View {
                     } footer: {
                         Text("Measured by listening to \(entry.timingHits ?? 0) hits against the click.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                     }
                 }
                 TitledSection("How did it go?") {
@@ -420,9 +420,9 @@ struct LogPastSheet: View {
                         }
                     }
                     DatePicker("When", selection: $start, in: ...Date.now)
-                    Stepper(value: $minutes, in: 1...600, step: 5) {
-                        LabeledContent("Time", value: Format.duration(TimeInterval(minutes * 60)))
-                    }
+                    StepperField(
+                        title: "Time", text: Format.duration(TimeInterval(minutes * 60)),
+                        value: $minutes, range: 1...600, step: 5)
                 }
                 TempoSection(hasTempo: $hasTempo, bpm: $bpm)
                 TitledSection("How did it go?") {

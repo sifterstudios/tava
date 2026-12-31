@@ -202,21 +202,36 @@ struct TodayView: View {
         let progress = min(todaySeconds / goalSeconds, 1)
         return Panel(ruled: false) {
             VStack(alignment: .leading, spacing: Metric.large) {
-                HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
-                    Text("\(streak)")
-                        .font(.figure(64))
-                        .contentTransition(.numericText(value: Double(streak)))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("day streak")
-                            .font(.headline)
-                        Text(note)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                // The streak on the left, today's time against the goal on the right.
+                let header = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metric.small))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Metric.small))
+                header {
+                    HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
+                        Text("\(streak)")
+                            .font(.figure(56))
+                            .contentTransition(.numericText(value: Double(streak)))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("day streak")
+                                .font(.headline)
+                            Text(note)
+                                .font(.subheadline)
+                                .foregroundStyle(Color.tavaSecondary)
+                        }
                     }
-                    Spacer(minLength: 0)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(streak)-day streak. \(note)")
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: Metric.small) }
+                    VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+                        Text(Format.duration(todaySeconds))
+                            .font(.figure(28))
+                            .contentTransition(.numericText())
+                        Text(progress >= 1 ? "goal reached" : "of \(Format.duration(goalSeconds)) today")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.tavaSecondary)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(streak)-day streak. \(note)")
 
                 // The week as a pulse plot: one line per day, rising where there was practice.
                 VStack(spacing: 0) {
@@ -225,29 +240,10 @@ struct TodayView: View {
                             day: day, today: today, goalSeconds: goalSeconds,
                             values: day.day > today ? [] : Stats.dayPulse(samples, day: day.day, calendar: .current))
                     }
+                    PulseAxis()
                 }
 
-                VStack(alignment: .leading, spacing: Metric.small) {
-                    let layout = typeSize.isAccessibilitySize
-                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metric.tight))
-                        : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
-                    layout {
-                        Text(Format.duration(todaySeconds))
-                            .font(.figure(28))
-                            .contentTransition(.numericText())
-                        Text("of \(Format.duration(goalSeconds)) today")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                        if progress >= 1 {
-                            Label("Goal reached", systemImage: "checkmark")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(Color.tavaInk)
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                    LineMeter(value: progress)
-                }
+                LineMeter(value: progress)
             }
         }
     }
@@ -352,7 +348,7 @@ private struct DayPulse: View {
             Text(day.day.formatted(.dateTime.weekday(.abbreviated)))
                 .font(.system(.caption, design: .monospaced).weight(isToday ? .bold : .regular))
                 .textCase(.uppercase)
-                .foregroundStyle(isToday ? Color.tavaInk : Color.secondary)
+                .foregroundStyle(isToday ? Color.tavaInk : Color.tavaSecondary)
                 .frame(minWidth: weekdayWidth, alignment: .leading)
                 .fixedSize(horizontal: true, vertical: false)
             PulseLine(values: values)
@@ -364,7 +360,7 @@ private struct DayPulse: View {
             HStack(spacing: Metric.tight) {
                 Text(day.seconds > 0 ? Format.duration(day.seconds) : "–")
                     .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(isToday ? Color.tavaInk : Color.secondary)
+                    .foregroundStyle(isToday ? Color.tavaInk : Color.tavaSecondary)
                 // A day that reached the goal is ticked.
                 Image(systemName: "checkmark")
                     .font(.caption2.weight(.bold))
@@ -377,6 +373,36 @@ private struct DayPulse: View {
         .padding(.vertical, typeSize.isAccessibilitySize ? Metric.small : 0)
         .frame(minHeight: Platform.minimumTarget)
         .contentShape(.rect)
+    }
+}
+
+/// The hours under the pulse plot, which runs from six in the morning to midnight.
+private struct PulseAxis: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption) private var weekdayWidth: CGFloat = 36
+    @ScaledMetric(relativeTo: .caption) private var durationWidth: CGFloat = 76
+
+    var body: some View {
+        // Stacked rows at the largest text sizes have no shared time axis to label.
+        if !typeSize.isAccessibilitySize {
+            HStack(spacing: Metric.medium) {
+                Color.clear.frame(width: weekdayWidth, height: 1)
+                HStack {
+                    Text("06")
+                    Spacer()
+                    Text("12")
+                    Spacer()
+                    Text("18")
+                    Spacer()
+                    Text("24")
+                }
+                Color.clear.frame(width: durationWidth, height: 1)
+            }
+            .font(.system(.caption2, design: .monospaced))
+            .foregroundStyle(Color.tavaSecondary)
+            .padding(.top, Metric.tight)
+            .accessibilityHidden(true)
+        }
     }
 }
 
@@ -413,7 +439,7 @@ struct EntryRow: View {
                         }
                     }
                     .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                 }
                 Spacer(minLength: 0)
                 if entry.isFinished, showsChevron {

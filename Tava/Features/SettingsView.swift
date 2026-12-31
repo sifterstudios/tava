@@ -39,9 +39,9 @@ struct SettingsView: View {
     private var form: some View {
             EditorForm(width: 600) {
                 Section {
-                    Stepper(value: $goalMinutes, in: 5...600, step: 5) {
-                        LabeledContent("Daily goal", value: Format.duration(TimeInterval(goalMinutes * 60)))
-                    }
+                    StepperField(
+                        title: "Daily goal", text: Format.duration(TimeInterval(goalMinutes * 60)),
+                        value: $goalMinutes, range: 5...600, step: 5)
                 }
 
                 Section {
@@ -53,7 +53,7 @@ struct SettingsView: View {
                     if reminderDenied {
                         Text("Notifications are turned off for Tava. Allow them in the Settings app to get the reminder.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                     }
                 }
 
@@ -81,7 +81,7 @@ struct SettingsView: View {
                         }
                     }
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                 }
 
                 if SleepProvider.isAvailable {
@@ -97,7 +97,7 @@ struct SettingsView: View {
                     } footer: {
                         Text("Adds how long you slept to each day, so Insights can show whether sleep changes how you play. Tava reads nothing else from Health and writes nothing to it. Your sleep stays on this device and is not synced to iCloud.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                     }
                 }
 
@@ -124,7 +124,7 @@ struct SettingsView: View {
                         }
                     }
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                 }
 
                 Section {

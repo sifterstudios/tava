@@ -10,10 +10,16 @@ struct SessionView: View {
     var isInline = false
     let onFinish: (SessionSummary) -> Void
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var verticalClass
+    @State private var isLandscapeWide = false
     @State private var isPickerPresented = false
     @State private var finishedCount = 0
 
     private var session: PracticeSession? { activeSessions.first }
+
+    /// The session as its own screen on a tablet in landscape. The Mac's desk is a column.
+    private var isWide: Bool { !isInline && sizeClass == .regular && verticalClass == .regular && isLandscapeWide }
 
     private struct SessionTempo: Equatable {
         let id: UUID
@@ -30,6 +36,7 @@ struct SessionView: View {
             if isInline { inline } else { stack }
         }
         .safeAreaInset(edge: .top) { SaveWarning() }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 900 } action: { isLandscapeWide = $0 }
         // Inline, the window's own runner keeps the routine moving.
         .modifier(RoutineRunner(session: isInline ? nil : session))
         .onAppear {
@@ -102,7 +109,7 @@ struct SessionView: View {
                         }
                         Text("this session")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                         Spacer()
                         Button("Finish session") { finishSession() }
                             .buttonStyle(.actionQuiet)
@@ -172,7 +179,8 @@ struct SessionView: View {
                         stepLabel: routineStep(of: session, for: current),
                         nextName: PracticeStore.nextRoutineStep(of: session)?.exercise?.name,
                         onNext: { next(from: current, in: session) },
-                        onChoose: { isPickerPresented = true }
+                        onChoose: { isPickerPresented = true },
+                        isWide: isWide
                     )
                     .disabled(PracticeStore.hasRemoteTimer(session))
                 } else {
@@ -214,7 +222,7 @@ struct SessionView: View {
                 }
             }
             .padding(Metric.large)
-            .frame(maxWidth: 640)
+            .frame(maxWidth: isWide ? 1100 : 640)
             .frame(maxWidth: .infinity)
         }
         .background(Color.tavaGround)
@@ -299,8 +307,28 @@ private struct CurrentEntryPanel: View {
     let nextName: String?
     let onNext: () -> Void
     let onChoose: () -> Void
+    /// Two columns, where the screen is wide enough for both.
+    var isWide = false
 
     var body: some View {
+        Group {
+            if isWide {
+                // A tablet on a stand: the clock and Next on one side, the tempo on the other.
+                HStack(alignment: .top, spacing: Metric.section) {
+                    clock
+                    controls(ruled: false)
+                }
+            } else {
+                VStack(spacing: Metric.large) {
+                    clock
+                    controls(ruled: true)
+                }
+            }
+        }
+        .onChange(of: entry.rating) { context.saveJournal() }
+    }
+
+    private var clock: some View {
         VStack(spacing: Metric.large) {
             Panel(ruled: false) {
                 VStack(alignment: .leading, spacing: Metric.medium) {
@@ -312,13 +340,13 @@ private struct CurrentEntryPanel: View {
                         CodeBlock(color: entry.category.color)
                         Label(entry.category.title, systemImage: entry.category.symbol)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                     }
                     // The sticking, or whatever else the drummer wrote down to have at the kit.
                     if let notes = entry.exercise?.notes, !notes.isEmpty {
                         Text(notes)
                             .font(.callout.monospaced())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                             .lineLimit(3)
                     }
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
@@ -336,7 +364,7 @@ private struct CurrentEntryPanel: View {
                                     LineMeter(value: elapsed / planned, color: entry.category.color)
                                     Text("\(stepLabel) · \(Format.clock(max(0, planned - elapsed))) left of \(Format.duration(planned))")
                                         .font(.caption.monospacedDigit())
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.tavaSecondary)
                                 }
                                 .accessibilityElement(children: .ignore)
                                 .accessibilityLabel("\(stepLabel), \(Format.duration(max(0, planned - elapsed))) left")
@@ -375,6 +403,7 @@ private struct CurrentEntryPanel: View {
                     }
                     if entry.plannedSeconds != nil {
                         Button("Choose another exercise", action: onChoose)
+                            .secondaryAction()
                             .font(.footnote.weight(.semibold))
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     }
@@ -382,7 +411,13 @@ private struct CurrentEntryPanel: View {
                 .frame(maxWidth: .infinity)
             }
 
-            Panel {
+        }
+    }
+
+    /// The tempo and the rating: under the clock on a phone, beside it on a wide screen.
+    private func controls(ruled: Bool) -> some View {
+        VStack(spacing: Metric.large) {
+            Panel(ruled: ruled) {
                 tempo
             }
 
@@ -394,7 +429,6 @@ private struct CurrentEntryPanel: View {
                 }
             }
         }
-        .onChange(of: entry.rating) { context.saveJournal() }
     }
 
     @ViewBuilder
@@ -408,7 +442,7 @@ private struct CurrentEntryPanel: View {
                     if let target = entry.exercise?.targetBPM {
                         Label("Target \(target)", systemImage: bpm >= target ? "checkmark" : "flag")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(bpm >= target ? Color.tavaGain : Color.secondary)
+                            .foregroundStyle(bpm >= target ? Color.tavaGain : Color.tavaSecondary)
                     }
                     Menu {
                         Picker("Clicks per beat", selection: Binding(
@@ -458,7 +492,8 @@ private struct CurrentEntryPanel: View {
                         )
                         .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                     }
-                    .buttonStyle(.action)
+                    // Next is the one solid action in a session; the click is an outline.
+                    .buttonStyle(.actionQuiet)
                 }
                 .font(.subheadline.weight(.semibold))
                 trainerRow(bpm: bpm)
@@ -477,7 +512,7 @@ private struct CurrentEntryPanel: View {
                     if let target = entry.exercise?.targetBPM {
                         Text("Target \(target) BPM")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)

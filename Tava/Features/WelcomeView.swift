@@ -108,7 +108,7 @@ struct WelcomeView: View {
                     .font(.largeTitle.weight(.semibold))
                 Text("A practice coach for drummers. It shows where your hours go, whether they are working, and what to play next.")
                     .font(.title3)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
             }
 
             VStack(alignment: .leading, spacing: 22) {
@@ -151,7 +151,7 @@ struct WelcomeView: View {
                 .frame(minHeight: Platform.height(44))
             Text("Twelve common exercises you can rename or delete. The 40 rudiments are in the Library’s Add menu. No account needed.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.tavaSecondary)
                 .multilineTextAlignment(.center)
         }
     }
@@ -175,7 +175,7 @@ struct WelcomeView: View {
                     .font(.headline)
                 Text(text)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
             }
         }
         .accessibilityElement(children: .combine)

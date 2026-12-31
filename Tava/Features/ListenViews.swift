@@ -23,7 +23,7 @@ struct ListenPanel: View {
                 } else {
                     Text(listener.hitCount == 0 ? "Listening. Play along with the click." : "\(listener.hitCount) hits. Keep going.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                 }
                 Button {
                     listener.stop()
@@ -48,7 +48,7 @@ struct ListenPanel: View {
                 if let problem = listener.problem {
                     Text(Self.explanation(problem))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -70,7 +70,7 @@ struct ListenPanel: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Tightness, of 100")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                 Text(([("±\(Int(spread.rounded())) ms")] + (offset.map { [Timing.offsetText($0)] } ?? [])).joined(separator: " · "))
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
@@ -148,7 +148,7 @@ struct TimingLane: View {
     private func edge(_ text: String) -> some View {
         Text(text)
             .font(.caption2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.tavaSecondary)
             .padding(.horizontal, 6)
             .padding(.bottom, 2)
     }

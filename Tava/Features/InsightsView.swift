@@ -152,7 +152,7 @@ struct InsightsView: View {
                                 Spacer()
                                 Text("\(Format.duration(item.seconds)) · \(Int((item.seconds / max(total, 1) * 100).rounded()))%")
                                     .font(.subheadline.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.tavaSecondary)
                             }
                             LineMeter(value: item.seconds / largest, color: item.category.color)
                         }
@@ -208,7 +208,7 @@ struct InsightsView: View {
                             let change = last.bpm - first.bpm
                             Text("\(first.bpm) → \(last.bpm) BPM (\(change >= 0 ? "+" : "")\(change))")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(change >= 0 ? Color.tavaGain : Color.secondary)
+                                .foregroundStyle(change >= 0 ? Color.tavaGain : Color.tavaSecondary)
                         }
                         BPMChart(series: series, target: chosen.targetBPM)
                             .frame(height: 190)
@@ -223,6 +223,6 @@ struct InsightsView: View {
     private func emptyNote(_ text: String) -> some View {
         Text(text)
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.tavaSecondary)
     }
 }

@@ -44,7 +44,7 @@ struct CheckInPanel: View {
                 if sleepProvider.storageFailed {
                     Text("Sleep storage is unavailable. Changes may be lost when Tava closes.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                 }
                 Divider()
                 TextField("A line about the day (optional)", text: Binding(
@@ -87,7 +87,7 @@ struct CheckInPanel: View {
                             .frame(height: 10, alignment: .bottom)
                         Text(Mood.title(value))
                             .font(.system(.caption2, design: .monospaced).weight(isSelected ? .bold : .regular))
-                            .foregroundStyle(isSelected ? Color.tavaInk : Color.secondary)
+                            .foregroundStyle(isSelected ? Color.tavaInk : Color.tavaSecondary)
                     }
                     .padding(.horizontal, 1.5)
                     .frame(maxWidth: .infinity, minHeight: Platform.height(56, mac: 48))
@@ -154,7 +154,7 @@ struct CheckInPanel: View {
             } else if isToday, autoWeather, let failure = weatherProvider.failure, log?.weather == nil {
                 Text(failure == .locationDenied ? "Location is off. Pick one instead." : "Couldn't get the weather. Pick one instead.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                     .multilineTextAlignment(.trailing)
             }
         }
@@ -207,7 +207,7 @@ struct CheckInPanel: View {
             } else if isToday, autoSleep, slept == nil, sleepProvider.foundNothing || sleepProvider.failed {
                 Text(sleepProvider.failed ? "Couldn't read Health. Pick the hours instead." : "No sleep in Health. Pick the hours instead.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                     .multilineTextAlignment(.trailing)
             }
         }

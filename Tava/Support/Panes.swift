@@ -58,7 +58,7 @@ struct PaneLink<Value: PaneItem & Hashable, Label: View>: View {
 #if os(macOS)
 /// A list beside the thing selected in it, the way a desktop app shows a collection.
 struct TwoPane<Master: View, Detail: View>: View {
-    @State private var selection: PaneID?
+    @Binding var selection: PaneID?
     var masterWidth: CGFloat = 360
     /// The heading above the detail, since a pane has no navigation bar to carry one.
     var title: (PaneID?) -> String? = { _ in nil }

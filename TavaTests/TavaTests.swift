@@ -1942,6 +1942,30 @@ struct SessionSummaryTests {
         #expect(summary.bests == 1)
     }
 
+    @Test func summaryRatingsOnlyResolveSurvivingTakesFromThisSession() throws {
+        let item = Exercise(name: "Doubles", category: .rudiments)
+        context.insert(item)
+        let session = PracticeStore.startSession(in: context, now: start)
+        let first = PracticeStore.startEntry(for: item, in: session, context: context, now: start)
+        let second = PracticeStore.startEntry(for: item, in: session, context: context, now: start.addingTimeInterval(60))
+        try #require(PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(120)))
+        let summary = SessionSummary(session: session)
+        let query = FetchDescriptor<PracticeEntry>(predicate: summary.entryFilter)
+        let unrelated = PracticeStore.logPast(
+            exercise: item, start: date(19), minutes: 3, bpm: nil, rating: 1, context: context)
+        #expect(try context.fetch(query).count == 2)
+        PracticeStore.delete(first, context: context)
+        let remaining = try context.fetch(query)
+        #expect(remaining.count == 1)
+        let surviving = try #require(remaining.first)
+        surviving.edit(\.rating, fallback: nil).wrappedValue = 5
+        #expect(second.rating == 5)
+        #expect(unrelated.rating == 1)
+        PracticeStore.delete(second, context: context)
+        #expect(try context.fetch(query).isEmpty)
+        #expect(summary.lines.count == 2)
+    }
+
     @Test func summaryUsesPreSessionHistoryAndSurvivesDeletion() throws {
         let exercise = Exercise(name: "Flam", category: .rudiments)
         context.insert(exercise)

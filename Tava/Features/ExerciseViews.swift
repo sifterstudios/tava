@@ -322,6 +322,7 @@ struct LibraryView: View {
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @Query(sort: \PracticeRoutine.createdAt) private var routines: [PracticeRoutine]
     #if os(macOS)
+    @State private var selection: PaneID?
     @State private var draft = PracticeRoutine()
     #endif
     @State private var search = ""
@@ -336,7 +337,7 @@ struct LibraryView: View {
     var body: some View {
         #if os(macOS)
         let items = LibraryItems(exercises: exercises, routines: routines, draft: draft)
-        TwoPane(title: { items.exercise(for: $0)?.name }) {
+        TwoPane(selection: $selection, title: { items.exercise(for: $0)?.name }) {
             list
         } detail: { selection in
             if let exercise = items.exercise(for: selection) {

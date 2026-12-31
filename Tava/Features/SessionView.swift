@@ -43,9 +43,6 @@ struct SessionView: View {
         .onAppear {
             // Keep the screen on: the phone sits on a stand while both hands are busy.
             Platform.keepScreenAwake(true)
-            if !isInline, let session, session.sortedEntries.isEmpty {
-                isPickerPresented = true
-            }
         }
         // Also covers Practise now from the Library and returning from the standalone click.
         .onChange(of: sessionTempo, initial: true) { _, tempo in
@@ -86,7 +83,16 @@ struct SessionView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .tavaLeading) {
-                    Button("Minimise", systemImage: "chevron.down") { dismiss() }
+                    if let session, session.sortedEntries.isEmpty {
+                        Button("Cancel", systemImage: "xmark") {
+                            // The first picker has no running exercise to minimise.
+                            guard session.modelContext != nil, !session.isDeleted, session.sortedEntries.isEmpty else { return }
+                            PracticeStore.finishSession(session, context: context)
+                            dismiss()
+                        }
+                    } else {
+                        Button("Minimise", systemImage: "chevron.down") { dismiss() }
+                    }
                 }
                 ToolbarItem(placement: .principal) {
                     if let session {
@@ -161,7 +167,8 @@ struct SessionView: View {
         return ScrollView {
             VStack(spacing: Metric.large) {
                 // One exercise alone is not a sequence: a strip of one would be a bar of colour.
-                if CodeStrip.parts(for: session, now: .now).count > 1 {
+                let parts = CodeStrip.parts(for: session, now: .now)
+                if parts.count > 1 {
                     // Only free practice changes its proportions as the clock runs.
                     let growing = current?.isRunning == true && current?.plannedSeconds == nil && !finished.isEmpty
                     if growing {
@@ -169,7 +176,7 @@ struct SessionView: View {
                             CodeStrip(parts: CodeStrip.parts(for: session, now: timeline.date))
                         }
                     } else {
-                        CodeStrip(parts: CodeStrip.parts(for: session, now: .now))
+                        CodeStrip(parts: parts)
                     }
                 }
                 if let current {
@@ -280,7 +287,12 @@ struct SessionView: View {
             if PracticeStore.finishSession(session, context: context) {
                 let finished = SessionSummary(session: session)
                 // In a window the desk shows the summary; on its own screen the session does.
-                if isInline { onFinish(finished) } else { summary = finished }
+                if isInline {
+                    onFinish(finished)
+                } else {
+                    Platform.keepScreenAwake(false)
+                    summary = finished
+                }
                 return
             }
         }
@@ -327,19 +339,13 @@ private struct CurrentEntryPanel: View {
     var isWide = false
 
     var body: some View {
-        Group {
-            if isWide {
-                // A tablet on a stand: the clock and Next on one side, the tempo on the other.
-                HStack(alignment: .top, spacing: Metric.section) {
-                    clock
-                    controls(ruled: false)
-                }
-            } else {
-                VStack(spacing: Metric.large) {
-                    clock
-                    controls(ruled: true)
-                }
-            }
+        // Keep Listen mounted while a tablet rotates. Replacing its view ends a take.
+        let layout = isWide
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: Metric.section))
+            : AnyLayout(VStackLayout(spacing: Metric.large))
+        layout {
+            clock
+            Panel(ruled: !isWide) { tempo }
         }
     }
 
@@ -424,18 +430,6 @@ private struct CurrentEntryPanel: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-            }
-
-        }
-    }
-
-    /// The tempo and the rating: under the clock on a phone, beside it on a wide screen.
-    private func controls(ruled: Bool) -> some View {
-        VStack(spacing: Metric.large) {
-            // How it went is asked afterwards, in the summary: at the kit the screen holds
-            // only the exercise, its clock and its tempo.
-            Panel(ruled: ruled) {
-                tempo
             }
         }
     }

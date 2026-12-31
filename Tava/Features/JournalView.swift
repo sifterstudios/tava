@@ -6,23 +6,20 @@ struct JournalView: View {
     @Query(sort: \PracticeEntry.startedAt, order: .reverse) private var entries: [PracticeEntry]
     @Query(sort: \DayLog.day, order: .reverse) private var logs: [DayLog]
     @State private var pickedDay = Date.now
-    /// The day to show with its "add practice" row unfolded.
     @State private var loggingDay: Date?
-    #if os(iOS)
-    @State private var opened: OpenedDay?
+    #if os(macOS)
+    @State private var selection: PaneID?
     #endif
+    @State private var path: [Date] = []
 
-    struct OpenedDay: Hashable, Identifiable {
-        let day: Date
-        let logging: Bool
-        var id: Date { day }
-    }
-
-    private func open(_ day: Date, logging: Bool) {
-        let day = Calendar.current.startOfDay(for: day)
+    private func open(_ date: Date, logging: Bool = false) {
+        let day = Calendar.current.startOfDay(for: date)
         loggingDay = logging ? day : nil
-        #if os(iOS)
-        opened = OpenedDay(day: day, logging: logging)
+        #if os(macOS)
+        selection = .day(day)
+        #else
+        // The toolbar and the day links share a single destination.
+        path = [day]
         #endif
     }
 
@@ -71,14 +68,14 @@ struct JournalView: View {
 
     var body: some View {
         #if os(macOS)
-        TwoPane(title: { selection in
+        TwoPane(selection: $selection, title: { selection in
             guard case .day(let day) = selection else { return nil }
             return day.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
         }) {
             list
         } detail: { selection in
             if case .day(let day) = selection {
-                DayDetailView(day: day, logging: loggingDay == day)
+                DayDetailView(day: day, loggingDay: $loggingDay)
             } else {
                 PanePlaceholder(title: "Choose a day", symbol: "calendar")
             }
@@ -89,7 +86,7 @@ struct JournalView: View {
     }
 
     private var list: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             let months = months
             Group {
                 if months.isEmpty {
@@ -129,28 +126,27 @@ struct JournalView: View {
                 ToolbarItem(placement: .tavaTrailing) {
                     // Any day can be opened, also one with nothing logged yet: that is how
                     // a check-in or a practice is added for a date.
-                    DatePicker("Open a day", selection: $pickedDay, in: ...Date.now, displayedComponents: .date)
+                    DatePicker("Open a day", selection: Binding(
+                        get: { pickedDay },
+                        set: { date in
+                            pickedDay = date
+                            open(date)
+                        }), in: ...Date.now, displayedComponents: .date)
                         .labelsHidden()
                         .accessibilityLabel("Open a day")
                 }
                 ToolbarItem(placement: .tavaTrailing) {
-                    DayOpener(label: "Log past practice", symbol: "plus") { open in
-                        open(.now, true)
-                    } onOpen: { open($0, logging: $1) }
+                    // A date picker need not send a change for its already-selected date.
+                    Button("Open selected day", systemImage: "arrow.right.circle") { open(pickedDay) }
+                        .accessibilityValue(pickedDay.formatted(date: .long, time: .omitted))
+                }
+                ToolbarItem(placement: .tavaTrailing) {
+                    Button("Log past practice", systemImage: "plus") { open(.now, logging: true) }
                 }
             }
-            .background {
-                // Opens the picked day the way the platform shows a day.
-                DayOpener(trigger: pickedDay) { open($0, logging: $1) }
-            }
             .navigationDestination(for: Date.self) { day in
-                DayDetailView(day: day)
+                DayDetailView(day: day, loggingDay: $loggingDay)
             }
-            #if os(iOS)
-            .navigationDestination(item: $opened) { opened in
-                DayDetailView(day: opened.day, logging: opened.logging)
-            }
-            #endif
         }
     }
 
@@ -200,55 +196,16 @@ struct JournalView: View {
     }
 }
 
-/// A control in the Journal that opens a day. On the Mac it selects the day in the pane
-/// beside the list; on iPhone and iPad the Journal pushes it.
-private struct DayOpener: View {
-    @Environment(\.paneSelection) private var paneSelection
-    var label: String?
-    var symbol: String?
-    var trigger: Date?
-    var action: ((_ open: (Date, Bool) -> Void) -> Void)?
-    let onOpen: (Date, Bool) -> Void
-
-    init(label: String, symbol: String, action: @escaping ((Date, Bool) -> Void) -> Void, onOpen: @escaping (Date, Bool) -> Void) {
-        self.label = label
-        self.symbol = symbol
-        self.action = action
-        self.onOpen = onOpen
-    }
-
-    init(trigger: Date, onOpen: @escaping (Date, Bool) -> Void) {
-        self.trigger = trigger
-        self.onOpen = onOpen
-    }
-
-    var body: some View {
-        if let label, let symbol, let action {
-            Button(label, systemImage: symbol) { action(open) }
-        } else {
-            Color.clear
-                .onChange(of: trigger) { _, day in
-                    if let day { open(day, false) }
-                }
-        }
-    }
-
-    private func open(_ day: Date, _ logging: Bool) {
-        onOpen(day, logging)
-        paneSelection?.wrappedValue = .day(Calendar.current.startOfDay(for: day))
-    }
-}
-
 struct DayDetailView: View {
     @Query private var entries: [PracticeEntry]
-    @State private var isLogging: Bool
+    @State private var isLogging = false
+    @Binding private var loggingDay: Date?
 
     let day: Date
 
-    /// `logging` opens the day with its "add practice" row already unfolded.
-    init(day: Date, logging: Bool = false) {
+    init(day: Date, loggingDay: Binding<Date?> = .constant(nil)) {
         self.day = day
-        _isLogging = State(initialValue: logging)
+        _loggingDay = loggingDay
         let start = Calendar.current.startOfDay(for: day)
         let end = Calendar.current.dateInterval(of: .day, for: day)?.end ?? start
         _entries = Query(
@@ -294,8 +251,13 @@ struct DayDetailView: View {
             }
         }
         .readableWidth()
+        // Consume each request once, even when the Mac pane already shows today.
+        .onChange(of: loggingDay, initial: true) {
+            guard loggingDay == day else { return }
+            isLogging = true
+            loggingDay = nil
+        }
         .navigationTitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
         .inlineTitle()
     }
 }
-

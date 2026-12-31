@@ -27,6 +27,11 @@ struct SessionSummary: Equatable, Identifiable {
 
     var bests: Int { lines.filter { $0.gain != nil }.count }
 
+    var entryFilter: Predicate<PracticeEntry> {
+        let ids = lines.map(\.id)
+        return #Predicate<PracticeEntry> { ids.contains($0.id) }
+    }
+
     init(session: PracticeSession, now: Date = .now) {
         id = session.id
         let entries = session.sortedEntries
@@ -55,11 +60,11 @@ struct SessionSummaryView: View {
     init(summary: SessionSummary, onDone: @escaping () -> Void) {
         self.summary = summary
         self.onDone = onDone
-        let ids = summary.lines.map(\.id)
-        _entries = Query(filter: #Predicate<PracticeEntry> { ids.contains($0.id) })
+        _entries = Query(filter: summary.entryFilter)
     }
 
     var body: some View {
+        let editable = Dictionary(entries.filter(\.canEdit).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: Metric.tight) {
@@ -108,7 +113,7 @@ struct SessionSummaryView: View {
                         }
                         .accessibilityElement(children: .combine)
                         // Rated here, once the playing is over, instead of during it.
-                        if let entry = entries.first(where: { $0.canEdit && $0.id == line.id }) {
+                        if let entry = editable[line.id] {
                             LevelPicker(
                                 level: entry.edit(\.rating, fallback: nil),
                                 title: Rating.title, label: line.name + " rating")

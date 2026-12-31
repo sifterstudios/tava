@@ -12,7 +12,7 @@ struct SessionDesk: View {
 
     var body: some View {
         Group {
-            if let summary {
+            if let summary, activeSessions.isEmpty {
                 // The desk shows what the session came to until it is put away.
                 SessionSummaryView(summary: summary) { self.summary = nil }
             } else if activeSessions.isEmpty {
@@ -23,6 +23,11 @@ struct SessionDesk: View {
                 SessionView(isInline: true) { summary = $0 }
                     .id(activeSessions.first?.id)
             }
+        }
+        // Starting from the Library, a suggestion or a routine supersedes a previous
+        // summary, even if the desk was offscreen when the new session started.
+        .onChange(of: activeSessions.first?.id, initial: true) { _, id in
+            if id != nil { summary = nil }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The desk is the middle of three columns, ruled off from its neighbours.

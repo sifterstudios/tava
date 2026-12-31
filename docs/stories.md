@@ -174,6 +174,11 @@ about the clock.
   click (Shift-Command-K). Command-1 to Command-4 switch sections. Settings open with
   Command-comma.
 - In another section a bar along the bottom shows the running session and leads back to it.
+- A past day clicked in Today's week strip covers the desk, with a button back to Today.
+  A running session keeps going underneath and shows in the bar along the bottom.
+- The sidebar, Settings and the editor sheets look like the Mac's own: a rounded sidebar
+  selection, grouped forms sized to what they hold. Rows and buttons answer the pointer.
+- The welcome screen is one column in the middle of the window.
 - There is no Lock Screen timer, widget or haptics on the Mac.
 
 ## S16. See my drumming all round

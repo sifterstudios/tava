@@ -58,8 +58,9 @@ struct TavaApp: App {
         if let journal {
             RootView()
                 #if os(macOS)
-                // Room for Today's three columns beside the sidebar, and no more.
-                .frame(minWidth: 1200, minHeight: 700)
+                // Today's three columns beside the sidebar need this much. Narrower, and
+                // the outer cards slide under the sidebar and past the window's edge.
+                .frame(minWidth: 1280, minHeight: 700)
                 #else
                 // Set outside RootView so its covers and sheets get them too. On the Mac
                 // this would also flatten the sidebar, so each tab sets it for itself.

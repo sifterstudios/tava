@@ -139,8 +139,7 @@ struct TodayView: View {
             }
             .scrollIndicators(.never)
             // The sides give up width first, so the session keeps room in a small window.
-            // The minimums are the cards' own: narrower, and they spill out of their column.
-            .frame(minWidth: 272, idealWidth: 320, maxWidth: 320)
+            .frame(minWidth: 250, idealWidth: 320, maxWidth: 320)
             SessionDesk()
                 .frame(minWidth: 420)
                 .layoutPriority(1)
@@ -156,7 +155,7 @@ struct TodayView: View {
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.never)
-            .frame(minWidth: 262, idealWidth: 300, maxWidth: 300)
+            .frame(minWidth: 240, idealWidth: 300, maxWidth: 300)
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)

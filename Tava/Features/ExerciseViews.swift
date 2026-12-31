@@ -135,6 +135,7 @@ struct ExercisePicker: View {
             ExerciseRow(exercise: exercise)
         }
         .buttonStyle(.plain)
+        .hoverRow()
     }
 }
 
@@ -164,6 +165,8 @@ struct ExerciseRow: View {
                     .accessibilityLabel("Favourite")
             }
         }
+        // One height whether or not there is a tempo line under the name.
+        .frame(minHeight: 36)
         .contentShape(.rect)
     }
 
@@ -188,15 +191,28 @@ struct EmptyLibrary: View {
         } description: {
             Text("Add what you practise, or start from a set of common drum exercises and change them to fit.")
         } actions: {
-            Button("Add starter exercises") {
-                PracticeStore.addStarterExercises(to: context)
+            // Only the horizontal layout needs unbroken labels. At large text sizes
+            // even a single button can be wider than the column.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { actions }
+                    .fixedSize()
+                VStack(spacing: 8) { actions }
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .buttonStyle(.raised)
-            Button("Add the 40 rudiments") {
-                Rudiments.add(to: context)
-            }
-            Button("New exercise", action: onCreate)
         }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        Button("Add starter exercises") {
+            PracticeStore.addStarterExercises(to: context)
+        }
+        .buttonStyle(.raised)
+        Button("Add the 40 rudiments") {
+            Rudiments.add(to: context)
+        }
+        Button("New exercise", action: onCreate)
     }
 }
 
@@ -229,7 +245,7 @@ struct ExerciseEditor: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            EditorForm {
                 Section {
                     TextField("Name", text: $name)
                         .focused($isNameFocused)
@@ -253,11 +269,11 @@ struct ExerciseEditor: View {
                         .foregroundStyle(.secondary)
                 }
                 Section("Notes") {
-                    TextField("Sticking, book and page, things to watch", text: $notes, axis: .vertical)
+                    TextField("Notes", text: $notes, prompt: Text("Sticking, book and page, things to watch"), axis: .vertical)
+                        .labelsHidden()
                         .lineLimit(2...6)
                 }
             }
-            .readableWidth()
             .navigationTitle(exercise == nil ? "New exercise" : "Edit exercise")
             .inlineTitle()
             .toolbar {
@@ -466,6 +482,9 @@ struct ExerciseDetailView: View {
                     StatTile(title: "Best tempo", value: series.map(\.bpm).max().map { "\($0)" } ?? "–")
                     StatTile(title: "Times", value: "\(entries.count)")
                 }
+                #if os(macOS)
+                .padding(.bottom, 10)
+                #endif
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
@@ -559,6 +578,7 @@ struct ExerciseDetailView: View {
             // A bar of its own, so the button never sits on top of the rows.
             .frame(maxWidth: .infinity)
             .background(Color.tavaCanvas)
+            .overlay(alignment: .top) { Divider() }
             #endif
         }
         .sheet(isPresented: $isEditing) {
@@ -636,7 +656,8 @@ struct BPMChart: View {
                 RuleMark(y: .value("Target", target))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                     .foregroundStyle(.secondary)
-                    .annotation(position: .top, alignment: .trailing) {
+                    // The line climbs towards the target on the right, so the label goes left.
+                    .annotation(position: .top, alignment: .leading) {
                         Text("Target \(target)")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -645,6 +666,7 @@ struct BPMChart: View {
         }
         .chartYScale(domain: low...high)
         .chartXScale(domain: from...through)
+        .dayAxis(from: from, through: through)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4))
         }
@@ -655,5 +677,26 @@ struct BPMChart: View {
     private var summary: String {
         guard let first = series.first, let last = series.last else { return "No data" }
         return "From \(first.bpm) to \(last.bpm) beats per minute"
+    }
+}
+
+extension View {
+    /// A date axis that leaves out a label too close to the right edge to fit. The chart
+    /// would otherwise cut it to "Dec…".
+    func dayAxis(from: Date, through: Date) -> some View {
+        let lastThatFits = through.addingTimeInterval(-through.timeIntervalSince(from) * 0.12)
+        // Exercise history is unbounded. Annual ticks would all read "Jan 1".
+        let years = Calendar.current.dateComponents([.year], from: from, to: through).year ?? 0
+        let format: Date.FormatStyle = years > 0
+            ? .dateTime.month(.abbreviated).year()
+            : .dateTime.month(.abbreviated).day()
+        return chartXAxis {
+            AxisMarks { value in
+                AxisGridLine()
+                if let day = value.as(Date.self), day <= lastThatFits {
+                    AxisValueLabel(format: format)
+                }
+            }
+        }
     }
 }

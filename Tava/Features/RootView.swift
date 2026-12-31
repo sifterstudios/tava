@@ -20,16 +20,16 @@ struct RootView: View {
         @Bindable var app = app
         TabView(selection: $app.tab) {
             Tab("Today", systemImage: "sun.max", value: AppModel.Tab.today) {
-                TodayView()
+                TodayView().tabContent()
             }
             Tab("Journal", systemImage: "calendar", value: AppModel.Tab.journal) {
-                JournalView()
+                JournalView().tabContent()
             }
             Tab("Library", systemImage: "music.note.list", value: AppModel.Tab.library) {
-                LibraryView()
+                LibraryView().tabContent()
             }
             Tab("Insights", systemImage: "chart.xyaxis.line", value: AppModel.Tab.insights) {
-                InsightsView()
+                InsightsView().tabContent()
             }
         }
         .tabViewStyle(.sidebarAdaptable)
@@ -80,6 +80,17 @@ struct RootView: View {
     private func refreshSleep() {
         guard phase == .active, autoSleep else { return }
         Task { await sleep.refresh() }
+    }
+}
+
+private extension View {
+    /// A tab's lists are plain rows on the canvas. The sidebar keeps the system's look.
+    func tabContent() -> some View {
+        #if os(macOS)
+        listStyle(.plain)
+        #else
+        self
+        #endif
     }
 }
 

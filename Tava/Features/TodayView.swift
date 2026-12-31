@@ -18,8 +18,24 @@ struct TodayView: View {
 
     var body: some View {
         #if os(macOS)
-        @Bindable var app = app
-        NavigationStack(path: $app.todayPath) { dashboard }
+        // The day covers the desk instead of being pushed. A pushed day crashed SwiftUI
+        // once another tab had been visited, and the desk underneath keeps its session.
+        NavigationStack {
+            ZStack {
+                dashboard
+                if let day = app.shownDay {
+                    DayDetailView(day: day)
+                        // Keeps the day's card off the toolbar, as the desk's own cards are.
+                        .padding(.top, 12)
+                        .background(Color.tavaCanvas)
+                        .toolbar {
+                            ToolbarItem(placement: .navigation) {
+                                Button("Today", systemImage: "chevron.left") { app.shownDay = nil }
+                            }
+                        }
+                }
+            }
+        }
         #else
         NavigationStack { dashboard }
         #endif
@@ -30,9 +46,21 @@ struct TodayView: View {
         TimelineView(.periodic(from: Calendar.current.startOfDay(for: .now), by: 30)) { _ in
             let now = Date.now
             content(now: now)
-                .navigationSubtitle(now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                .navigationSubtitle(subtitle(now))
         }
-        .navigationTitle("Today")
+        #if os(macOS)
+        // A covered text field can still receive keyboard input. Keep the window toolbar
+        // outside this group so Metronome stays available on the day.
+        .disabled(app.shownDay != nil)
+        .opacity(app.shownDay == nil ? 1 : 0)
+        .allowsHitTesting(app.shownDay == nil)
+        .accessibilityHidden(app.shownDay != nil)
+        #endif
+        .navigationTitle(title)
+        #if os(iOS)
+        // Declared outside the timeline, whose content is rebuilt every half minute.
+        .navigationDestination(for: Date.self) { DayDetailView(day: $0) }
+        #endif
         .toolbar {
             ToolbarItem(placement: .tavaTrailing) {
                 Button("Metronome", systemImage: "metronome") {
@@ -62,6 +90,21 @@ struct TodayView: View {
         .sheet(item: $editing) { entry in
             EntryEditor(entry: entry)
         }
+    }
+
+    /// While a day covers the desk on the Mac, the window is titled for that day.
+    private var title: String {
+        #if os(macOS)
+        if let day = app.shownDay { return day.formatted(.dateTime.weekday(.wide).day().month(.wide)) }
+        #endif
+        return "Today"
+    }
+
+    private func subtitle(_ now: Date) -> String {
+        #if os(macOS)
+        if app.shownDay != nil { return "" }
+        #endif
+        return now.formatted(.dateTime.weekday(.wide).day().month(.wide))
     }
 
     private var goalSeconds: TimeInterval { Double(max(goalMinutes, 1)) * 60 }
@@ -117,7 +160,6 @@ struct TodayView: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .background(Color.tavaCanvas)
-        .navigationDestination(for: Date.self) { DayDetailView(day: $0) }
         #else
         return DashboardScrollView(widePadding: 24) { wide in
             // Changing the layout keeps the note field and its focus alive during a resize.
@@ -140,7 +182,6 @@ struct TodayView: View {
                 }
             }
         }
-        .navigationDestination(for: Date.self) { DayDetailView(day: $0) }
         #endif
     }
 
@@ -265,6 +306,7 @@ struct TodayView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!entry.isFinished)
+                    .hoverCardRow()
                     if entry.id != todayEntries.last?.id {
                         Divider()
                     }
@@ -280,6 +322,9 @@ private struct DayTile: View {
     let day: DayTotal
     let today: Date
     let goalSeconds: Double
+    #if os(macOS)
+    @Environment(AppModel.self) private var app
+    #endif
 
     private var isToday: Bool { day.day == today }
     private var isFuture: Bool { day.day > today }
@@ -287,11 +332,20 @@ private struct DayTile: View {
 
     var body: some View {
         let date = day.day.formatted(.dateTime.weekday(.wide).day().month(.wide))
-        NavigationLink(value: day.day) { tile }
+        link
             .buttonStyle(.plain)
             .disabled(isFuture)
             .accessibilityLabel(isToday ? "Today, \(date)" : date)
             .accessibilityValue(practiceDescription)
+    }
+
+    @ViewBuilder
+    private var link: some View {
+        #if os(macOS)
+        Button { app.shownDay = day.day } label: { tile }
+        #else
+        NavigationLink(value: day.day) { tile }
+        #endif
     }
 
     private var practiceDescription: String {
@@ -375,10 +429,14 @@ struct EntryRow: View {
                         TimingLabel(score: timing)
                     }
                     if let rating = entry.rating {
-                        Label("\(rating)", systemImage: "star.fill")
-                            .labelStyle(.titleAndIcon)
-                            .foregroundStyle(.yellow)
-                            .accessibilityLabel("Rated \(rating) of 5")
+                        // Only the star is yellow: yellow digits cannot be read on a light card.
+                        HStack(spacing: 3) {
+                            Image(systemName: "star.fill")
+                                .foregroundStyle(.yellow)
+                            Text("\(rating)")
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Rated \(rating) of 5")
                     }
                 }
                 .font(.caption.weight(.medium))

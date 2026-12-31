@@ -32,6 +32,9 @@ struct RaisedButtonStyle: ButtonStyle {
     private struct Raised: View {
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.colorScheme) private var colorScheme
+        #if os(macOS)
+        @State private var isHovered = false
+        #endif
         let configuration: Configuration
         let style: RaisedButtonStyle
 
@@ -58,6 +61,11 @@ struct RaisedButtonStyle: ButtonStyle {
                 .opacity(isEnabled ? 1 : 0.45)
                 .animation(.snappy(duration: 0.14), value: pressed)
                 .contentShape(.rect)
+                #if os(macOS)
+                .brightness(isHovered && isEnabled && !pressed ? (colorScheme == .dark ? 0.07 : -0.05) : 0)
+                .animation(.easeOut(duration: 0.12), value: isHovered)
+                .onHover { isHovered = $0 }
+                #endif
         }
     }
 }
@@ -119,7 +127,72 @@ struct ReadableWidth: ViewModifier {
     }
 }
 
+/// The fields of an editor sheet: a plain list under a finger, and on the Mac the grouped
+/// form the system's own settings use, sized to what it holds.
+struct EditorForm<Content: View>: View {
+    var width: CGFloat = 460
+    /// Set for a long form, which then scrolls inside the sheet instead of outgrowing the window.
+    var height: CGFloat?
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        #if os(macOS)
+        if let height {
+            Form { content }
+                .formStyle(.grouped)
+                .frame(width: width, height: height)
+        } else {
+            Form { content }
+                .formStyle(.grouped)
+                .frame(width: width)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        #else
+        List { content }
+            .readableWidth()
+        #endif
+    }
+}
+
+#if os(macOS)
+/// Draw hover feedback inside the row so pointer movement never changes the list's row background.
+private struct RowHover: ViewModifier {
+    var inList: Bool
+    var isSelected = false
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if isHovered && !isSelected {
+                    Tava.shape.fill(Color.primary.opacity(0.06))
+                        .padding(.horizontal, inList ? -6 : -8)
+                        .padding(.vertical, inList ? -3 : 0)
+                }
+            }
+            .onHover { isHovered = $0 }
+    }
+}
+#endif
+
 extension View {
+    func hoverRow(isSelected: Bool = false) -> some View {
+        #if os(macOS)
+        modifier(RowHover(inList: true, isSelected: isSelected))
+            .listRowBackground(isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
+        #else
+        self
+        #endif
+    }
+
+    func hoverCardRow() -> some View {
+        #if os(macOS)
+        modifier(RowHover(inList: false))
+        #else
+        self
+        #endif
+    }
+
     func readableWidth(_ width: CGFloat = 720) -> some View { modifier(ReadableWidth(width: width)) }
 
     /// The square tinted tile behind a row's symbol.

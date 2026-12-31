@@ -124,13 +124,20 @@ struct JournalView: View {
             .sheet(isPresented: $isChoosingDay) {
                 NavigationStack {
                     ScrollView {
+                        #if os(macOS)
+                        // A Mac's date field is the compact one; the month grid is tiny here.
+                        DatePicker("Day", selection: $selectedDay, in: ...Date.now, displayedComponents: .date)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 12)
+                        #else
                         DatePicker("Day", selection: $selectedDay, in: ...Date.now, displayedComponents: .date)
                             .datePickerStyle(.graphical)
+                        #endif
                         CheckInCard(day: selectedDay)
                             .id(Calendar.current.startOfDay(for: selectedDay))
                     }
                     .padding(.horizontal)
-                    .macSheetSize(height: 600)
+                    .macSheetSize(height: 400)
                     .navigationTitle("Check in")
                     .inlineTitle()
                     .toolbar {
@@ -275,7 +282,7 @@ struct EntryEditor: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            EditorForm(height: 540) {
                 Section {
                     LabeledContent("Exercise", value: entry.exerciseName)
                     LabeledContent("When", value: entry.startedAt.formatted(date: .abbreviated, time: .shortened))
@@ -306,7 +313,9 @@ struct EntryEditor: View {
                         .frame(maxWidth: .infinity)
                 }
                 Section("Note") {
-                    TextField("What worked, what to fix next time", text: $note, axis: .vertical)
+                    // The hint is a prompt, not the field's label: a Mac form shows labels beside the field.
+                    TextField("Note", text: $note, prompt: Text("What worked, what to fix next time"), axis: .vertical)
+                        .labelsHidden()
                         .lineLimit(2...6)
                 }
                 Section {
@@ -316,7 +325,6 @@ struct EntryEditor: View {
                     }
                 }
             }
-            .readableWidth()
             .navigationTitle("Edit practice")
             .inlineTitle()
             .toolbar {
@@ -384,7 +392,7 @@ struct LogPastSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            EditorForm {
                 Section {
                     if exercises.isEmpty {
                         Button("New exercise", systemImage: "plus") { isCreating = true }
@@ -407,7 +415,6 @@ struct LogPastSheet: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            .readableWidth()
             .navigationTitle("Log practice")
             .inlineTitle()
             .toolbar {

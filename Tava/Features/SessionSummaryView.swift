@@ -53,7 +53,9 @@ struct SessionSummaryView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            // A short summary fits its sheet. A session can have any number of entries, so a
+            // long one scrolls on the Mac instead of outgrowing the window.
+            EditorForm(height: summary.lines.count > 5 ? 540 : nil) {
                 Section {
                     VStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill")
@@ -108,7 +110,6 @@ struct SessionSummaryView: View {
                     }
                 }
             }
-            .readableWidth()
             .navigationTitle("Session done")
             .inlineTitle()
             .toolbar {

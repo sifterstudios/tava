@@ -19,8 +19,25 @@ struct SettingsView: View {
     @State private var weatherLegalURL: URL?
 
     var body: some View {
+        #if os(macOS)
+        // The Settings window: the system's grouped form, as tall as what it holds.
+        form
+        #else
         NavigationStack {
-            List {
+            form
+                .navigationTitle("Settings")
+                .inlineTitle()
+                .toolbar {
+                    ToolbarItem(placement: .tavaTrailing) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+        }
+        #endif
+    }
+
+    private var form: some View {
+            EditorForm(width: 480) {
                 Section {
                     Stepper(value: $goalMinutes, in: 5...600, step: 5) {
                         LabeledContent("Daily goal", value: Format.duration(TimeInterval(goalMinutes * 60)))
@@ -110,23 +127,11 @@ struct SettingsView: View {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                 }
             }
-            .readableWidth()
-            .navigationTitle("Settings")
-            .inlineTitle()
-            #if os(iOS)
-            // On the Mac this is the Settings window, which has its own close button.
-            .toolbar {
-                ToolbarItem(placement: .tavaTrailing) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            #endif
             .onChange(of: reminderOn) { _, _ in updateReminder() }
             .onChange(of: reminderMinutes) { _, _ in updateReminder() }
             .task {
                 weatherLegalURL = try? await WeatherService.shared.attribution.legalPageURL
             }
-        }
     }
 
     private var reminderTime: Binding<Date> {

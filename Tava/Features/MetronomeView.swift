@@ -97,8 +97,10 @@ struct SubdivisionPicker: View {
 struct BeatDots: View {
     @Environment(Metronome.self) private var metronome
 
+    var paused = false
+
     var body: some View {
-        TimelineView(.animation(paused: !metronome.isPlaying)) { _ in
+        TimelineView(.animation(paused: paused || !metronome.isPlaying)) { _ in
             let current = metronome.currentBeat()
             let count = metronome.accents.count
             ViewThatFits(in: .horizontal) {

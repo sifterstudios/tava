@@ -141,7 +141,7 @@ extension View {
         VStack(spacing: 0) {
             self
             if let session {
-                Divider()
+                Rule()
                 SessionAccessory(session: session)
                     .frame(maxWidth: .infinity, minHeight: 36)
                     .background(Color.tavaGround)

@@ -35,16 +35,16 @@ struct CheckInPanel: View {
                 Text(isToday ? "How is today?" : "How was the day?")
                     .sectionLabel()
                 moodRow
-                Divider()
+                Rule()
                 weatherRow
-                Divider()
+                Rule()
                 sleepRow
                 if sleepProvider.storageFailed {
                     Text("Sleep storage is unavailable. Changes may be lost when Tava closes.")
                         .font(.caption)
                         .foregroundStyle(Color.tavaSecondary)
                 }
-                Divider()
+                Rule()
                 TextField("A line about the day (optional)", text: Binding(
                     get: { log?.note ?? "" },
                     set: { value in edit { $0.note = value } }

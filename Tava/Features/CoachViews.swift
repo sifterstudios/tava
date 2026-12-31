@@ -219,7 +219,7 @@ struct FactorsPanel: View {
                 ForEach(effects) { effect in
                     row(effect)
                     if effect.id != effects.last?.id {
-                        Divider()
+                        Rule()
                     }
                 }
                 Text("Form is how a day's practice went, from 0 to 100: your ratings, your timing, and your tempo against your own best. A pattern here is a hint, not proof.")

@@ -41,7 +41,7 @@ struct TodayRoutinesPanel: View {
                         .hoverPanelRow()
                         .accessibilityHint("Starts the routine")
                         if routine.id != startable.last?.id {
-                            Divider()
+                            Rule()
                         }
                     }
                     if !activeSessions.isEmpty {

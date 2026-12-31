@@ -638,7 +638,6 @@ struct StatFigure: View {
         }
         .padding(Metric.medium)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.tavaGround, in: Surface.well)
         .accessibilityElement(children: .combine)
     }
 }

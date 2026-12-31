@@ -141,7 +141,7 @@ struct SessionView: View {
                     }
                     .padding(.horizontal, Metric.large)
                     .padding(.vertical, Metric.medium)
-                    Divider()
+                    Rule()
                 }
                 if isFirst || isPickerPresented {
                     ExercisePicker(
@@ -505,7 +505,7 @@ private struct CurrentEntryPanel: View {
                 .font(.subheadline.weight(.semibold))
                 trainerRow(bpm: bpm)
                 if Listener.isAvailable {
-                    Divider()
+                    Rule()
                     ListenPanel(entry: entry)
                 }
             }

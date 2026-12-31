@@ -180,15 +180,8 @@ struct JournalView: View {
                 WeatherIcon(kind: weather)
             }
             if let mood = day.mood {
-                // The day's mood as a signal strength, one bar per step from rough to great.
-                HStack(alignment: .bottom, spacing: 1) {
-                    ForEach(Mood.range, id: \.self) { level in
-                        Rectangle()
-                            .fill(level <= mood ? Color.tavaInk : Color.tavaRule)
-                            .frame(width: 3, height: CGFloat(level * 3))
-                    }
-                }
-                .accessibilityElement(children: .ignore)
+                LevelGlyph(level: mood)
+                    .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Felt \(Mood.title(mood))")
             }
         }

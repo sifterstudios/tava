@@ -334,3 +334,51 @@ session on iPhone and iPad, because at the kit it should be the only thing there
 - On iPhone and iPad, Settings and the metronome are screens I go into and back out of.
 - On iPhone and iPad, Today starts with what to practise next and my routines; the week
   and the check-in follow. "Start practice" stays pinned above the tab bar on iPhone.
+
+## S23. Read the rudiment I am playing
+
+Each of the 40 rudiments is written out the way a snare book writes it: one line, stems up,
+beamed by the beat, accents, flams and drags as grace notes, a `z` on a buzz, a 3 over
+triplets, and the sticking under every note.
+
+- An exercise named after a rudiment, or after the starter set's name for one ("Paradiddle",
+  "Double stroke roll"), shows its notation on its Library screen and in the session, under
+  the tempo. The same on iPhone, iPad and Mac.
+- An exercise Tava has no notation for shows none, and nothing else changes for it.
+- VoiceOver reads the sticking, hand by hand.
+
+## S24. See which notes I rush and which I drag
+
+After Tava has listened to a rudiment, every note on the notation has a mark under it: left
+of the note is ahead of the click, right is behind. Notes more than 10 ms out are marked in
+the live colour with the number of milliseconds.
+
+- The pattern starts with my first hit, on the nearest beat or half beat, and goes round
+  from there. Tava reads the latest stretch at one tempo.
+- Under the notation, each hand has its own figure, and a line says so when one hand lands
+  8 ms or more after the other.
+- The marks fill in while I play and stay on the exercise afterwards, in the session and on
+  its Library screen, until the next take.
+- A note needs three hits before it gets a mark. A hit half-way between two notes counts
+  for neither.
+- Headphones play the click a little late, wireless ones a lot. "Calibrate" asks me to play
+  one hit on every click, 24 times, and from then on ahead and behind are measured from where
+  I hear the click, on those headphones. A calibration that was too uneven is not kept, and
+  says so. "Redo" measures again and "Forget" drops it.
+- On wireless headphones that are not calibrated Tava still shows how the notes and the
+  hands sit against each other, but not against the click.
+
+## S25. Be told what tempo to play next, and why
+
+Tava reads the takes it has listened to for an exercise and says what to do next, with the
+reason in a sentence.
+
+- Three takes in a row at 80 or more at the same tempo: move up 4 BPM, never past my target.
+- Two takes in a row under 55: drop back 8 BPM.
+- Otherwise stay, with how many tight takes are still missing.
+- Tight at my target: it says so and leaves the target to me.
+- When the last two takes agree, it also names one thing to work on: the hand that trails,
+  the note that is out, or that I sit ahead of or behind the click.
+- In a session the advice sits under the notation with a button that sets the click to the
+  advised tempo. On the exercise's Library screen it is the section "Next".
+- Nothing is said about an exercise Tava has not listened to at a tempo.

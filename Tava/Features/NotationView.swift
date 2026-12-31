@@ -8,7 +8,7 @@ struct NotationView: View {
     var timing: NoteTiming?
 
     /// Milliseconds a mark at full length stands for.
-    private static let range = 40.0
+    private static let range = 30.0
 
     private var marks: [NoteResult]? {
         guard let timing, timing.notes.count == pattern.notes.count else { return nil }
@@ -19,7 +19,7 @@ struct NotationView: View {
         Canvas { context, size in
             draw(in: &context, size: size)
         }
-        .frame(height: marks == nil ? 92 : 128)
+        .frame(height: marks == nil ? 100 : 138)
         .accessibilityElement()
         .accessibilityLabel("Notation")
         .accessibilityValue(spoken)
@@ -58,10 +58,12 @@ struct NotationView: View {
         let quiet = GraphicsContext.Shading.color(.tavaSecondary)
         let inset: CGFloat = notes.contains { $0.graces > 0 } ? 20 : 10
         let width = size.width - inset - 10
-        func x(_ note: RhythmNote) -> CGFloat { inset + width * note.start / pattern.length + 4 }
-        let gap = notes.map { width * $0.duration / pattern.length }.min() ?? width
-        let line: CGFloat = 58
-        let top: CGFloat = 22
+        // The last note needs room for itself, not for the whole of its length.
+        let span = pattern.length - (notes.last?.duration ?? 0) + min(notes.last?.duration ?? 0, notes.map(\.duration).min() ?? 0)
+        func x(_ note: RhythmNote) -> CGFloat { inset + width * note.start / span + 4 }
+        let gap = notes.map { width * $0.duration / span }.min() ?? width
+        let line: CGFloat = 68
+        let top: CGFloat = 32
         let head = CGSize(width: min(9, max(5.5, gap * 0.62)), height: min(6.5, max(4.5, gap * 0.46)))
         let stroke = StrokeStyle(lineWidth: Metric.line, lineCap: .butt)
 
@@ -180,10 +182,11 @@ struct NotationView: View {
                 var start = index
                 while start + size - 1 <= end {
                     let middle = (stemX(beamed[start]) + stemX(beamed[start + size - 1])) / 2
-                    let hasAccent = beamed[start...(start + size - 1)].contains(where: \.isAccent)
+                    // Clear of an accent that sits where the number would go.
+                    let crowded = beamed[start...(start + size - 1)].contains { $0.isAccent && abs(x($0) - middle) < 12 }
                     context.draw(
-                        Text("\(size)").font(.system(size: 10, weight: .semibold).italic()).foregroundStyle(Color.tavaInk),
-                        at: CGPoint(x: middle - (hasAccent ? 0 : 3), y: hasAccent ? top - 20 : top - 8))
+                        Text("\(size)").font(.system(size: 11, weight: .semibold).italic()).foregroundStyle(Color.tavaInk),
+                        at: CGPoint(x: middle, y: crowded ? top - 24 : top - 10))
                     start += size
                 }
                 index = end + 1
@@ -193,7 +196,7 @@ struct NotationView: View {
         // Where each note was played.
         guard let marks else { return }
         let laneY = line + 40
-        let reach = max(4, min(16, gap / 2 - 1.5))
+        let reach = max(4, min(20, gap / 2 - 1.5))
         var lane = Path()
         lane.move(to: CGPoint(x: 0, y: laneY))
         lane.addLine(to: CGPoint(x: size.width, y: laneY))
@@ -202,13 +205,13 @@ struct NotationView: View {
         for (note, mark) in zip(notes, marks) {
             let centre = x(note)
             var tick = Path()
-            tick.move(to: CGPoint(x: centre, y: laneY - 4))
-            tick.addLine(to: CGPoint(x: centre, y: laneY + 4))
+            tick.move(to: CGPoint(x: centre, y: laneY - 6))
+            tick.addLine(to: CGPoint(x: centre, y: laneY + 6))
             context.stroke(tick, with: quiet, lineWidth: Metric.hair)
             guard let offset = mark.offsetMs else { continue }
             let out = abs(offset) > NoteTiming.tolerance
             let shift = CGFloat(min(Self.range, max(-Self.range, offset)) / Self.range) * reach
-            let bar = CGRect(x: min(centre, centre + shift), y: laneY - 3, width: max(2, abs(shift)), height: 6)
+            let bar = CGRect(x: min(centre, centre + shift), y: laneY - 4, width: max(2, abs(shift)), height: 8)
             context.fill(Path(bar), with: out ? .color(.tavaLive) : ink)
             // The number only where a note is out, and only where there is room for it.
             if out, centre - lastLabel >= 26 {
@@ -268,20 +271,22 @@ struct NoteSummary: View {
             let size = Int(abs(lag).rounded())
             return lag > 0 ? "Left hand \(size) ms after the right." : "Right hand \(size) ms after the left."
         }
-        return "Marks left of a note are ahead of the click, right are behind."
+        return "Minus is ahead of the click, plus is behind."
     }
 
     private func hand(_ title: String, _ ms: Double) -> some View {
-        let shown = ms
+        let shown = Int(ms.rounded())
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(title)
                 .sectionLabel()
-            Text(Timing.offsetText(shown))
+            Text(shown == 0 ? "0 ms" : shown > 0 ? "+\(shown) ms" : "−\(-shown) ms")
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(abs(shown) > NoteTiming.tolerance ? Color.tavaLive : Color.tavaInk)
+                .foregroundStyle(abs(ms) > NoteTiming.tolerance ? Color.tavaLive : Color.tavaInk)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title) hand")
+        .accessibilityValue(Timing.offsetText(ms))
     }
 }
 
@@ -294,21 +299,30 @@ struct AdvicePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metric.small) {
-            HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
-                Text("\(advice.bpm)")
-                    .font(.figure(34))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(.caption)
-                        .foregroundStyle(Color.tavaSecondary)
-                    Text("BPM")
-                        .font(.subheadline.weight(.semibold))
+            if let apply, let current {
+                // In a session the tempo is already on screen: say only what to do with it.
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Coach")
+                        .sectionLabel()
+                    Spacer(minLength: Metric.small)
+                    if current != advice.bpm {
+                        Button("Set \(advice.bpm)") { apply(advice.bpm) }
+                            .buttonStyle(.actionQuiet)
+                            .font(.subheadline.weight(.semibold))
+                    }
                 }
-                Spacer(minLength: 0)
-                if let apply, let current, current != advice.bpm {
-                    Button("Set \(advice.bpm)") { apply(advice.bpm) }
-                        .buttonStyle(.actionQuiet)
-                        .font(.subheadline.weight(.semibold))
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
+                    Text("\(advice.bpm)")
+                        .font(.figure(34))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title)
+                            .font(.caption)
+                            .foregroundStyle(Color.tavaSecondary)
+                        Text("BPM")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    Spacer(minLength: 0)
                 }
             }
             Text(advice.reason)

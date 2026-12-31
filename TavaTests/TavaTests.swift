@@ -700,6 +700,129 @@ struct MetronomeTests {
         }
     }
 
+    #if os(iOS)
+    @Test func stopWhileAwaitingPermissionInvalidatesOnlyTheOldRequest() async throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        let listener = Listener(simulated: false)
+        var prompts = 0
+        await listener.start(with: m, requestPermission: {
+            prompts += 1
+            await listener.start(with: m, requestPermission: { prompts += 1; return false })
+            m.stop()
+            await listener.start(with: m, requestPermission: { prompts += 1; return false })
+            return true
+        })
+        #expect(prompts == 2)
+        #expect(listener.problem == .microphoneDenied)
+        #expect(!m.isPlaying && !listener.isListening)
+        #expect(m.listener == nil)
+    }
+    #endif
+
+    @Test func stoppingClickFlushesTheWholeTakeBeforeTheSummary() async throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        let listener = Listener(simulated: true)
+        let container = AppContainer.inMemory()
+        let context = container.mainContext
+        let exercise = Exercise(name: "Roll", category: .rudiments)
+        context.insert(exercise)
+        let session = PracticeStore.startSession(in: context)
+        let entry = PracticeStore.startEntry(for: exercise, in: session, context: context)
+        var reports: [Int] = []
+        await listener.start(with: m, report: { result, _ in
+            #expect(!m.isPlaying)
+            reports.append(result.hits)
+            entry.timingScore = result.score
+        })
+        try #require(m.isPlaying && listener.isListening)
+        for _ in 0..<19 { listener.add(TimingHit(beat: 0, msPerBeat: 500)) }
+        m.stop()
+        #expect(!listener.isListening && listener.recent.isEmpty)
+        #expect(PracticeStore.finishSession(session, context: context, now: entry.startedAt.addingTimeInterval(8)))
+        #expect(SessionSummary(session: session).lines.first?.timing == 100)
+        #expect(reports == [19])
+        await listener.start(with: m, report: { result, _ in reports.append(result.hits) })
+        #expect(listener.hitCount == 0 && listener.result == nil)
+        for _ in 0..<35 { listener.add(TimingHit(beat: 0, msPerBeat: 500)) }
+        listener.stop()
+        #expect(m.isPlaying)
+        m.stop()
+        #expect(reports == [19, 32, 35])
+    }
+
+    @Test func changingGridEndsTheTakeEvenBeforeTheNextHit() async throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        let listener = Listener(simulated: true)
+        var reports: [TimingResult] = []
+        await listener.start(with: m, report: { result, _ in reports.append(result) })
+        for i in 0..<19 { listener.add(TimingHit(beat: Double(i % 8) / 4, msPerBeat: 500)) }
+        m.setSubdivision(.sixteenth)
+        #expect(listener.isListening)
+        let before = m.scheduleCount
+        m.setSubdivision(.triplet)
+        #expect(!listener.isListening && listener.recent.isEmpty)
+        #expect(m.isPlaying && m.listener == nil)
+        #expect(m.scheduleCount == before + 1)
+        #expect(reports.map(\.hits) == [19])
+        #expect(reports.first?.grid == 4)
+        await listener.start(with: m, report: { result, _ in reports.append(result) })
+        for i in 0..<17 { listener.add(TimingHit(beat: Double(i % 6) / 3, msPerBeat: 500)) }
+        m.setSubdivision(.quarter)
+        #expect(!listener.isListening)
+        #expect(reports.map(\.grid) == [4, 3])
+        #expect(reports.map(\.hits) == [19, 17])
+    }
+
+    @Test func aFullTimingWindowStillReportsOnlyEvery32Hits() async throws {
+        let click = try OfflineClick()
+        let listener = Listener(simulated: true)
+        defer { click.metronome.stop() }
+        click.metronome.setSubdivision(.triplet)
+        var reports = 0
+        await listener.start(with: click.metronome, report: { _, _ in reports += 1 })
+        for i in 0..<6016 {
+            // 3,008 triplets followed by 3,008 sextuplets. Only the rolling
+            // window has a majority of sextuplet gaps.
+            let beat = i < 3008 ? Double(i) / 3 : Double(3008 + i) / 6
+            listener.add(TimingHit(beat: beat.truncatingRemainder(dividingBy: 2),
+                                   msPerBeat: 500, hostSeconds: beat / 2))
+        }
+        #expect(listener.hitCount == 6016)
+        #expect(listener.result?.hits == 6000)
+        #expect(listener.result?.grid == 6)
+        #expect(reports == 6016 / 32)
+    }
+
+    @Test func listeningPreservesCompletedBarsOfTheRamp() throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        m.startTrainer(to: 140, step: 5, bars: 2)
+        try click.render(44100 + 100)
+        m.start(listening: true)
+        try click.render(100)
+        m.restartForPlaybackOnly()
+        try click.render(44100)
+        m.updateTrainer()
+        #expect(m.bpm == 125)
+        #expect(m.trainer?.target == 140)
+    }
+
+    @Test func endingATakeCannotReviveAnInterruptedClick() throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        m.start(listening: true)
+        let schedule = m.scheduleCount
+        click.engine.stop()
+        m.restartForPlaybackOnly()
+        #expect(!m.isPlaying && !click.engine.isRunning)
+        #expect(m.scheduleCount == schedule)
+    }
+
     @Test func changingMeterRechecksTheBudgetAndKeepsCompletedBars() throws {
         let click = try OfflineClick()
         let m = click.metronome
@@ -2099,5 +2222,280 @@ struct CoachTests {
         #expect(ratamacue.category == .rudiments)
         #expect(ratamacue.notes == "llR llR llR L R L\nrrL rrL rrL R L R")
         #expect(all.first { $0.name == "Flam" }?.notes == "lR  rL")
+    }
+}
+
+// S20
+@MainActor
+struct TimingTests {
+    private func hits(_ beats: [Double], lateMs: (Int) -> Double = { _ in 0 }, bpm: Double = 120) -> [TimingHit] {
+        let msPerBeat = 60_000 / bpm
+        return beats.enumerated().map { TimingHit(beat: $0.element + lateMs($0.offset) / msPerBeat, msPerBeat: msPerBeat) }
+    }
+
+    @Test func sixteenthsGiveTheOffsetAndTheScatter() throws {
+        // Every other hit 15 ms early, the rest 5 ms late: 5 ms ahead on average, 10 either side.
+        let played = hits((0..<32).map { Double($0 % 16) / 4 }, lateMs: { $0 % 2 == 0 ? -15 : 5 })
+        let result = try #require(Timing.analyse(played))
+        #expect(result.grid == 4)
+        #expect(result.hits == 32)
+        #expect(abs(result.offsetMs + 5) < 0.001)
+        #expect(abs(result.spreadMs - 14.826) < 0.001)
+        #expect(result.score == 63)
+    }
+
+    @Test func tripletsAndSextupletsAreJudgedOnTheirOwnGrid() throws {
+        let triplets = try #require(Timing.analyse(hits((0..<24).map { Double($0 % 12) / 3 }), triplets: true))
+        #expect(triplets.grid == 3)
+        #expect(triplets.score == 100)
+        let sextuplets = try #require(Timing.analyse(hits((0..<48).map { Double($0 % 24) / 6 }), triplets: true))
+        #expect(sextuplets.grid == 6)
+        #expect(sextuplets.score == 100)
+        // Clean sixteenths, eighths and quarters stay on the sixteenth grid.
+        for step in [0.25, 0.5, 1.0] {
+            #expect(Timing.analyse(hits((0..<16).map { Double($0) * step }))?.grid == 4)
+        }
+    }
+
+    @Test func looseSixteenthsAreNotExcusedByAFinerGrid() throws {
+        var random = SeededGenerator(seed: 3)
+        let played = hits((0..<200).map { Double($0 % 16) / 4 }, lateMs: { _ in Double.random(in: -30...30, using: &random) })
+        let result = try #require(Timing.analyse(played))
+        #expect(result.grid == 4)
+        #expect(result.score < 50)
+    }
+
+    @Test func theGridComesFromTheClickNotFromWhatFitsBest() throws {
+        // Sixteenths alternately 25 ms early and late would sit nicely on a sextuplet grid.
+        let sloppy = hits((0..<32).map { Double($0 % 16) / 4 }, lateMs: { $0 % 2 == 0 ? -25 : 25 })
+        let result = try #require(Timing.analyse(sloppy))
+        #expect(result.grid == 4)
+        #expect(result.score < 15)
+        // Clean triplets with the click on sixteenths are judged as sixteenths, and say so.
+        #expect(Timing.analyse(hits((0..<24).map { Double($0 % 12) / 3 }))?.grid == 4)
+        #expect(Timing.grid(for: [], triplets: true) == 3)
+    }
+
+    @Test func aSteadyPlayerHalfWayBetweenTwoLinesIsStillTight() throws {
+        // 62.5 ms is exactly between two sixteenths at 120 BPM.
+        let steady = hits((0..<64).map { Double($0 % 16) / 4 }, lateMs: { 62.5 + ($0 % 2 == 0 ? -1 : 1) })
+        let result = try #require(Timing.analyse(steady))
+        #expect(result.score > 90)
+        #expect(abs(abs(result.offsetMs) - 62.5) < 1.5)
+        // Every hit is placed on the same side as the offset, none a whole cell away.
+        let placed = Timing.deviations(steady, grid: 4, around: result.offsetMs)
+        #expect(placed.allSatisfy { abs($0 - result.offsetMs) < 2 })
+    }
+
+    @Test func tripletGridUsesTheGapAcrossBarLinesAndTheStrictThreshold() {
+        // In a one-beat bar the short gap to the next downbeat changes the median.
+        let positions = [0.0, 0.305, 0.61, 0.76, 0.89]
+        let played = (0...60).map { index in
+            let beat = positions[index % 5]
+            return TimingHit(beat: beat, msPerBeat: 500, hostSeconds: (Double(index / 5) + beat) / 2)
+        }
+        #expect(Timing.grid(for: played, triplets: true) == 6)
+        func grid(_ rate: Double) -> Int {
+            let hits = (0..<32).map { index in
+                TimingHit(beat: 0, msPerBeat: 500, hostSeconds: 1_000_000 + Double(index) / rate / 2)
+            }
+            return Timing.grid(for: hits, triplets: true)
+        }
+        #expect(grid(4.49) == 3)
+        #expect(grid(4.5) == 3)
+        #expect(grid(4.51) == 6)
+    }
+
+    @Test func cancellingAndHalfCellPhasesDoNotDependOnBarPosition() throws {
+        for start in 0..<16 {
+            let beats = (0..<16).map { Double(($0 + start) % 16) / 4 }
+            let cancelling = hits(beats, lateMs: { $0.isMultiple(of: 2) ? 0 : 62.5 })
+            let result = try #require(Timing.analyse(cancelling))
+            #expect(result.score == 0)
+            #expect(result.offsetMs == 31.25)
+            let half = try #require(Timing.analyse(hits(beats, lateMs: { _ in 62.5 })))
+            #expect(half.score == 100)
+            #expect(half.offsetMs == 62.5)
+        }
+    }
+
+    @Test func theSameLatenessAcrossATempoRampIsOneOffsetNotAScatter() throws {
+        // Sixteen sixteenths at each tempo from 100 to 160, every hit 60 ms late.
+        var ramp: [TimingHit] = []
+        for bpm in stride(from: 100.0, through: 160, by: 5) {
+            ramp += hits((0..<16).map { Double($0) / 4 }, lateMs: { $0 % 2 == 0 ? 59 : 61 }, bpm: bpm)
+        }
+        let result = try #require(Timing.analyse(ramp))
+        #expect(result.score > 90)
+        #expect(abs(result.offsetMs - 60) < 1.5)
+        // Two stretches at very different tempos, 20 ms early throughout.
+        let two = hits((0..<32).map { Double($0 % 16) / 4 }, lateMs: { _ in -20 }, bpm: 100)
+            + hits((0..<32).map { Double($0 % 16) / 4 }, lateMs: { _ in -20 }, bpm: 160)
+        let early = try #require(Timing.analyse(two))
+        #expect(early.score == 100)
+        #expect(abs(early.offsetMs + 20) < 0.001)
+        // Loose stays loose across a ramp.
+        var random = SeededGenerator(seed: 5)
+        var loose: [TimingHit] = []
+        for bpm in [100.0, 130, 160] {
+            loose += hits((0..<64).map { Double($0 % 16) / 4 }, lateMs: { _ in Double.random(in: -30...30, using: &random) }, bpm: bpm)
+        }
+        #expect(try #require(Timing.analyse(loose)).score < 50)
+    }
+
+    @Test func rampOffsetsBeyondHalfACellNeedClearEvidence() throws {
+        let beats = (0..<16).map { Double($0) / 4 }
+        for delay in [-60.0, 60.0] {
+            let fast = hits(beats, lateMs: { _ in delay }, bpm: 180)
+                + hits(beats, lateMs: { _ in delay }, bpm: 240)
+            let result = try #require(Timing.analyse(fast))
+            #expect(result.score == 100)
+            #expect(abs(result.offsetMs - delay) < 0.001)
+        }
+        // The preceding line is 125 ms away at 120 BPM, 124 ms at 121 BPM.
+        // That small difference must not turn two nearly on-time bars into 123 ms early.
+        let near = hits(beats, lateMs: { _ in 2 }, bpm: 120)
+            + hits(beats, lateMs: { _ in 1 }, bpm: 121)
+        #expect(abs(try #require(Timing.analyse(near)).offsetMs - 1.5) < 0.001)
+        // At twice the speed both signs are equivalent. Prefer positive on an exact tie.
+        let tie = hits(beats, lateMs: { _ in 62.5 }, bpm: 120)
+            + hits(beats, lateMs: { _ in 62.5 }, bpm: 240)
+        #expect(try #require(Timing.analyse(tie)).offsetMs == 62.5)
+    }
+
+    @Test func switchingTheClickToTripletsMidTakeDoesNotRejudgeWhatWasPlayed() {
+        let listener = Listener(simulated: false)
+        let sloppy = hits((0..<32).map { Double($0 % 16) / 4 }, lateMs: { $0 % 2 == 0 ? -25 : 25 })
+        for hit in sloppy { listener.add(hit) }
+        let before = listener.result
+        #expect((before?.score ?? 100) < 15)
+        listener.subdivision = .triplet
+        // The straight take is over; the triplets start a new one.
+        for hit in hits((0..<4).map { Double($0) / 6 }) { listener.add(hit) }
+        #expect(listener.result == nil)
+        #expect(listener.hitCount == 4)
+    }
+
+    @Test func fifteenHitsAreTooFewAndTheScoreStopsAtZero() {
+        #expect(Timing.analyse(hits((0..<15).map { Double($0) / 4 })) == nil)
+        #expect(Timing.score(spreadMs: 0) == 100)
+        #expect(Timing.score(spreadMs: 10) == 75)
+        #expect(Timing.score(spreadMs: 80) == 0)
+        #expect(Timing.offsetText(-6.4) == "6 ms ahead")
+        #expect(Timing.offsetText(9) == "9 ms behind")
+        #expect(Timing.offsetText(-3) == "on the click")
+    }
+
+    /// A stick attack: a few milliseconds of noise, then a drum that rings.
+    private func drumming(at times: [Double], ring: Double, sampleRate: Double = 48_000, seconds: Double) -> [Float] {
+        var random = SeededGenerator(seed: 11)
+        var samples = (0..<Int(seconds * sampleRate)).map { _ in Float.random(in: -0.002...0.002, using: &random) }
+        for time in times {
+            let start = Int(time * sampleRate)
+            for index in 0..<Int(ring * 4 * sampleRate) where start + index < samples.count {
+                let t = Double(index) / sampleRate
+                var value = 0.7 * exp(-t / ring) * sin(2 * .pi * 120 * t)
+                if t < 0.003 { value += Double.random(in: -0.5...0.5, using: &random) }
+                samples[start + index] = max(-1, min(1, samples[start + index] + Float(value)))
+            }
+        }
+        return samples
+    }
+
+    private func onsets(in samples: [Float], chunk: Int, sampleRate: Double = 48_000) -> [Double] {
+        var detector = OnsetDetector(sampleRate: sampleRate)
+        var found: [Int] = []
+        var start = 0
+        while start < samples.count {
+            let end = min(start + chunk, samples.count)
+            samples[start..<end].withUnsafeBufferPointer { found += detector.process($0) }
+            start = end
+        }
+        return found.map { Double($0) / sampleRate }
+    }
+
+    @Test func everyHitIsFoundWithinThreeMillisecondsAlsoOverARingingDrum() {
+        // Sixteenths at 120 BPM on a drum that rings for well over the gap between hits.
+        let times = (0..<24).map { 0.25 + Double($0) * 0.125 }
+        let found = onsets(in: drumming(at: times, ring: 0.4, seconds: 4), chunk: 1024)
+        #expect(found.count == times.count)
+        for (heard, played) in zip(found, times) {
+            #expect(abs(heard - played) < 0.003)
+        }
+    }
+
+    @Test func silenceAndARingAloneAreNotHitsAndChunkingChangesNothing() {
+        #expect(onsets(in: drumming(at: [], ring: 0.4, seconds: 2), chunk: 1024).isEmpty)
+        // One stroke left to ring for two seconds is one hit.
+        #expect(onsets(in: drumming(at: [0.5], ring: 0.5, seconds: 2.5), chunk: 1024).count == 1)
+        let samples = drumming(at: [0.3, 0.52, 0.9, 1.4], ring: 0.2, seconds: 2)
+        #expect(onsets(in: samples, chunk: 1024) == onsets(in: samples, chunk: 333))
+        #expect(onsets(in: samples, chunk: 1024) == onsets(in: samples, chunk: samples.count))
+        // A flam's two strokes 20 ms apart count as one hit, 60 ms apart as two.
+        #expect(onsets(in: drumming(at: [0.5, 0.52], ring: 0.05, seconds: 1), chunk: 1024).count == 1)
+        #expect(onsets(in: drumming(at: [0.5, 0.56], ring: 0.05, seconds: 1), chunk: 1024).count == 2)
+    }
+
+    @Test func aHitIsPlacedInTheBarAlsoAfterTheTempoHasStepped() throws {
+        // Four beats at 120 BPM, then 132 BPM looping, at 44.1 kHz.
+        let fast = 44_100.0 * 60 / 132
+        let segments: [(start: AVAudioFramePosition, framesPerBeat: Double, barFrames: AVAudioFramePosition, bpm: Int)] = [
+            (0, 22_050, 88_200, 120), (176_400, fast, AVAudioFramePosition((fast * 4).rounded()), 132),
+        ]
+        let early = try #require(Metronome.pulse(atFrame: 22_050 * 5.25, in: segments))
+        #expect(abs(early.beat - 1.25) < 0.0001)
+        #expect(early.msPerBeat == 500)
+        let late = try #require(Metronome.pulse(atFrame: 176_400 + fast * 6.5, in: segments))
+        #expect(abs(late.beat - 2.5) < 0.001)
+        #expect(abs(late.msPerBeat - 454.545) < 0.001)
+        // After an edit the dead zone starts at the new schedule, not the first hit.
+        #expect(Metronome.pulse(atFrame: 13229, in: segments, ignoringFirstFrames: 13230) == nil)
+        #expect(Metronome.pulse(atFrame: 44100, in: segments, ignoringFirstFrames: 13230)?.beat == 2)
+        #expect(Metronome.pulse(atFrame: -1, in: segments) == nil)
+        #expect(Metronome.pulse(atFrame: 10, in: []) == nil)
+    }
+
+    @Test func theListenerBuildsATakeFromItsHits() {
+        let listener = Listener()
+        for index in 0..<15 {
+            listener.add(TimingHit(beat: Double(index % 16) / 4, msPerBeat: 500))
+        }
+        #expect(listener.result == nil)
+        #expect(listener.hitCount == 15)
+        for index in 15..<64 {
+            listener.add(TimingHit(beat: Double(index % 16) / 4 + 0.02, msPerBeat: 500))
+        }
+        #expect(listener.result?.hits == 64)
+        #expect(listener.result?.grid == 4)
+        #expect(listener.recent.count == 24)
+        #expect(abs((listener.recent.last ?? 0) - 10) < 0.001)
+    }
+
+    @Test func theLiveLaneReplotsTheFirstTripletsWhenTheGridIsKnown() {
+        let listener = Listener()
+        listener.subdivision = .triplet
+        for hit in hits((0..<16).map { Double($0 % 12) / 3 }) { listener.add(hit) }
+        #expect(listener.result?.grid == 3)
+        #expect(listener.recent.count == 16)
+        #expect(listener.recent.allSatisfy { abs($0) < 0.001 })
+    }
+
+    @Test func justBeforeALoopedBarIsStillEarlyAfterManyBars() throws {
+        let frames = 44100.0 * 60 / 131
+        let bar = AVAudioFramePosition((frames * 4).rounded())
+        let pulse = try #require(Metronome.pulse(
+            atFrame: Double(bar * 10000) - 441, in: [(0, frames, bar, 131)]))
+        let hit = TimingHit(beat: pulse.beat, msPerBeat: pulse.msPerBeat)
+        #expect(abs(Timing.deviations([hit], grid: 4)[0] + 10) < 0.012)
+    }
+
+    @Test func theBestTimingOfEachDayMakesTheChart() {
+        let id = UUID()
+        func entry(_ day: Int, _ timing: Int?, _ exercise: UUID? = nil) -> EntrySample {
+            EntrySample(start: date(day), seconds: 60, category: .rudiments, exerciseID: exercise ?? id, name: "x", timing: timing)
+        }
+        let series = Stats.timingSeries(
+            [entry(1, 60), entry(1, 72), entry(2, nil), entry(3, 80), entry(3, 99, UUID())], exerciseID: id, calendar: calendar)
+        #expect(series.map(\.bpm) == [72, 80])
     }
 }

@@ -45,6 +45,10 @@ final class Metronome {
     @ObservationIgnored private var interruptionTask: Task<Void, Never>?
     @ObservationIgnored private var configurationTask: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults
+    /// End the take before deactivating the shared session, also during interruptions.
+    @ObservationIgnored weak var listener: Listener?
+    /// Goes up every time the click is scheduled afresh, which restarts its clock.
+    @ObservationIgnored private(set) var scheduleCount = 0
 
     init(defaults: UserDefaults = .standard, engine: AVAudioEngine = AVAudioEngine()) {
         self.engine = engine
@@ -118,9 +122,14 @@ final class Metronome {
 
     func setSubdivision(_ value: Subdivision) {
         guard value != subdivision else { return }
+        let changedGrid = (subdivision == .triplet) != (value == .triplet)
         subdivision = value
         defaults.set(value.rawValue, forKey: "metronome.subdivision")
-        restartIfPlaying()
+        // End the take even in silence. Returning to playback-only may already
+        // have scheduled the new subdivision.
+        let previousSchedule = scheduleCount
+        if changedGrid { listener?.stop() }
+        if scheduleCount == previousSchedule { restartIfPlaying() }
     }
 
     // MARK: Tempo trainer
@@ -258,14 +267,26 @@ final class Metronome {
         isPlaying ? stop() : start()
     }
 
-    func start() {
-        guard !isPlaying else { return }
+    func start(listening: Bool = false) {
+        guard !isPlaying || listening else { return }
+        // Changing category restarts playback. Keep the ramp, including full bars
+        // already played at this tempo, and schedule it just once.
+        let completedBars = isPlaying ? updateTrainer() : 0
+        if isPlaying { stopPlayback() }
         do {
             #if os(iOS)
             if !engine.isInManualRenderingMode {
                 let session = AVAudioSession.sharedInstance()
                 // Mixing lets the click play over a backing track from another app.
-                try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                if listening {
+                    // Measurement mode turns off the phone's own level and noise processing,
+                    // which would smear where a hit starts. A2DP keeps wireless headphones
+                    // in stereo instead of switching them to a headset microphone.
+                    try session.setCategory(
+                        .playAndRecord, mode: .measurement, options: [.mixWithOthers, .allowBluetoothA2DP])
+                } else {
+                    try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                }
                 try session.setActive(true)
             }
             #endif
@@ -278,7 +299,33 @@ final class Metronome {
             if !engine.isRunning {
                 try engine.start()
             }
-            try schedule(click)
+            try schedule(click, completedBars: completedBars)
+            player.play()
+            isPlaying = true
+            observeInterruptions()
+        } catch {
+            stop()
+        }
+    }
+
+    /// Puts a playing click back on a session that cannot record, keeping any tempo ramp.
+    func restartForPlaybackOnly() {
+        guard isPlaying else { return }
+        // A route change may have stopped the engine before its notification arrived.
+        guard engine.isRunning else { return stop() }
+        let completedBars = updateTrainer()
+        stopPlayback()
+        do {
+            #if os(iOS)
+            if !engine.isInManualRenderingMode {
+                let session = AVAudioSession.sharedInstance()
+                try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                try session.setActive(true)
+            }
+            #endif
+            let click = try loadClick()
+            if !engine.isRunning { try engine.start() }
+            try schedule(click, completedBars: completedBars)
             player.play()
             isPlaying = true
             observeInterruptions()
@@ -288,12 +335,20 @@ final class Metronome {
     }
 
     func stop() {
+        updateTrainer()
+        endTrainer()
+        // The listener must see the click as stopped so it won't reactivate audio.
+        // Still shut down input before deactivating the shared session.
+        isPlaying = false
+        listener?.stop()
+        stopPlayback()
+    }
+
+    private func stopPlayback() {
         interruptionTask?.cancel()
         interruptionTask = nil
         configurationTask?.cancel()
         configurationTask = nil
-        updateTrainer()
-        endTrainer()
         if isWired { player.stop() }
         if engine.isRunning {
             engine.stop()
@@ -315,6 +370,33 @@ final class Metronome {
         return (0..<beatsPerBar).last { beat in
             (Double(beat) * segment.framesPerBeat).rounded() <= Double(inBar)
         }
+    }
+
+    /// Where in the bar the click was at a moment on the host clock, in beats from the bar
+    /// line, and how long a beat was. Nil when the click is not playing.
+    func pulse(atHostSeconds seconds: Double, ignoringFirst skip: Double = 0) -> (beat: Double, msPerBeat: Double)? {
+        guard isPlaying, let nodeTime = player.lastRenderTime,
+            nodeTime.isSampleTimeValid, nodeTime.isHostTimeValid,
+            let playerTime = player.playerTime(forNodeTime: nodeTime)
+        else { return nil }
+        let anchor = AVAudioTime.seconds(forHostTime: nodeTime.hostTime)
+        let frame = Double(playerTime.sampleTime) + (seconds - anchor) * playerTime.sampleRate
+        return Self.pulse(
+            atFrame: frame, in: segments.map { ($0.start, $0.framesPerBeat, $0.barFrames, $0.bpm) },
+            ignoringFirstFrames: skip * playerTime.sampleRate)
+    }
+
+    /// The same from a frame of the schedule. The last segment loops.
+    static func pulse(
+        atFrame frame: Double,
+        in segments: [(start: AVAudioFramePosition, framesPerBeat: Double, barFrames: AVAudioFramePosition, bpm: Int)],
+        ignoringFirstFrames: Double = 0
+    ) -> (beat: Double, msPerBeat: Double)? {
+        guard frame >= ignoringFirstFrames, let segment = segments.last(where: { Double($0.start) <= frame }),
+            segment.framesPerBeat > 0, segment.barFrames > 0, segment.bpm > 0
+        else { return nil }
+        let inBar = (frame - Double(segment.start)).truncatingRemainder(dividingBy: Double(segment.barFrames))
+        return (inBar / segment.framesPerBeat, 60_000 / Double(segment.bpm))
     }
 
     /// Which stretch of the schedule is sounding, read from the audio clock.
@@ -377,6 +459,7 @@ final class Metronome {
             }
         }
         segments = planned
+        scheduleCount += 1
     }
 
     /// One bar of clicks with silence between them. Each beat sounds at its accent's level;

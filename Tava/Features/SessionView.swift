@@ -413,6 +413,10 @@ private struct CurrentEntryCard: View {
                 }
                 .font(.subheadline.weight(.semibold))
                 trainerRow(bpm: bpm)
+                if Listener.isAvailable {
+                    Divider()
+                    ListenPanel(entry: entry)
+                }
             }
         } else {
             Button {

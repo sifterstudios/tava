@@ -371,6 +371,9 @@ struct EntryRow: View {
                         Text("\(bpm) BPM")
                             .foregroundStyle(Color.tavaViolet)
                     }
+                    if let timing = entry.timingScore {
+                        TimingLabel(score: timing)
+                    }
                     if let rating = entry.rating {
                         Label("\(rating)", systemImage: "star.fill")
                             .labelStyle(.titleAndIcon)

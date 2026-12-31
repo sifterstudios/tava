@@ -8,6 +8,7 @@ struct TavaApp: App {
     @State private var metronome = Metronome()
     @State private var weather = WeatherProvider()
     @State private var sleep = SleepProvider.shared
+    @State private var listener = Listener()
 
     var body: some Scene {
         #if os(macOS)
@@ -68,6 +69,7 @@ struct TavaApp: App {
                 .environment(metronome)
                 .environment(weather)
                 .environment(sleep)
+                .environment(listener)
         } else {
             journalUnavailable
         }

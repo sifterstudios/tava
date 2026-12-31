@@ -139,6 +139,17 @@ enum Stats {
             .sorted { ($0.seconds, $1.category.rawValue) > ($1.seconds, $0.category.rawValue) }
     }
 
+    /// The best timing score on each day for one exercise, oldest first.
+    static func timingSeries(_ entries: [EntrySample], exerciseID: UUID, calendar: Calendar) -> [BPMPoint] {
+        var best: [Date: Int] = [:]
+        for entry in entries where entry.exerciseID == exerciseID {
+            guard let timing = entry.timing else { continue }
+            let day = calendar.startOfDay(for: entry.start)
+            best[day] = max(best[day] ?? 0, timing)
+        }
+        return best.map { BPMPoint(day: $0.key, bpm: $0.value) }.sorted { $0.day < $1.day }
+    }
+
     /// The highest tempo reached on each day for one exercise, oldest first.
     static func bpmSeries(_ entries: [EntrySample], exerciseID: UUID, calendar: Calendar) -> [BPMPoint] {
         var best: [Date: Int] = [:]

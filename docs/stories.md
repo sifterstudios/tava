@@ -222,3 +222,41 @@ I want to know what I am strong at and what I keep avoiding, without doing the s
 - The Library can add the 40 standard rudiments in one tap, each with its sticking. Ones I
   already have, by name, are skipped.
 - An exercise's notes, such as the sticking, show under its name while I play it.
+
+## S20. Let Tava hear how tight I am
+
+I play along with the click and want to know, without recording and replaying myself, whether
+I sit on it or scatter around it.
+
+- In a session with a tempo, "Listen to my timing" starts a take. The click starts if it was
+  off. The first time, iOS asks for the microphone.
+- Each hit shows as a mark left (ahead) or right (behind) of the click, the newest strongest.
+- After 16 hits the take has numbers: tightness from 0 to 100, the scatter in milliseconds,
+  and whether I am ahead of, behind or on the click. They update as I play.
+- Tightness comes from the scatter alone: 100 is no scatter, 0 is 40 ms or more. Playing
+  steadily ahead of the click is still tight.
+- The grid comes from what the click counts. With the click on beats, eighths or
+  sixteenths, hits are judged on a sixteenth grid. With the click on triplets they are judged
+  as triplets, or as sextuplets when I play more than four and a half notes to the beat. The
+  grid is never picked by which one my hits happen to fit, so loose playing is not excused.
+- If I sit steadily ahead or behind, even half-way between two notes, I am still tight.
+  The same holds while the tempo speeds up: the same lateness at every tempo is one offset.
+- Switching the click between triplets and straight notes ends the take as it stood.
+- The take ends when I stop it, stop the click, move to the next exercise, finish, leave
+  the app or lose the headphones. The click then goes back to a session that cannot record,
+  with a short gap if it is still playing. It is saved to the exercise being played, and a new take replaces it.
+- The click must be in headphones. On the speaker the button explains why instead of
+  listening. With wireless headphones ahead and behind are left out, since their delay is
+  only estimated; tightness is still shown.
+- No sound is stored or sent anywhere. Only the time of each hit is used, and only during
+  the take.
+- Tightness shows on the entry in Today, the Journal and the session summary, and each
+  exercise gets a chart of it over time. It counts towards form (S17), the wheel (S16) and
+  the loosest-timing suggestion (S18).
+- Listen is on iPhone and iPad. The Mac shows the results.
+
+Not yet known, and only a drummer at a kit can tell:
+- whether hits are picked out reliably on a real kit, with cymbals, ghost notes and a loud room;
+- whether a click leaking from the headphones is heard as hits;
+- how accurate ahead and behind are, since they rest on the delays the phone reports.
+- whether a wireless speaker is taken for headphones: the phone cannot tell them apart.

@@ -138,7 +138,7 @@ struct SkillWheelChart: View {
         GeometryReader { geometry in
             let center = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
             // Leave room for a label outside every spoke.
-            let radius = max(20, min(geometry.size.width / 2 - 62, geometry.size.height / 2 - 34))
+            let radius = max(20, min(geometry.size.width / 2 - 68, geometry.size.height / 2 - 40))
             ZStack {
                 ForEach(1...4, id: \.self) { ring in
                     polygon(center, areas.map { _ in radius * Double(ring) / 4 })
@@ -193,7 +193,7 @@ struct SkillWheelChart: View {
     /// Labels to the sides sit further out than those above and below, since text is wide.
     private func labelPoint(_ center: CGPoint, _ radius: Double, _ index: Int) -> CGPoint {
         let a = angle(index)
-        return CGPoint(x: center.x + (radius + 34) * cos(a), y: center.y + (radius + 20) * sin(a))
+        return CGPoint(x: center.x + (radius + 40) * cos(a), y: center.y + (radius + 24) * sin(a))
     }
 
     private func polygon(_ center: CGPoint, _ radii: [Double]) -> Path {

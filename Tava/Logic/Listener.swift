@@ -48,6 +48,7 @@ final class Listener {
     @ObservationIgnored private var watch: Task<Void, Never>?
     @ObservationIgnored private var initialSchedule = 0
     @ObservationIgnored private var anchorSchedule = 0
+    @ObservationIgnored private var nextNote = 0
     @ObservationIgnored private weak var metronome: Metronome?
     @ObservationIgnored private var report: ((TimingResult, Bool) -> Void)?
     /// Without a written rhythm, what the click counts decides the grid.
@@ -290,13 +291,16 @@ final class Listener {
         if anchor?.msPerBeat != hit.msPerBeat || schedule != anchorSchedule {
             anchorSchedule = schedule
             anchor = hit
+            nextNote = 0
             notes = nil
         }
         var measured = hit
-        // Three lines per beat repeat on whole beats. Align them to a half-beat
-        // pickup too, without changing the anchor used to assign written notes.
-        if !isCalibrating, pattern?.timingGrid == 3, let anchor {
-            measured.beat -= (anchor.beat * 2).rounded() / 2
+        if !isCalibrating, let pattern, let anchor {
+            measured.writtenOffsetMs = pattern.offset(of: hit, from: anchor, reliable: offsetIsReliable, next: &nextNote)
+            // A click without host times can still place an odd grid on a pickup.
+            if measured.writtenOffsetMs == nil, !pattern.timingGrid.isMultiple(of: 2) {
+                measured.beat -= (anchor.beat * 2).rounded() / 2
+            }
         }
         hits.append(measured)
         // Ten minutes of fast sixteenths. Beyond that the oldest hits make room.

@@ -3100,6 +3100,50 @@ struct NotationTests {
         #expect(NoteTiming.analyse(play(pattern, times: 2), pattern: pattern) == nil)
     }
 
+    @Test func looseWrittenHitsStayLooseAcrossTheGridMidpoint() throws {
+        let roll = try #require(Rudiments.pattern(named: "Five stroke roll"))
+        let listener = Listener(simulated: true)
+        listener.pattern = roll
+        // Each group of five moves together. Even the shortest gap is 62.5 ms,
+        // and there is a long eighth between the early and late groups.
+        for hit in play(roll, times: 8, late: { $0.id < 5 ? -28 : 28 }) { listener.add(hit) }
+        let result = try #require(listener.result)
+        #expect(result.score < 10)
+        #expect(abs(result.offsetMs) < 0.01)
+        #expect(listener.recent.allSatisfy { abs(abs($0) - 28) < 0.01 })
+        let steady = Listener(simulated: true)
+        steady.pattern = roll
+        for hit in play(roll, times: 8, late: { $0.id < 5 ? 30 : 32 }) { steady.add(hit) }
+        #expect(try #require(steady.result).score > 90)
+    }
+
+    @Test func sparsePatternsDoNotRewardUnwrittenSubdivisions() throws {
+        let flam = try #require(Rudiments.pattern(named: "Flam"))
+        let listener = Listener(simulated: true)
+        listener.pattern = flam
+        for hit in play(flam, times: 16, from: 0.5, late: { $0.id == 0 ? -60 : 60 }) { listener.add(hit) }
+        #expect(try #require(listener.result).score == 0)
+    }
+
+    @Test func unnamedExercisesKeepTheClickGridAndLiveOffsets() throws {
+        for triplets in [false, true] {
+            let listener = Listener(simulated: true)
+            listener.pattern = Rudiments.pattern(named: "Linear groove")
+            listener.subdivision = triplets ? .triplet : .quarter
+            let played = (0..<64).map { index -> TimingHit in
+                let place = Double(index) / (triplets ? 3 : 4)
+                let beat = place + (index.isMultiple(of: 2) ? -0.05 : 0.05)
+                return TimingHit(beat: beat.truncatingRemainder(dividingBy: 4), msPerBeat: 500, hostSeconds: 10 + beat / 2)
+            }
+            for hit in played { listener.add(hit) }
+            let result = try #require(listener.result)
+            #expect(result.grid == (triplets ? 3 : 4))
+            #expect(result.score == 7)
+            #expect(listener.notes == nil)
+            #expect(listener.recent.allSatisfy { abs(abs($0) - 25) < 0.01 })
+        }
+    }
+
     @Test func perfectWrittenRudimentsScoreAsTightOnTheDefaultClick() throws {
         for rudiment in Rudiments.all {
             let pattern = try #require(Rudiments.pattern(for: rudiment))

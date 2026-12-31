@@ -41,7 +41,34 @@ struct RhythmPattern: Equatable, Sendable {
         if notes.contains(where: { $0.duration == 0.125 }) { return 8 }
         if notes.contains(where: { $0.duration == 1.0 / 6 }) { return 6 }
         if notes.contains(where: { $0.duration == 1.0 / 3 }) { return 3 }
-        return 4
+        if notes.contains(where: { $0.duration == 0.25 }) { return 4 }
+        return notes.contains(where: { $0.duration == 0.5 }) ? 2 : 1
+    }
+
+    /// Assign timing to written strokes, including rests and half-beat pickups.
+    /// Chronological order resolves jitter around a midpoint for the overall
+    /// spread. Per-note marks still exclude ambiguous hits.
+    func offset(of hit: TimingHit, from anchor: TimingHit, reliable: Bool, next: inout Int) -> Double? {
+        guard let time = hit.hostSeconds, let origin = anchor.hostSeconds, hit.msPerBeat > 0 else { return nil }
+        let phase = reliable ? anchor.beat - (anchor.beat * 2).rounded() / 2 : 0
+        let elapsed = phase + (time - origin) * 1000 / hit.msPerBeat
+        guard elapsed.isFinite else { return nil }
+        func distance(_ index: Int) -> Double {
+            let delta = elapsed - notes[index].start
+            return (delta - (delta / length).rounded() * length) * hit.msPerBeat
+        }
+        var nearest = next
+        var offset = distance(next)
+        for index in notes.indices {
+            let candidate = distance(index)
+            // Two milliseconds is one detector hop on either side of a tie.
+            if abs(candidate) + (nearest == next ? 4 : 0) < abs(offset) {
+                nearest = index
+                offset = candidate
+            }
+        }
+        next = (nearest + 1) % notes.count
+        return offset
     }
 
     /// The sticking and the note values side by side. `sticking` is one token per stroke,

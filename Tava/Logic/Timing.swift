@@ -82,6 +82,8 @@ struct TimingHit: Equatable, Sendable {
     var msPerBeat: Double
     /// Consecutive microphone hits can straddle a bar line or even several bars.
     var hostSeconds: Double? = nil
+    /// Signed distance to the actual written stroke, when notation is available.
+    var writtenOffsetMs: Double? = nil
 }
 
 struct TimingResult: Equatable, Sendable {
@@ -125,6 +127,7 @@ enum Timing {
     /// also when that offset is close to half-way between two lines.
     static func deviations(_ hits: [TimingHit], grid: Int, around offsetMs: Double = 0) -> [Double] {
         hits.map { hit in
+            if let offset = hit.writtenOffsetMs { return offset }
             let cell = hit.msPerBeat / Double(grid)
             let steps = hit.beat * Double(grid)
             let nearest = (steps - steps.rounded()) * cell
@@ -138,14 +141,17 @@ enum Timing {
         guard hits.count >= minimumHits, notesPerBeat ?? 1 > 0,
             hits.allSatisfy({ $0.beat.isFinite && $0.msPerBeat.isFinite && $0.msPerBeat > 0 }) else { return nil }
         let grid = notesPerBeat ?? grid(for: hits, triplets: triplets)
+        guard let tempo = Int(exactly: (60_000 / hits[0].msPerBeat).rounded()) else { return nil }
+        let mixed = hits.contains { $0.msPerBeat != hits[0].msPerBeat }
+        let bpm = mixed ? 0 : tempo
         let centre: Double
-        let bpm: Int
-        if let slowest = hits.map(\.msPerBeat).max(), hits.contains(where: { $0.msPerBeat != slowest }) {
-            bpm = 0
+        if hits.allSatisfy({ $0.writtenOffsetMs != nil }) {
+            // Once a hit has a written place, wrapping it to a neighbouring grid
+            // line can make alternating early and late groups look machine-tight.
+            centre = 0
+        } else if mixed, let slowest = hits.map(\.msPerBeat).max() {
             centre = rampCentre(hits, grid: grid, slowestCell: slowest / Double(grid))
         } else {
-            guard let tempo = Int(exactly: (60_000 / hits[0].msPerBeat).rounded()) else { return nil }
-            bpm = tempo
             centre = circularCentre(hits, grid: grid)
         }
         let all = deviations(hits, grid: grid, around: centre).sorted()

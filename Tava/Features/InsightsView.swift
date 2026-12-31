@@ -35,8 +35,10 @@ struct InsightsView: View {
                     ContentUnavailableView(
                         "No practice yet", systemImage: "chart.xyaxis.line",
                         description: Text("Once you've practised, your time, your tempo and what helps your playing show up here."))
+                    #if os(macOS)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.tavaCanvas)
+                    #endif
                 } else {
                     content
                 }

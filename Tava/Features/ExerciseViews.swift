@@ -481,7 +481,11 @@ struct ExerciseDetailView: View {
                     StatTile(title: "Best tempo", value: series.map(\.bpm).max().map { "\($0)" } ?? "–")
                     StatTile(title: "Times", value: "\(entries.count)")
                 }
+                #if os(macOS)
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
+                #else
+                .listRowInsets(EdgeInsets())
+                #endif
                 .listRowBackground(Color.clear)
             }
 

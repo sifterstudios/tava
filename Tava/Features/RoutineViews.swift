@@ -107,7 +107,9 @@ struct LibraryRoutinesSection: View {
         } footer: {
             if routines.isEmpty {
                 Text("A routine is a list of exercises with planned minutes. Start it from Today and Tava moves through it for you.")
+                    #if os(macOS)
                     .fixedSize(horizontal: false, vertical: true)
+                    #endif
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

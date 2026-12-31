@@ -140,6 +140,7 @@ struct SessionView: View {
         let finished = session.sortedEntries.filter(\.isFinished).reversed()
         return ScrollView {
             VStack(spacing: 16) {
+                route(of: session, current: current)
                 if let current {
                     if current.plannedSeconds != nil, session.advancesAutomatically,
                         session.routineRunnerID != PracticeStore.runnerID
@@ -207,6 +208,39 @@ struct SessionView: View {
             .frame(maxWidth: .infinity)
         }
         .background(Color.tavaGround)
+    }
+
+    /// The session as a line: a station per step of a routine, or per exercise played so
+    /// far, with the ring on the one being played. The ring moves on when the exercise does.
+    @ViewBuilder
+    private func route(of session: PracticeSession, current: PracticeEntry?) -> some View {
+        let stops: [RouteStrip.Stop] = {
+            if current?.plannedSeconds != nil, let ids = session.orderedStepIDs,
+                ids.indices.contains(session.routinePosition)
+            {
+                let position = session.routinePosition
+                return ids.indices.map { index in
+                    .init(
+                        id: index, state: index < position ? .passed : index == position ? .current : .ahead,
+                        color: index <= position ? .tavaSignal : .tavaRule)
+                }
+            }
+            // Free practice has no plan, so the line is what has been played, newest last.
+            let played = session.sortedEntries.filter(\.isFinished).suffix(6)
+            var stops = played.enumerated().map { index, entry in
+                RouteStrip.Stop(id: index, state: .passed, color: entry.category.color)
+            }
+            if let current {
+                stops.append(.init(id: stops.count, state: .current, color: current.category.color))
+            }
+            return stops
+        }()
+        if stops.count > 1 {
+            RouteStrip(stops: stops)
+                .padding(.horizontal, Metric.small)
+                .animation(.snappy, value: stops.count)
+                .animation(.snappy, value: session.routinePosition)
+        }
     }
 
     /// "Step 2 of 5" while the current entry is one of the routine's planned steps.

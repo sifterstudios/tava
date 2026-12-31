@@ -221,14 +221,20 @@ struct DayDetailView: View {
                     .listRowBackground(Color.clear)
             }
             Section {
-                ForEach(entries) { entry in
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                     Button {
                         editing = entry
                     } label: {
-                        EntryRow(entry: entry, now: now)
+                        EntryRow(
+                            entry: entry, now: now,
+                            place: RoutePlace(index: index, count: entries.count),
+                            nextColor: entries.dropFirst(index + 1).first?.category.color)
                     }
                     .buttonStyle(.plain)
                     .disabled(!entry.isFinished)
+                    // The day's entries are one route: rows touch so the line joins up.
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: Metric.large, bottom: 0, trailing: Metric.large))
                     .swipeActions {
                         if entry.isFinished {
                             Button("Delete", systemImage: "trash", role: .destructive) {

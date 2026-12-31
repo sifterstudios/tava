@@ -90,12 +90,16 @@ struct WelcomeView: View {
     private var intro: some View {
         VStack(alignment: .leading, spacing: 28) {
             VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: "music.note")
-                    .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(Color.tavaSignal)
-                    .accessibilityHidden(true)
+                // The mark: a short stretch of line with the station you are at.
+                RouteStrip(stops: [
+                    .init(id: 0, state: .passed, color: .tavaSignal),
+                    .init(id: 1, state: .current, color: .tavaSignal),
+                    .init(id: 2, state: .ahead, color: .tavaRule),
+                ])
+                .frame(width: 132)
+                .padding(.bottom, Metric.small)
                 Text("Welcome to Tava")
-                    .font(.largeTitle.bold())
+                    .font(.largeTitle.weight(.heavy))
                 Text("A practice coach for drummers. It shows where your hours go, whether they are working, and what to play next.")
                     .font(.title3)
                     .foregroundStyle(.secondary)
@@ -148,9 +152,8 @@ struct WelcomeView: View {
     private func point(_ symbol: String, _ title: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 16) {
             Image(systemName: symbol)
-                .font(.title2)
-                .foregroundStyle(Color.tavaSignal)
-                .frame(width: 36)
+                .font(.body.weight(.semibold))
+                .iconTile(.tavaSignal, size: 36)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)

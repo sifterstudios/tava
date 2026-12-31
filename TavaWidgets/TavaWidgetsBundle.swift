@@ -10,7 +10,11 @@ struct TavaWidgetsBundle: WidgetBundle {
 }
 
 extension Color {
-    /// Tava's teal. The extension has no asset catalog, so the brand colours live here.
-    static let tavaTeal = Color(red: 0.10, green: 0.59, blue: 0.61)
-    static let tavaViolet = Color(red: 0.55, green: 0.42, blue: 0.94)
+    /// Tava's signal colour, as in the app's design system. The extension shares no code
+    /// with the app, so the two values are repeated here.
+    static let tavaTeal = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0x2D / 255, green: 0xD4 / 255, blue: 0xBF / 255, alpha: 1)
+            : UIColor(red: 0x0B / 255, green: 0x7F / 255, blue: 0x75 / 255, alpha: 1)
+    })
 }

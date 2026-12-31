@@ -45,6 +45,27 @@ the right gap in a flam is in milliseconds. The step sizes (4 up, 8 down), score
 sleep and load limits and flam widths are our judgement and should be tuned against
 real practice.
 
+## Checked against recordings
+
+In December 2026 the detectors were run over published recordings instead of a live drummer. No audio
+from them is kept in this repository. This is not the phone's own microphone in a room with a kit,
+and the audio had been compressed for the web.
+
+| What | Recording | Result |
+| --- | --- | --- |
+| Flams found | Vic Firth rudiment play-alongs (flam, flam tap, flam accent), sequenced from samples, so the right answer is known | About 1,700, following the written pattern in every phrase inspected |
+| Single strokes taken for flams | 318 single hits on sampled snares | 2, was 6 |
+| Fast sixteenths heard, on one drum | Vic Firth single stroke roll, 88 to 217 BPM | 1,220 of 1,256, was 736 |
+| Timing error | The same play-alongs, against a straight line through each phrase | Median 0.3 to 1.7 ms. The worst phrase would score 84 instead of 100 |
+| Flams by people | Three filmed lessons, slow to fast to slow | Read well up to about five flams a second. Faster than that, many are heard as one stroke |
+| What a good drummer scores | One filmed run of Tommy Igoe's Lifetime Warmup at 130, with the backing track subtracted | Mostly 63 to 82, middle 72. What was left of the track makes that a little low |
+
+The last row is why the limits stay at 80 and 55: a good player is steady, is tight in the best
+stretches and is never told to slow down. It is one player.
+
+Filling in fast strokes is only done for a rhythm written on one drum. On toms and cymbals the same
+method counts the ring as extra hits, so kit grooves and free playing go without it.
+
 ## The model on the device
 
 Where Apple Intelligence is on, the rules make up to three complete plans. The on-device model

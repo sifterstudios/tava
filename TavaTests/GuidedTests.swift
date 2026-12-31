@@ -492,6 +492,76 @@ struct FlamTests {
         #expect(heard.count == 16 && heard.allSatisfy { $0.graceMs == nil })
     }
 
+    /// Hits as the listener counts them for a rhythm on one drum, and without the filler.
+    private func rolls(in samples: [Float]) -> (filled: [Double], plain: [Double]) {
+        var onsets = OnsetDetector(sampleRate: Self.rate), attacks = FlamDetector(sampleRate: Self.rate), filler = RollFiller()
+        var filled: [Double] = [], plain: [Double] = []
+        for start in stride(from: 0, to: samples.count, by: 96) {
+            samples[start..<min(samples.count, start + 96)].withUnsafeBufferPointer { part in
+                onsets.process(part) { let time = Double($0) / Self.rate; plain.append(time); if filler.isNew(hit: time) { filled.append(time) } }
+                attacks.process(part) { let time = Double($0.sample) / Self.rate; if filler.isMissed(attack: time, strength: $0.strength) { filled.append(time) } }
+            }
+        }
+        return (filled, plain)
+    }
+
+    @Test(arguments: [140, 170, 200]) func aRingingSnareDoesNotHideFastSixteenths(bpm: Int) {
+        // Wires that go on hissing, as on a live snare.
+        var random = SeededGenerator(seed: 9)
+        let hits = (0..<64).map { 0.2 + Double($0) * 15 / Double(bpm) }
+        var samples = [Float](repeating: 0, count: Int((hits[63] + 0.5) * Self.rate))
+        for hit in hits {
+            let start = Int(hit * Self.rate)
+            for index in 0..<Int(0.4 * Self.rate) where start + index < samples.count {
+                let t = Double(index) / Self.rate
+                let wires = Float(0.3 * exp(-t / 0.09)) * Float.random(in: -1...1, using: &random)
+                let stick = Float(exp(-t / 0.006) * sin(2 * .pi * 1500 * t))
+                samples[start + index] += 0.5 * (wires + stick)
+            }
+        }
+        let heard = rolls(in: samples)
+        #expect(heard.plain.count < 60, "or this roll is too easy to show anything")
+        #expect((62...64).contains(heard.filled.count), "\(heard.filled.count) of 64")
+        #expect(heard.filled.allSatisfy { time in hits.contains { abs($0 - time) < 0.005 } })
+    }
+
+    /// The four below are what real recordings of flam rudiments got wrong.
+    @Test func aFaintSoundJustBeforeAStrokeIsPartOfIt() {
+        let hits = (0..<16).map { 0.2 + Double($0) * 0.4 }
+        let heard = strokes(in: audio(hits.flatMap { hit -> [(time: Double, level: Float)] in [(hit - 0.010, 0.05), (hit, 0.6)] }, seconds: 7))
+        #expect(heard.count == 16 && heard.allSatisfy { $0.graceMs == nil })
+        #expect(zip(heard, hits).allSatisfy { abs($0.time - $1) < 0.004 }, "timed where it is loud")
+    }
+
+    @Test func aGraceNoteAsLoudAsTheMainNoteIsHeardAndNamed() throws {
+        let hits = (0..<16).map { 0.2 + Double($0) * 0.5 }
+        let heard = strokes(in: audio(hits.flatMap { hit -> [(time: Double, level: Float)] in [(hit - 0.045, 0.6), (hit, 0.55)] }, seconds: 8.5))
+        let reading = try #require(FlamReading.read(heard.enumerated().map { (stroke: $1, hand: $0.isMultiple(of: 2) ? Hand.right : .left) }))
+        #expect(heard.count == 16 && reading.open == 16)
+        #expect(reading.summary.contains("Keep that stick lower"))
+    }
+
+    @Test func aSlowWideFlamIsOneStroke() {
+        let hits = (0..<12).map { 0.3 + Double($0) * 0.7 }
+        let heard = strokes(in: audio(hits.flatMap { hit -> [(time: Double, level: Float)] in [(hit - 0.090, 0.12), (hit, 0.6)] }, seconds: 9))
+        #expect(heard.count == 12 && heard.allSatisfy { abs(($0.graceMs ?? 0) - 90) < 4 })
+    }
+
+    @Test func theRoomIsNotAStroke() {
+        var grouper = StrokeGrouper()
+        var heard: [Stroke] = []
+        // A stroke every half second, a rustle between them and one right before each.
+        for beat in 0..<8 {
+            let time = Double(beat) * 0.5
+            for (at, strength) in [(time - 0.06, 0.003), (time, 0.1), (time + 0.25, 0.004)] as [(Double, Float)] {
+                if let stroke = grouper.add(time: at, strength: strength) { heard.append(stroke) }
+            }
+        }
+        if let last = grouper.flush() { heard.append(last) }
+        let played = heard.filter { $0.time >= 0 }
+        #expect(played.count == 8 && played.allSatisfy { $0.graceMs == nil }, "\(played)")
+    }
+
     private func reading(_ gaps: [Double?], level: Double = 0.4) -> FlamReading {
         FlamReading.read(gaps.enumerated().map { (Stroke(time: Double($0), graceMs: $1, graceLevel: $1 == nil ? nil : level), $0.isMultiple(of: 2) ? .right : .left) })!
     }

@@ -113,6 +113,40 @@ nonisolated struct FlamDetector: Sendable {
     }
 }
 
+/// Fills in the strokes a ringing snare hides from `OnsetDetector`.
+///
+/// That one is steady on a whole kit, but on a live snare it loses strokes closer than
+/// about 110 ms: of recorded sixteenths at 170 it heard a third. `FlamDetector` still
+/// hears those. It also hears the ring of toms and cymbals, so this is only for a rhythm
+/// written for one drum, and only for strokes about as loud as the playing around them.
+nonisolated struct RollFiller: Sendable {
+    /// Softer than this against the playing, it is ring.
+    static let share: Float = 0.25
+    /// Closer than this to the last hit it is more likely a flam than a roll, whose
+    /// strokes are 69 ms apart at the fastest we have on record.
+    static let gap = 0.060
+    /// The same stroke, heard by both.
+    static let same = 0.035
+
+    private var last = -Double.infinity
+    private var level: Float = 0
+
+    /// A hit from `OnsetDetector`. False when it has been filled in already.
+    mutating func isNew(hit time: Double) -> Bool {
+        guard time - last >= Self.same else { return false }
+        last = time
+        return true
+    }
+
+    /// True when this attack is a stroke that was missed.
+    mutating func isMissed(attack time: Double, strength: Float) -> Bool {
+        defer { level = max(strength, level * 0.9) }
+        guard time - last >= Self.gap, strength >= level * Self.share else { return false }
+        last = time
+        return true
+    }
+}
+
 /// One stroke as the drummer meant it: the main note, and the grace note before it if one
 /// was heard apart from it.
 nonisolated struct Stroke: Equatable, Sendable {
@@ -126,16 +160,27 @@ nonisolated struct Stroke: Equatable, Sendable {
 
 /// Gathers attacks into strokes. A stroke is complete once nothing more can belong to it.
 nonisolated struct StrokeGrouper: Sendable {
-    /// Attacks closer than this are the same stick landing.
-    static let sameStroke = 0.008
-    /// The longest gap still played as one flam.
-    static let reach = 0.080
+    /// Attacks closer than this are the same stick landing: some drums and pads speak
+    /// faintly about 10 ms before the stroke proper. Of 1,700 flams in published
+    /// play-alongs, 5 were tighter than 14 ms.
+    static let sameStroke = 0.013
+    /// The longest gap still played as one flam. Slow demonstrations reach 90 ms.
+    static let reach = 0.100
     /// A grace note is softer than the note it leads to.
     static let graceCeiling: Float = 0.87
+    /// This far apart it is a second stick for certain, and a grace note as loud as its
+    /// main note is a fault to hear, not a stroke and its ring.
+    static let certain = 0.030
+    /// Softer than this against the main note, it is the room and not a grace note.
+    static let graceFloor: Float = 0.04
+    /// The same for a whole stroke against the playing around it.
+    static let strokeFloor: Float = 0.05
 
     private var pending: [(time: Double, strength: Float)] = []
     /// Shortened when the written notes come closer together than a wide flam.
     var reach = StrokeGrouper.reach
+    /// How loud the playing is: up at once with a louder stroke, down slowly.
+    private var level: Float = 0
 
     /// Adds an attack and returns the stroke it proves finished, if any.
     mutating func add(time: Double, strength: Float) -> Stroke? {
@@ -145,7 +190,8 @@ nonisolated struct StrokeGrouper: Sendable {
             return done
         }
         if let last = pending.last, time - last.time < Self.sameStroke {
-            pending[pending.count - 1].strength = max(last.strength, strength)
+            // The stroke is where it is loud, not where the drum first stirred.
+            pending[pending.count - 1] = (strength > last.strength * 2 ? time : last.time, max(last.strength, strength))
         } else {
             pending.append((time, strength))
         }
@@ -160,8 +206,13 @@ nonisolated struct StrokeGrouper: Sendable {
 
     private mutating func close() -> Stroke? {
         defer { pending = [] }
-        guard let main = pending.max(by: { $0.strength < $1.strength }), let first = pending.first else { return nil }
+        guard let main = pending.max(by: { $0.strength < $1.strength }), main.strength >= level * Self.strokeFloor else { return nil }
+        level = max(main.strength, level * 0.9)
+        guard let first = pending.first(where: { $0.strength >= main.strength * Self.graceFloor }) else { return nil }
         guard first.time < main.time, first.strength < main.strength * Self.graceCeiling else {
+            if let last = pending.last, last.time - first.time >= Self.certain, last.strength >= first.strength * 0.6 {
+                return Stroke(time: last.time, graceMs: (last.time - first.time) * 1000, graceLevel: min(1, Double(first.strength / last.strength)))
+            }
             // Something louder first is a stroke and its ring.
             return Stroke(time: first.time, graceMs: nil, graceLevel: nil)
         }

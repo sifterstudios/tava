@@ -78,6 +78,7 @@ final class Listener {
     /// The exercise of the guided session this take belongs to.
     @ObservationIgnored private var block: Int?
     @ObservationIgnored private var grouper = StrokeGrouper()
+    @ObservationIgnored private var filler = RollFiller()
     @ObservationIgnored private var flamStrokes: [(stroke: Stroke, hand: Hand)] = []
     /// The latest flam's gap, for the live display.
     private(set) var lastFlam: Stroke?
@@ -308,15 +309,21 @@ final class Listener {
     /// A rhythm with flams is heard attack by attack; everything else hit by hit.
     private var hearsFlams: Bool { !isCalibrating && pattern?.hasFlams == true }
 
+    /// One drum or pad: strokes its ring hides can be told from the ring of a kit.
+    private var fillsRolls: Bool { !isCalibrating && pattern?.isKit == false }
+
     private func hear(hit seconds: Double) {
         enterBlock(at: seconds)
-        guard !hearsFlams else { return }
+        guard !hearsFlams, !fillsRolls || filler.isNew(hit: seconds) else { return }
         record(atHostSeconds: seconds)
     }
 
     private func hear(attack seconds: Double, strength: Float) {
         enterBlock(at: seconds)
-        guard hearsFlams else { return }
+        guard hearsFlams else {
+            if fillsRolls, filler.isMissed(attack: seconds, strength: strength) { record(atHostSeconds: seconds) }
+            return
+        }
         if let stroke = grouper.add(time: seconds, strength: strength) { take(stroke) }
     }
 
@@ -380,6 +387,7 @@ final class Listener {
         flamStrokes = []
         lastFlam = nil
         grouper = StrokeGrouper()
+        filler = RollFiller()
         if let pattern, let ms = metronome.map({ 60_000 / Double($0.bpm) }) {
             let gap = zip(pattern.notes, pattern.notes.dropFirst()).map { $1.start - $0.start }.min() ?? pattern.length
             grouper.reach = min(StrokeGrouper.reach, gap * ms / 1000 * 0.6)
@@ -750,8 +758,12 @@ private nonisolated final class Detector: @unchecked Sendable {
     }
 
     func process(_ samples: UnsafeBufferPointer<Float>, onset: (Int) -> Void, attack: (Attack) -> Void) {
-        detector.process(samples, onset: onset)
-        flams.process(samples, attack: attack)
+        // In steps this short the two report in the order things happened.
+        for start in stride(from: 0, to: samples.count, by: 96) {
+            let part = UnsafeBufferPointer(rebasing: samples[start..<min(samples.count, start + 96)])
+            detector.process(part, onset: onset)
+            flams.process(part, attack: attack)
+        }
         fed += samples.count
     }
 }

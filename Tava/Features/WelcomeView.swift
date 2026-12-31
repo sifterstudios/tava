@@ -70,7 +70,7 @@ struct WelcomeView: View {
                         .accessibilityHidden(true)
                     Text("Welcome to Tava")
                         .font(.largeTitle.bold())
-                    Text("A practice journal that shows where your hours go and whether they are working.")
+                    Text("A practice coach for drummers. It shows where your hours go, whether they are working, and what to play next.")
                         .font(.title3)
                         .foregroundStyle(.secondary)
                 }
@@ -84,8 +84,11 @@ struct WelcomeView: View {
                         "metronome", "Follow your tempo",
                         "Use the click, and the tempo you reached is logged. Each exercise gets a chart of its tempo over time.")
                     point(
-                        "cloud.sun", "Note the day in two taps",
-                        "How you felt and the weather. Insights then shows what your good days have in common.")
+                        "scope", "See your drumming all round",
+                        "A wheel shows how strong each area is, from rudiments to reading, and Tava suggests what to play next.")
+                    point(
+                        "bed.double", "Find what helps",
+                        "Sleep, mood, time of day and weather are set against how you played. Most of it fills in by itself.")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -107,7 +110,7 @@ struct WelcomeView: View {
                 Button("Start with an empty library") { finish() }
                     .font(.subheadline.weight(.semibold))
                     .frame(minHeight: 44)
-                Text("Twelve common exercises you can rename or delete. No account needed.")
+                Text("Twelve common exercises you can rename or delete. The 40 rudiments are one tap away in the Library. No account needed.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

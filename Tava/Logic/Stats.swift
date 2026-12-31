@@ -10,12 +10,15 @@ struct EntrySample: Equatable, Sendable {
     var name: String
     var bpm: Int?
     var rating: Int?
+    /// Timing score of the take Tava listened to, 0 to 100.
+    var timing: Int?
 }
 
 struct DaySample: Equatable, Sendable {
     var day: Date
     var mood: Int?
     var weather: WeatherKind?
+    var sleepHours: Double?
 }
 
 struct DayTotal: Identifiable, Equatable, Sendable {
@@ -34,17 +37,6 @@ struct BPMPoint: Identifiable, Equatable, Sendable {
     var day: Date
     var bpm: Int
     var id: Date { day }
-}
-
-/// How practice went on the days that share one mood or one kind of weather.
-struct FactorRow<Key: Hashable & Sendable>: Identifiable, Sendable {
-    var key: Key
-    var days: Int
-    /// Mean practice time over those days, counting days without practice as zero.
-    var averageMinutes: Double
-    /// Mean exercise rating on those days, if any exercise was rated.
-    var averageRating: Double?
-    var id: Key { key }
 }
 
 enum Stats {
@@ -154,51 +146,5 @@ enum Stats {
             best[day] = max(best[day] ?? 0, bpm)
         }
         return best.map { BPMPoint(day: $0.key, bpm: $0.value) }.sorted { $0.day < $1.day }
-    }
-
-    static func moodBreakdown(
-        _ entries: [EntrySample], days: [DaySample], calendar: Calendar
-    ) -> [FactorRow<Int>] {
-        breakdown(entries, days: days, calendar: calendar) { $0.mood }
-            .sorted { $0.key < $1.key }
-    }
-
-    static func weatherBreakdown(
-        _ entries: [EntrySample], days: [DaySample], calendar: Calendar
-    ) -> [FactorRow<WeatherKind>] {
-        breakdown(entries, days: days, calendar: calendar) { $0.weather }
-            .sorted { ($0.averageMinutes, $1.key.rawValue) > ($1.averageMinutes, $0.key.rawValue) }
-    }
-
-    private static func breakdown<Key: Hashable & Sendable>(
-        _ entries: [EntrySample], days: [DaySample], calendar: Calendar, key: (DaySample) -> Key?
-    ) -> [FactorRow<Key>] {
-        // A day can have more than one log if two devices created it before syncing.
-        var keyByDay: [Date: Key] = [:]
-        for day in days {
-            if let value = key(day) {
-                keyByDay[calendar.startOfDay(for: day.day)] = value
-            }
-        }
-        var seconds: [Date: TimeInterval] = [:]
-        var ratings: [Date: [Int]] = [:]
-        for entry in entries {
-            let day = calendar.startOfDay(for: entry.start)
-            seconds[day, default: 0] += entry.seconds
-            if let rating = entry.rating {
-                ratings[day, default: []].append(rating)
-            }
-        }
-        let grouped = Dictionary(grouping: keyByDay.keys) { keyByDay[$0]! }
-        return grouped.map { key, dates in
-            let minutes = dates.reduce(0) { $0 + (seconds[$1] ?? 0) } / 60
-            let rated = dates.flatMap { ratings[$0] ?? [] }
-            return FactorRow(
-                key: key,
-                days: dates.count,
-                averageMinutes: minutes / Double(dates.count),
-                averageRating: rated.isEmpty ? nil : Double(rated.reduce(0, +)) / Double(rated.count)
-            )
-        }
     }
 }

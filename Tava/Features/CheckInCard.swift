@@ -1,12 +1,14 @@
 import SwiftData
 import SwiftUI
 
-/// The daily check-in: one tap for how the day felt, one for the weather, and an optional
-/// line of text. Used on Today and on each day in the journal.
+/// The daily check-in: one tap for how the day felt, the weather and last night's sleep,
+/// which fill in by themselves when allowed, and an optional line of text. Used on Today and on each day in the journal.
 struct CheckInCard: View {
     @Environment(\.modelContext) private var context
     @Environment(WeatherProvider.self) private var weatherProvider
+    @Environment(SleepProvider.self) private var sleepProvider
     @AppStorage("autoWeather") private var autoWeather = false
+    @AppStorage("autoSleep") private var autoSleep = false
     @Query private var logs: [DayLog]
     @FocusState private var isNoteFocused: Bool
 
@@ -32,6 +34,8 @@ struct CheckInCard: View {
                 moodRow
                 Divider()
                 weatherRow
+                Divider()
+                sleepRow
                 Divider()
                 TextField("A line about the day (optional)", text: Binding(
                     get: { log?.note ?? "" },
@@ -133,6 +137,59 @@ struct CheckInCard: View {
                 ProgressView()
             } else if isToday, autoWeather, let failure = weatherProvider.failure, log?.weather == nil {
                 Text(failure == .locationDenied ? "Location is off. Pick one instead." : "Couldn't get the weather. Pick one instead.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+            }
+        }
+    }
+
+    /// Last night's sleep. Health fills it in; days Health knows nothing about can be set by hand.
+    private var sleepRow: some View {
+        HStack {
+            Menu {
+                if SleepProvider.isAvailable {
+                    Button("Read from Health", systemImage: "heart.text.square") {
+                        autoSleep = true
+                        Task { await sleepProvider.refresh(in: context, askFirst: true) }
+                    }
+                    Divider()
+                }
+                ForEach(Array(stride(from: 4.0, through: 10.0, by: 0.5)), id: \.self) { hours in
+                    Button(Coach.sleepText(hours)) {
+                        edit { $0.sleepHours = hours }
+                    }
+                }
+                if log?.sleepHours != nil {
+                    Divider()
+                    Button("Remove sleep", systemImage: "xmark", role: .destructive) {
+                        edit { $0.sleepHours = nil }
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "bed.double.fill")
+                        .foregroundStyle(log?.sleepHours == nil ? Color.accentColor : Color.indigo)
+                        .accessibilityHidden(true)
+                    if let hours = log?.sleepHours {
+                        Text("Slept \(Format.sleep(hours))")
+                            .foregroundStyle(.primary)
+                    } else {
+                        Text("Add sleep")
+                    }
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                .font(.subheadline.weight(.medium))
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            Spacer()
+            if isToday, sleepProvider.isLoading {
+                ProgressView()
+            } else if isToday, autoSleep, sleepProvider.foundNothing, log?.sleepHours == nil {
+                Text("No sleep in Health. Pick the hours instead.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.trailing)

@@ -30,16 +30,24 @@ enum DemoData {
             log.mood = mood
             log.weather = weather
             log.temperatureC = Double(Int.random(in: -6...9, using: &random))
+            // Short nights now and then, and playing that suffers a little for it.
+            let sleep = Double(Int.random(in: 11...17, using: &random)) / 2 + Double(Int.random(in: 0...2, using: &random)) / 6
+            log.sleepHours = sleep
+            let rested = sleep >= 7 ? 1 : 0
             context.insert(log)
 
             // A rest day now and then, never today.
             if offset != 0, Int.random(in: 0..<7, using: &random) == 0 { continue }
 
-            let session = PracticeSession(startedAt: day.addingTimeInterval(17 * 3600))
+            // Mostly after work, some mornings and late evenings.
+            let hour = [8, 17, 20, 17, 8, 17][offset % 6]
+            let session = PracticeSession(startedAt: day.addingTimeInterval(TimeInterval(hour * 3600)))
             context.insert(session)
             var clock = session.startedAt
             let count = offset == 0 ? 2 : Int.random(in: 2...5, using: &random)
-            for index in exercises.indices.shuffled(using: &random).prefix(count) {
+            // Reading was dropped a month ago and free play two weeks ago, as happens.
+            let played = exercises.indices.filter { ($0 != 10 || offset > 30) && ($0 != 11 || offset > 16) }
+            for index in played.shuffled(using: &random).prefix(count) {
                 let exercise = exercises[index]
                 let minutes = Int.random(in: 8...35, using: &random) + mood * 3
                 let entry = PracticeEntry(
@@ -50,9 +58,9 @@ enum DemoData {
                     // Tempo creeps up over the weeks, with good days a little ahead.
                     let progress = Double(75 - offset) / 75
                     let base = Double(target) * (0.62 + 0.36 * progress)
-                    entry.bpm = Int(base) + mood * 2 + Int.random(in: -4...4, using: &random)
+                    entry.bpm = Int(base) + mood * 2 + rested * 5 + Int.random(in: -4...4, using: &random)
                 }
-                entry.rating = min(5, max(1, mood + Int.random(in: -1...1, using: &random)))
+                entry.rating = min(5, max(1, mood + rested - 1 + Int.random(in: 0...1, using: &random)))
                 context.insert(entry)
                 entry.session = session
                 clock = clock.addingTimeInterval(TimeInterval(minutes * 60))

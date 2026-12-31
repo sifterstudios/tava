@@ -33,7 +33,7 @@ struct InsightsView: View {
                 if entries.isEmpty {
                     ContentUnavailableView(
                         "No practice yet", systemImage: "chart.xyaxis.line",
-                        description: Text("Once you've practised, your time, tempo and how your days felt show up here."))
+                        description: Text("Once you've practised, your time, your tempo and what helps your playing show up here."))
                 } else {
                     content
                 }
@@ -49,7 +49,6 @@ struct InsightsView: View {
         let from = calendar.date(byAdding: .day, value: -(period.days - 1), to: today) ?? today
         let all = entries.map { $0.sample(at: now) }
         let samples = all.filter { $0.start >= from }
-        let days = PracticeStore.latestLogs(logs.filter { $0.day >= from }, calendar: calendar).map(\.sample)
         let totals = Stats.dailyTotals(samples, from: from, through: today, calendar: calendar)
         let totalSeconds = totals.reduce(0) { $0 + $1.seconds }
         let streaks = Stats.streaks(in: totals, calendar: calendar)
@@ -74,22 +73,26 @@ struct InsightsView: View {
                 }
 
                 timeCard(totals)
+                let wheel = SkillWheelCard(wheel: Coach.wheel(samples, exercises: exercises.map(\.info)))
+                // Every logged day counts here: a month is too few days to compare.
+                let factors = FactorsCard(effects: Coach.factors(
+                    all, days: PracticeStore.latestLogs(logs, calendar: calendar).map(\.sample), calendar: calendar))
                 if wide {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(spacing: 16) {
+                            wheel
                             categoryCard(Stats.categoryTotals(samples), total: totalSeconds)
-                            moodCard(Stats.moodBreakdown(samples, days: days, calendar: calendar))
                         }
                         VStack(spacing: 16) {
+                            factors
                             tempoCard(all: all, from: from)
-                            weatherCard(Stats.weatherBreakdown(samples, days: days, calendar: calendar))
                         }
                     }
                 } else {
-                    categoryCard(Stats.categoryTotals(samples), total: totalSeconds)
+                    wheel
+                    factors
                     tempoCard(all: all, from: from)
-                    moodCard(Stats.moodBreakdown(samples, days: days, calendar: calendar))
-                    weatherCard(Stats.weatherBreakdown(samples, days: days, calendar: calendar))
+                    categoryCard(Stats.categoryTotals(samples), total: totalSeconds)
                 }
             }
         }
@@ -213,98 +216,6 @@ struct InsightsView: View {
                     emptyNote("Set a tempo while practising and the progress shows here.")
                 }
             }
-        }
-    }
-
-    // MARK: Mood and weather
-
-    private func moodCard(_ rows: [FactorRow<Int>]) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("How you felt")
-                    .font(.headline)
-                if rows.isEmpty {
-                    emptyNote("Check in on Today to see how your mood lines up with your practice.")
-                } else {
-                    factorHeader
-                    ForEach(rows) { row in
-                        factorRow(row) {
-                            Text(Mood.emoji(row.key))
-                                .font(.title3)
-                            Text(Mood.title(row.key))
-                        }
-                    }
-                    lowDataNote(rows.map(\.days))
-                }
-            }
-        }
-    }
-
-    private func weatherCard(_ rows: [FactorRow<WeatherKind>]) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Weather")
-                    .font(.headline)
-                if rows.isEmpty {
-                    emptyNote("Add the weather in your check-in to see if it makes a difference.")
-                } else {
-                    factorHeader
-                    ForEach(rows) { row in
-                        factorRow(row) {
-                            WeatherIcon(kind: row.key)
-                                .frame(width: 26)
-                            Text(row.key.title)
-                        }
-                    }
-                    lowDataNote(rows.map(\.days))
-                }
-            }
-        }
-    }
-
-    private var factorHeader: some View {
-        HStack {
-            Text("Days like this")
-            Spacer()
-            Text("Avg. time")
-                .frame(width: 76, alignment: .trailing)
-            Text("Rating")
-                .frame(width: 56, alignment: .trailing)
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .accessibilityHidden(true)
-    }
-
-    private func factorRow<Key, Label: View>(
-        _ row: FactorRow<Key>, @ViewBuilder label: () -> Label
-    ) -> some View {
-        HStack {
-            label()
-            Text("\(row.days)d")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-                .accessibilityLabel(row.days == 1 ? "1 day" : "\(row.days) days")
-            Spacer()
-            Text(Format.duration(row.averageMinutes * 60))
-                .monospacedDigit()
-                .frame(width: 76, alignment: .trailing)
-                .accessibilityLabel("average \(Format.duration(row.averageMinutes * 60))")
-            Text(row.averageRating.map { $0.formatted(.number.precision(.fractionLength(1))) } ?? "–")
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 56, alignment: .trailing)
-                .accessibilityLabel(row.averageRating.map { "rating \($0.formatted(.number.precision(.fractionLength(1))))" } ?? "no rating")
-        }
-        .font(.subheadline)
-        .accessibilityElement(children: .combine)
-    }
-
-    /// With only a few days behind each row, the averages say little yet.
-    @ViewBuilder
-    private func lowDataNote(_ dayCounts: [Int]) -> some View {
-        if dayCounts.reduce(0, +) < 14 {
-            emptyNote("Based on few days so far. This gets more telling with time.")
         }
     }
 

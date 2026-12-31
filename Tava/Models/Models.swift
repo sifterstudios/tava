@@ -98,6 +98,13 @@ final class PracticeEntry {
     var note: String = ""
     /// How long a routine planned for this entry. Nil outside routines.
     var plannedSeconds: Double?
+    /// The latest take Tava listened to: 0 (loose) to 100 (tight). Nil if none.
+    var timingScore: Int?
+    /// How far from the click the hits landed on average, in milliseconds. Negative is early.
+    var timingOffsetMs: Double?
+    /// How much the hits scattered around that average, in milliseconds.
+    var timingSpreadMs: Double?
+    var timingHits: Int?
 
     init(exercise: Exercise?, name: String, category: ExerciseCategory, startedAt: Date = .now) {
         self.exercise = exercise
@@ -124,7 +131,8 @@ final class PracticeEntry {
             exerciseID: exercise?.id,
             name: exerciseName,
             bpm: bpm,
-            rating: rating
+            rating: rating,
+            timing: timingScore
         )
     }
 }
@@ -139,6 +147,8 @@ final class DayLog {
     var mood: Int?
     var weatherRaw: String?
     var temperatureC: Double?
+    /// Hours asleep in the night that ended on this day.
+    var sleepHours: Double?
     var note: String = ""
     var updatedAt: Date = Date.now
 
@@ -151,9 +161,12 @@ final class DayLog {
         set { weatherRaw = newValue?.rawValue }
     }
 
-    var isEmpty: Bool { mood == nil && weatherRaw == nil && note.isEmpty }
+    var isEmpty: Bool { !hasCheckIn && sleepHours == nil }
 
-    var sample: DaySample { DaySample(day: day, mood: mood, weather: weather) }
+    /// Something the person noted, as opposed to sleep read from Health.
+    var hasCheckIn: Bool { mood != nil || weatherRaw != nil || !note.isEmpty }
+
+    var sample: DaySample { DaySample(day: day, mood: mood, weather: weather, sleepHours: sleepHours) }
 }
 
 /// A saved list of exercises with planned minutes, practised in order.

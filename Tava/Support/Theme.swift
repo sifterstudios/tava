@@ -197,6 +197,13 @@ enum Format {
         return String(format: "%02d:%02d", minutes, secs)
     }
 
+    /// "7 h 20 min", "8 h" or "40 min".
+    static func sleep(_ hours: Double) -> String {
+        let minutes = Int((hours * 60).rounded())
+        if minutes < 60 { return "\(minutes) min" }
+        return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
+    }
+
     static func temperature(_ celsius: Double) -> String {
         Measurement(value: celsius, unit: UnitTemperature.celsius)
             .formatted(.measurement(width: .narrow, numberFormatStyle: .number.precision(.fractionLength(0))))

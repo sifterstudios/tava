@@ -272,3 +272,27 @@ Not yet known, and only a drummer at a kit can tell:
 - whether a click leaking from the headphones is heard as hits;
 - how accurate ahead and behind are, since they rest on the delays the phone reports.
 - whether a wireless speaker is taken for headphones: the phone cannot tell them apart.
+
+## S21. One look, everywhere
+
+Tava has one style, called Pulse, on iPhone, iPad and Mac. `DESIGN.md` describes it and
+`Tava/Support/DesignSystem.swift` holds every colour, measure and shared component.
+
+- The ground is matte black in dark mode and paper in light mode. Text, data lines and the
+  main action are ink. There are no cards, fills or shadows: hairline rules divide a page.
+- Figures (the clock, a tempo, the streak, times) are light and monospaced. Section headings
+  are small monospaced capitals.
+- Colour appears only as the code of a skill area: a small block beside a row, a strip for a
+  routine, a series in a chart. A switch that is on is red-orange, and a new best or a
+  target reached is green. Nothing else is coloured.
+- Today shows the week as a pulse plot: one line per day that rises where I practised, with
+  the weekday on the left and the time on the right. Today's line is heavier, a day that
+  reached the goal is ticked, and I can open a past day from its line.
+- On iPhone "Start practice" stays above the tab bar. In a session the exercise, its clock
+  and its tempo are the largest things on the screen, and Next is the widest button.
+- How the day felt is five steps on one bar, from rough to great, and shows in the Journal
+  as a signal strength. There are no emoji faces.
+- A routine shows as a strip of skill codes, each as wide as its minutes. A session shows
+  the same strip for what has been played and, in a routine, an outline for what is left.
+- Navigation and controls are Apple's own: tab bar or sidebar, lists, sheets, switches,
+  menus, steppers. Both appearances, larger text, VoiceOver and Reduce Motion keep working.

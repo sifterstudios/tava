@@ -49,7 +49,7 @@ number is the commit count, so it rises with every release.
 | `Tava/Models` | The SwiftData models and the fixed lists (categories, weather, moods) |
 | `Tava/Logic` | Session timing, statistics, metronome, weather, reminder and export. No views |
 | `Tava/Features` | One file per screen |
-| `Tava/Support` | Colours, formatting, shared small views and the demo data |
+| `Tava/Support` | The design system (`DesignSystem.swift`), formatting, shared small views and the demo data |
 | `TavaWidgets` | The widget extension: the Lock Screen and Dynamic Island session timer, and the Today widget |
 | `Shared` | Types compiled into both the app and the widget extension |
 | `TavaTests` | Unit tests for the logic |

@@ -106,6 +106,8 @@ struct NewExerciseRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("newExerciseCategory") private var category = ExerciseCategory.rudiments
     let name: String
+    /// False where the name is already on screen in a field of its own.
+    var showsName = true
     let onCreate: (Exercise) -> Void
 
     var body: some View {
@@ -126,7 +128,7 @@ struct NewExerciseRow: View {
                 context.saveJournal()
                 onCreate(exercise)
             } label: {
-                Label("Add “\(name)”", systemImage: "plus")
+                Label(showsName ? "Add “\(name)”" : "Add", systemImage: "plus")
                     .lineLimit(1)
             }
             .buttonStyle(.actionQuiet)
@@ -370,7 +372,7 @@ struct LibraryView: View {
                             .background(Color.tavaWell, in: Surface.well)
                         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !name.isEmpty {
-                            NewExerciseRow(name: name) { _ in closeNew() }
+                            NewExerciseRow(name: name, showsName: false) { _ in closeNew() }
                         }
                         Button("Cancel") { closeNew() }
                             .buttonStyle(.actionQuiet)
@@ -486,6 +488,7 @@ struct ExerciseDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
     @State private var isEditing = false
+    private static let fieldsID = "fields"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editingEntry: UUID?
 
@@ -498,11 +501,13 @@ struct ExerciseDetailView: View {
         let series = Stats.bpmSeries(samples, exerciseID: exercise.id, calendar: .current)
         let total = samples.reduce(0) { $0 + $1.seconds }
 
+        ScrollViewReader { proxy in
         PanelList {
             if isEditing {
                 Section {
                     ExerciseFields(exercise: exercise)
                 }
+                .id(Self.fieldsID)
             }
             Section {
                 HStack {
@@ -595,6 +600,11 @@ struct ExerciseDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(Color.tavaSecondary)
             }
+        }
+        .onChange(of: isEditing) {
+            // The fields open at the top of the page, which may be scrolled out of view.
+            if isEditing { withAnimation { proxy.scrollTo(Self.fieldsID, anchor: .top) } }
+        }
         }
 
         .readableWidth()

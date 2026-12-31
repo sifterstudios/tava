@@ -157,6 +157,28 @@ struct RoutineEditorView: View {
     }
 
     var body: some View {
+        // Adding a step swaps the editor for the exercise list, the way a session chooses
+        // its next exercise, and swaps back.
+        if isPickerPresented {
+            ExercisePicker(title: "Add to the routine", onCancel: { isPickerPresented = false }) { exercise in
+                isPickerPresented = false
+                if isDraft {
+                    context.insert(routine)
+                    isDraft = false
+                }
+                guard routine.modelContext != nil, !routine.isDeleted else { return }
+                PracticeStore.addStep(exercise, to: routine, context: context)
+            }
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+            .background(Color.tavaGround)
+        } else {
+            editor
+        }
+    }
+
+    @ViewBuilder
+    private var editor: some View {
         let steps = routine.sortedSteps
         PanelList {
             Section {
@@ -253,18 +275,6 @@ struct RoutineEditorView: View {
             .buttonStyle(.action)
             .disabled(steps.isEmpty || !activeSessions.isEmpty)
             .pinnedAction()
-        }
-        // Adding a step is a screen to go into and come back from, not a sheet.
-        .navigationDestination(isPresented: $isPickerPresented) {
-            ExercisePicker(title: "Add to the routine") { exercise in
-                isPickerPresented = false
-                if isDraft {
-                    context.insert(routine)
-                    isDraft = false
-                }
-                guard routine.modelContext != nil, !routine.isDeleted else { return }
-                PracticeStore.addStep(exercise, to: routine, context: context)
-            }
         }
         .onAppear {
             guard !hasAppeared else { return }

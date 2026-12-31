@@ -14,6 +14,7 @@ struct JournalView: View {
 
     private func open(_ date: Date, logging: Bool = false) {
         let day = Calendar.current.startOfDay(for: date)
+        pickedDay = day
         loggingDay = logging ? day : nil
         #if os(macOS)
         selection = .day(day)
@@ -132,6 +133,7 @@ struct JournalView: View {
                             pickedDay = date
                             open(date)
                         }), in: ...Date.now, displayedComponents: .date)
+                        .datePickerStyle(.compact)
                         .labelsHidden()
                         .accessibilityLabel("Open a day")
                 }
@@ -193,6 +195,7 @@ struct DayDetailView: View {
     @Query private var entries: [PracticeEntry]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isLogging = false
+    private static let practiceID = "practice"
     @Binding private var loggingDay: Date?
 
     let day: Date
@@ -209,6 +212,7 @@ struct DayDetailView: View {
 
     var body: some View {
         let now = Date.now
+        ScrollViewReader { proxy in
         PanelList {
             Section {
                 CheckInPanel(day: day, ruled: false)
@@ -235,6 +239,7 @@ struct DayDetailView: View {
                 }
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 0, leading: Metric.rowInset, bottom: 0, trailing: Metric.rowInset))
+                .id(Self.practiceID)
             } header: {
                 HStack {
                     Text("Practice")
@@ -243,6 +248,15 @@ struct DayDetailView: View {
                 }
                 .sectionLabel()
             }
+        }
+        .onChange(of: isLogging) {
+            // The unfolded row ends with its buttons, which may be below the window's edge.
+            guard isLogging else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(250))
+                withAnimation { proxy.scrollTo(Self.practiceID, anchor: .bottom) }
+            }
+        }
         }
         .readableWidth()
         // Consume each request once, even when the Mac pane already shows today.

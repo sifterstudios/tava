@@ -286,13 +286,12 @@ struct EntryEditFields: View {
                 .lineLimit(1...4)
                 .padding(Metric.small)
                 .background(Color.tavaWell, in: Surface.well)
-            HStack {
-                Button("Delete entry", role: .destructive) {
+            HStack(alignment: .bottom) {
+                ConfirmDeleteRow(title: "Delete entry", question: "Delete this entry? It cannot be brought back.") {
                     guard entry.canEdit else { return }
                     onClose()
                     PracticeStore.delete(entry, context: context)
                 }
-                .buttonStyle(.actionQuiet)
                 Spacer()
                 Button("Done", action: onClose)
                     .buttonStyle(.actionQuiet)

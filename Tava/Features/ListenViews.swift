@@ -193,8 +193,7 @@ struct TimingChart: View {
         }
         .chartYScale(domain: 0...100)
         .chartXScale(domain: from...through)
-        .chartPlotStyle { $0.padding(.trailing, 28) }
-        .chartXAxis { AxisMarks(preset: .extended) }
+        .dayAxis(from: from, through: through)
         .chartYAxis {
             AxisMarks(position: .leading, values: [0, 25, 50, 75, 100])
         }

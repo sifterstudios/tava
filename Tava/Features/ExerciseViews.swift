@@ -662,9 +662,7 @@ struct BPMChart: View {
         }
         .chartYScale(domain: low...high)
         .chartXScale(domain: from...through)
-        // Room for the last date label, which otherwise runs off the edge and is cut.
-        .chartPlotStyle { $0.padding(.trailing, 28) }
-        .chartXAxis { AxisMarks(preset: .extended) }
+        .dayAxis(from: from, through: through)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4))
         }
@@ -675,5 +673,21 @@ struct BPMChart: View {
     private var summary: String {
         guard let first = series.first, let last = series.last else { return "No data" }
         return "From \(first.bpm) to \(last.bpm) beats per minute"
+    }
+}
+
+extension View {
+    /// A date axis that leaves out a label too close to the right edge to fit. The chart
+    /// would otherwise cut it to "Dec…".
+    func dayAxis(from: Date, through: Date) -> some View {
+        let lastThatFits = through.addingTimeInterval(-through.timeIntervalSince(from) * 0.12)
+        return chartXAxis {
+            AxisMarks { value in
+                AxisGridLine()
+                if let day = value.as(Date.self), day <= lastThatFits {
+                    AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                }
+            }
+        }
     }
 }

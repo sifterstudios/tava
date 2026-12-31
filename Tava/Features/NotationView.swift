@@ -6,6 +6,12 @@ import SwiftUI
 struct NotationView: View {
     let pattern: RhythmPattern
     var timing: NoteTiming?
+    @ScaledMetric(relativeTo: .caption) private var scale: CGFloat = 1
+
+    init(pattern: RhythmPattern, timing: NoteTiming? = nil) {
+        self.pattern = pattern
+        self.timing = timing
+    }
 
     /// Milliseconds a mark at full length stands for.
     private static let range = 30.0
@@ -15,12 +21,43 @@ struct NotationView: View {
         return timing.notes
     }
 
-    var body: some View {
-        Canvas { context, size in
-            draw(in: &context, size: size)
+    /// Leave space for the last head or the closing rest.
+    private var span: Double {
+        guard !pattern.endsWithRest, let last = pattern.notes.last else { return pattern.length }
+        return last.start + (pattern.notes.map(\.duration).min() ?? last.duration)
+    }
+
+    /// Width in unscaled points. At narrow widths keep the score scrollable
+    /// instead of dropping adjacent labels or drawing grace notes over stems.
+    var minimumWidth: CGFloat {
+        let notes = pattern.notes
+        var pointsPerBeat = 0.0
+        var lastLabel: Double?
+        for note in notes {
+            if note.id > 0 {
+                let clearance = 12 + Double(note.graces) * 6
+                pointsPerBeat = max(pointsPerBeat, clearance / (note.start - notes[note.id - 1].start))
+            }
+            if let ms = marks?[note.id].offsetMs, abs(ms) > NoteTiming.tolerance {
+                if let lastLabel { pointsPerBeat = max(pointsPerBeat, 30 / (note.start - lastLabel)) }
+                lastLabel = note.start
+            }
         }
-        .frame(height: marks == nil ? 100 : 138)
-        .accessibilityElement()
+        return ceil(40 + span * pointsPerBeat)
+    }
+
+    var body: some View {
+        let width = minimumWidth * scale
+        let canvas = Canvas { context, size in
+            context.scaleBy(x: scale, y: scale)
+            draw(in: &context, size: CGSize(width: size.width / scale, height: size.height / scale))
+        }
+        ViewThatFits(in: .horizontal) {
+            canvas.frame(minWidth: width)
+            ScrollView(.horizontal) { canvas.frame(width: width) }
+        }
+        .frame(height: (marks == nil ? 100 : 138) * scale)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Notation")
         .accessibilityValue(spoken)
     }
@@ -58,11 +95,9 @@ struct NotationView: View {
         let notes = pattern.notes
         let ink = GraphicsContext.Shading.color(.tavaInk)
         let quiet = GraphicsContext.Shading.color(.tavaSecondary)
-        let inset: CGFloat = notes.contains { $0.graces > 0 } ? 20 : 10
-        let width = size.width - inset - 10
-        // The last note needs room for itself, not for the whole of its length.
-        let span = pattern.endsWithRest ? pattern.length : pattern.length - (notes.last?.duration ?? 0) + min(notes.last?.duration ?? 0, notes.map(\.duration).min() ?? 0)
-        func x(_ note: RhythmNote) -> CGFloat { inset + width * note.start / span + 4 }
+        let width = size.width - 40
+        let span = self.span
+        func x(_ note: RhythmNote) -> CGFloat { 20 + width * note.start / span }
         let gap = notes.map { width * $0.duration / span }.min() ?? width
         let line: CGFloat = 68
         let top: CGFloat = 32
@@ -137,7 +172,7 @@ struct NotationView: View {
         }
 
         if pattern.endsWithRest {
-            let centre = inset + width * (span - 0.5) / span + 4
+            let centre = 20 + width * (span - 0.5) / span
             var rest = Path()
             rest.move(to: CGPoint(x: centre - 2, y: line - 5))
             rest.addQuadCurve(to: CGPoint(x: centre + 4, y: line - 7),
@@ -224,7 +259,6 @@ struct NotationView: View {
         lane.move(to: CGPoint(x: 0, y: laneY))
         lane.addLine(to: CGPoint(x: size.width, y: laneY))
         context.stroke(lane, with: .color(.tavaRule), lineWidth: Metric.hair)
-        var lastLabel = -CGFloat.infinity
         for (note, mark) in zip(notes, marks) {
             let centre = x(note)
             var tick = Path()
@@ -236,14 +270,12 @@ struct NotationView: View {
             let shift = CGFloat(min(Self.range, max(-Self.range, offset)) / Self.range) * reach
             let bar = CGRect(x: min(centre, centre + shift), y: laneY - 4, width: max(2, abs(shift)), height: 8)
             context.fill(Path(bar), with: out ? .color(.tavaLive) : ink)
-            // The number only where a note is out, and only where there is room for it.
-            if out, centre - lastLabel >= 26 {
+            if out {
                 let rounded = Int(offset.rounded())
                 context.draw(
                     Text(rounded > 0 ? "+\(rounded)" : "\(rounded)")
                         .font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundStyle(Color.tavaLive),
                     at: CGPoint(x: centre, y: laneY + 14))
-                lastLabel = centre
             }
         }
     }
@@ -270,14 +302,18 @@ struct NotationPanel: View {
 
 /// A take's reading in words: each hand against the click, and the lane's legend.
 struct NoteSummary: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let timing: NoteTiming
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metric.tight) {
-            HStack(spacing: Metric.large) {
+            let hands = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metric.small))
+                : AnyLayout(HStackLayout(spacing: Metric.large))
+            hands {
                 if let right = timing.rightMs { hand("Right", right) }
                 if let left = timing.leftMs { hand("Left", left) }
-                Spacer(minLength: 0)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
             }
             Text(caption)
                 .font(.caption)
@@ -314,6 +350,7 @@ struct NoteSummary: View {
 
 /// What the coach says to do next with an exercise, and a way to take the tempo.
 struct AdvicePanel: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let advice: Advice
     /// The tempo in use now. With `apply`, a button offers the advised one when it differs.
     var current: Int?
@@ -321,12 +358,14 @@ struct AdvicePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metric.small) {
+            let header = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metric.small))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Metric.small))
             if let apply {
-                // In a session the tempo is already on screen: say only what to do with it.
-                HStack(alignment: .firstTextBaseline) {
+                header {
                     Text("Coach")
                         .sectionLabel()
-                    Spacer(minLength: Metric.small)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: Metric.small) }
                     if current != advice.bpm {
                         Button("Set \(advice.bpm)") { apply(advice.bpm) }
                             .buttonStyle(.actionQuiet)
@@ -334,7 +373,7 @@ struct AdvicePanel: View {
                     }
                 }
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
+                header {
                     Text("\(advice.bpm)")
                         .font(.figure(34))
                     VStack(alignment: .leading, spacing: 1) {
@@ -344,7 +383,7 @@ struct AdvicePanel: View {
                         Text("BPM")
                             .font(.subheadline.weight(.semibold))
                     }
-                    Spacer(minLength: 0)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 }
             }
             Text(advice.reason)

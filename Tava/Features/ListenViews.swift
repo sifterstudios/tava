@@ -9,6 +9,8 @@ struct ListenPanel: View {
     @Environment(\.scenePhase) private var phase
     @Environment(Metronome.self) private var metronome
     @Environment(Listener.self) private var listener
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var entry: PracticeEntry
 
     var body: some View {
@@ -18,7 +20,7 @@ struct ListenPanel: View {
                     .sectionLabel()
                 Text("\(min(listener.hitCount, Calibration.hitsNeeded)) of \(Calibration.hitsNeeded)")
                     .font(.figure(34))
-                    .contentTransition(.numericText(value: Double(listener.hitCount)))
+                    .contentTransition(reduceMotion ? .identity : .numericText(value: Double(listener.hitCount)))
                 Text("One hit on every beat. Skip subdivisions. Tava measures how late these headphones play it.")
                     .font(.footnote)
                     .foregroundStyle(Color.tavaSecondary)
@@ -87,23 +89,29 @@ struct ListenPanel: View {
     /// The zero for ahead and behind: measured once for each pair of headphones.
     private var calibration: some View {
         VStack(spacing: Metric.tight) {
-            HStack(alignment: .firstTextBaseline) {
+            let controls = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metric.tight))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Metric.small))
+            controls {
                 Text(listener.calibrationMs.map { "Headphones calibrated, \(Int($0.rounded())) ms" } ?? "Headphones not calibrated")
                     .font(.footnote)
                     .foregroundStyle(Color.tavaSecondary)
-                Spacer(minLength: Metric.small)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: Metric.small) }
                 if listener.calibrationMs != nil {
-                    Button("Forget") { listener.clearCalibration() }
-                        .buttonStyle(.plain)
-                        .font(.footnote.weight(.semibold))
-                        .frame(minHeight: Platform.minimumTarget)
+                    Button { listener.clearCalibration() } label: {
+                        Text("Forget").frame(minHeight: Platform.minimumTarget).contentShape(.rect)
+                    }
+                    .secondaryAction()
+                    .font(.subheadline.weight(.semibold))
                 }
-                Button(listener.calibrationMs == nil ? "Calibrate" : "Redo") {
+                Button {
                     Task { await listener.calibrate(with: metronome) }
+                } label: {
+                    Text(listener.calibrationMs == nil ? "Calibrate" : "Redo")
+                        .frame(minHeight: Platform.minimumTarget).contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .font(.footnote.weight(.semibold))
-                .frame(minHeight: Platform.minimumTarget)
+                .secondaryAction()
+                .font(.subheadline.weight(.semibold))
             }
             if let succeeded = listener.calibrationSucceeded {
                 Text(succeeded
@@ -127,7 +135,7 @@ struct ListenPanel: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("\(score)")
                 .font(.figure(34))
-                .contentTransition(.numericText(value: Double(score)))
+                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(score)))
             VStack(alignment: .leading, spacing: 1) {
                 Text("Tightness, of 100")
                     .font(.caption)

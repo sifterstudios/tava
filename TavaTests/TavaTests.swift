@@ -2935,6 +2935,16 @@ struct NotationTests {
         }
     }
 
+    @Test func denseScoresLeaveRoomForEveryOffTimeLabelAndGrace() throws {
+        let roll = try #require(Rudiments.pattern(named: "Seventeen stroke roll"))
+        let timing = try #require(NoteTiming.analyse(play(roll, times: 5) { _ in 12 }, pattern: roll))
+        let plain = NotationView(pattern: roll).minimumWidth
+        let labelled = NotationView(pattern: roll, timing: timing).minimumWidth
+        #expect(labelled >= 17 * 30 && labelled > plain)
+        let flam = try #require(Rudiments.pattern(named: "Flam paradiddle-diddle"))
+        #expect(NotationView(pattern: flam).minimumWidth >= 12 * 18 + 40)
+    }
+
     @Test func pasLeadsTupletsAndRestLengths() throws {
         let four = try #require(Rudiments.pattern(named: "Single stroke four"))
         #expect(four.notes.map(\.hand) == [.right, .left, .right, .left, .right, .left, .right, .left])

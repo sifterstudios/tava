@@ -140,7 +140,8 @@ struct SessionView: View {
         let finished = session.sortedEntries.filter(\.isFinished).reversed()
         return ScrollView {
             VStack(spacing: Metric.large) {
-                if current != nil || !finished.isEmpty {
+                // One exercise alone is not a sequence: a strip of one would be a bar of colour.
+                if CodeStrip.parts(for: session, now: .now).count > 1 {
                     // Only free practice changes its proportions as the clock runs.
                     let growing = current?.isRunning == true && current?.plannedSeconds == nil && !finished.isEmpty
                     if growing {

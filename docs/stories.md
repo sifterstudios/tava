@@ -256,7 +256,10 @@ I sit on it or scatter around it.
 - Listen is on iPhone and iPad. The Mac shows the results.
 
 Not yet known, and only a drummer at a kit can tell:
-- whether hits are picked out reliably on a real kit, with cymbals, ghost notes and a loud room;
+- whether hits are picked out reliably on a real kit, with cymbals, ghost notes and a loud room.
+  On six recordings of snare rudiments the detector found 263 of 264 strokes with one false
+  hit, within about two milliseconds of an independent detector. Cymbals are untested: made-up
+  cymbal sound suggests strokes on a ringing cymbal are often missed, though never invented;
 - whether a click leaking from the headphones is heard as hits;
 - how accurate ahead and behind are, since they rest on the delays the phone reports.
 - whether a wireless speaker is taken for headphones: the phone cannot tell them apart.

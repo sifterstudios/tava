@@ -88,9 +88,17 @@ struct DashboardScrollView<Content: View>: View {
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, wide ? widePadding : 16)
                     .padding(.bottom, 24)
+                    #if os(macOS)
+                    // A window's toolbar has no large title to keep the content off it.
+                    .padding(.top, 12)
+                    #endif
             }
         }
         .background(Color.tavaCanvas)
+        #if os(macOS)
+        // Cards scrolling under a clear toolbar show through its title.
+        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+        #endif
     }
 }
 

@@ -11,6 +11,7 @@ nonisolated struct OnsetDetector: Sendable {
     /// Hits closer together than this are one hit: 35 ms is faster than a clean double.
     private let refractory: Int
     private let decay: Float
+    private let rise: Float
 
     private var previous: Float = 0
     private var window: [Float] = []
@@ -19,11 +20,16 @@ nonisolated struct OnsetDetector: Sendable {
     private var sinceOnset: Int
     private var position = 0
 
-    init(sampleRate: Double) {
+    /// - Parameters:
+    ///   - rise: how many times louder than what is still ringing a new attack must be.
+    ///   - decaySeconds: how fast the memory of the last attack fades. Set from recordings
+    ///     of snare rudiments: at 60 ms one in ten strokes of fast doubles was missed.
+    init(sampleRate: Double, rise: Float = 2, decaySeconds: Double = 0.03, refractorySeconds: Double = 0.035) {
         self.sampleRate = sampleRate
+        self.rise = rise
         hop = max(16, Int(sampleRate * 0.002))
-        refractory = Int(sampleRate * 0.035)
-        decay = Float(exp(-Double(max(16, Int(sampleRate * 0.002))) / (sampleRate * 0.06)))
+        refractory = Int(sampleRate * refractorySeconds)
+        decay = Float(exp(-Double(max(16, Int(sampleRate * 0.002))) / (sampleRate * decaySeconds)))
         sinceOnset = Int(sampleRate)
         window.reserveCapacity(hop)
     }
@@ -32,6 +38,12 @@ nonisolated struct OnsetDetector: Sendable {
     /// first sample ever fed.
     mutating func process(_ samples: UnsafeBufferPointer<Float>) -> [Int] {
         var onsets: [Int] = []
+        process(samples) { onsets.append($0) }
+        return onsets
+    }
+
+    /// The same without building a list, for the audio thread.
+    mutating func process(_ samples: UnsafeBufferPointer<Float>, onset: (Int) -> Void) {
         for sample in samples {
             // The change from one sample to the next: large in a stick attack, small in a ring.
             window.append(abs(sample - previous))
@@ -39,20 +51,23 @@ nonisolated struct OnsetDetector: Sendable {
             position += 1
             guard window.count == hop else { continue }
 
-            let peak = window.max() ?? 0
-            if peak > max(0.02, floor * 4), peak > envelope * 2, sinceOnset >= refractory {
+            // The average over the step, not its peak: steadier on noisy sound such as a
+            // snare's wires or a cymbal, so the next stroke is judged against the sound
+            // itself and not against one stray spike.
+            let level = window.reduce(0, +) / Float(hop)
+            if level > max(0.004, floor * 4), level > envelope * rise, sinceOnset >= refractory {
+                let peak = window.max() ?? 0
                 let first = window.firstIndex { $0 >= peak * 0.3 } ?? 0
-                onsets.append(position - hop + first)
+                onset(position - hop + first)
                 sinceOnset = hop - first
             } else {
                 sinceOnset += hop
             }
-            envelope = max(peak, envelope * decay)
+            envelope = max(level, envelope * decay)
             // The quietest the room gets: drops at once, creeps up slowly.
-            floor = peak < floor ? max(peak, 0.0001) : floor * 1.0005
+            floor = level < floor ? max(level, 0.00002) : floor * 1.0005
             window.removeAll(keepingCapacity: true)
         }
-        return onsets
     }
 }
 

@@ -178,7 +178,7 @@ final class DayPlan {
                 target: known.target, level: known.level, opens: known.opens, how: known.how))
         }
         let today = calendar.startOfDay(for: now)
-        let log = try? context.fetch(FetchDescriptor<DayLog>(predicate: #Predicate { $0.day == today })).first
+        let log = PracticeStore.dayLog(for: now, in: context, calendar: calendar)
         return Planner.Input(
             candidates: candidates, entries: entries.map { $0.sample(at: now) },
             day: DaySample(day: today, mood: log?.mood, weather: nil, sleepHours: sleep?.hours(on: today, calendar: calendar)),
@@ -203,17 +203,24 @@ final class DayPlan {
     /// A routine played as a guided session: its own steps and minutes, with each tempo
     /// where the takes say it should be.
     static func plan(for routine: PracticeRoutine, answers: [CoachAnswer], now: Date = .now) -> SessionPlan {
+        var seen: Set<String> = [], goingUp: Set<String> = []
         let blocks = routine.sortedSteps.compactMap { step -> PlanBlock? in
             guard let exercise = step.exercise else { return nil }
             let entries = (exercise.entries ?? []).filter(\.isFinished).sorted { $0.startedAt < $1.startedAt }
             let item = candidate(exercise, entries: entries, now: now)
-            let tempo = Planner.tempo(for: item, answers: answers, easy: false)
+            var tempo = Planner.tempo(for: item, answers: answers, easy: false)
+            if tempo.move == .raise {
+                if goingUp.count < Planner.maximumRaises || goingUp.contains(item.key) { goingUp.insert(item.key) } else {
+                    tempo = Planner.held(tempo, history: item.history)
+                }
+            }
             let beats = item.pattern?.beatsPerBar ?? 4
             // Never played to a click, no target and nothing written: it is not ours to time.
             let isFree = item.target == nil && item.pattern == nil && !item.history.contains { $0.bpm != nil }
             return PlanBlock(
-                name: exercise.name, category: exercise.category, role: .focus, bpm: tempo.bpm, beats: beats,
-                bars: PlanBlock.bars(for: Double(step.minutes) * 60, bpm: tempo.bpm, beats: beats, patternBars: item.pattern?.bars ?? 1),
+                name: exercise.name, category: exercise.category, role: seen.insert(item.key).inserted ? .focus : .again, bpm: tempo.bpm, beats: beats,
+                // The minutes are the drummer's own: kept to the nearest bar, not the nearest round.
+                bars: max(1, Int((Double(step.minutes) * Double(tempo.bpm) / Double(beats)).rounded())),
                 clicks: item.pattern?.clicks ?? .quarter, reason: isFree ? "In your own time" : tempo.reason,
                 cue: tempo.focus ?? item.how, isFree: isFree)
         }
@@ -226,14 +233,14 @@ final class DayPlan {
         let routine = PracticeRoutine(name: name)
         context.insert(routine)
         let all = (try? context.fetch(FetchDescriptor<Exercise>())) ?? []
-        for item in plan.items.flatMap({ $0.role == .warmup ? $0.blocks.map { PlanItem(role: .warmup, blocks: [$0]) } : [$0] }) {
-            let block = item.blocks[0]
+        // As it is played, rounds and all: coming back to a thing is part of the plan.
+        for block in plan.blocks {
             let exercise = all.first { Repertoire.key($0.name) == Repertoire.key(block.name) } ?? {
                 let made = Repertoire.known(block.name)?.made() ?? Exercise(name: block.name, category: block.category)
                 context.insert(made)
                 return made
             }()
-            PracticeStore.addStep(exercise, minutes: max(1, Int((item.seconds / 60).rounded())), to: routine, context: context)
+            PracticeStore.addStep(exercise, minutes: max(1, Int((block.seconds / 60).rounded())), to: routine, context: context)
         }
         context.saveJournal()
         return routine

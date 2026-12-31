@@ -163,7 +163,9 @@ enum Planner {
         }
         var result = Tempo(bpm: bpm, move: bpm >= limit ? .atTarget : .hold, reason: "Last at \(bpm)")
         let told = answers.last { $0.exercise == candidate.key && $0.date > last.start }
-        let rated = candidate.history.filter { $0.bpm == bpm && $0.rating != nil }.suffix(2).compactMap(\.rating)
+        // Rounds of one session are one verdict.
+        let sessions = bySession(candidate.history.filter { $0.bpm != nil })
+        let rated = sessions.compactMap { rounds in rounds.last { $0.bpm == bpm && $0.rating != nil }?.rating }.suffix(2)
         if told?.effect == .tooFast {
             result = Tempo(bpm: max(Metronome.bpmRange.lowerBound, bpm - Coach.lowerStep), move: .lower, reason: "You said \(bpm) was too fast")
         } else if told?.effect == .tooEasy, bpm < limit {
@@ -178,8 +180,10 @@ enum Planner {
             result = Tempo(bpm: max(Metronome.bpmRange.lowerBound, bpm - Coach.lowerStep), move: .lower, reason: "Shaky at \(bpm) last time")
         }
         // Four sessions on one spot with a verdict each time: come at it from below.
-        let lately = candidate.history.filter { $0.bpm != nil }.suffix(4)
-        if result.move == .hold, lately.count == 4, lately.allSatisfy({ $0.bpm == bpm && ($0.timing != nil || $0.rating != nil) }) {
+        let lately = sessions.suffix(4)
+        if result.move == .hold, lately.count == 4, lately.allSatisfy({ rounds in
+            rounds.allSatisfy { $0.bpm == bpm } && rounds.contains { $0.timing != nil || $0.rating != nil }
+        }) {
             result = Tempo(
                 bpm: max(Metronome.bpmRange.lowerBound, bpm - Coach.lowerStep), move: .lower,
                 reason: "Four sessions at \(bpm). Easier today, then past it", focus: result.focus)
@@ -188,6 +192,23 @@ enum Planner {
             result = Tempo(bpm: bpm, move: .hold, reason: "Holding at \(bpm) today", focus: result.focus)
         }
         return result
+    }
+
+    /// Entries of one session together, oldest first. One without a session stands alone.
+    private static func bySession(_ history: [EntrySample]) -> [[EntrySample]] {
+        history.reduce(into: []) { groups, entry in
+            if let id = entry.sessionID, let index = groups.lastIndex(where: { $0[0].sessionID == id }) {
+                groups[index].append(entry)
+            } else {
+                groups.append([entry])
+            }
+        }
+    }
+
+    /// Ready to go up, on a day when enough goes up already.
+    static func held(_ tempo: Tempo, history: [EntrySample]) -> Tempo {
+        guard tempo.move == .raise, let bpm = history.last(where: { $0.bpm != nil })?.bpm else { return tempo }
+        return Tempo(bpm: bpm, move: .hold, reason: "Ready to go up. Today it holds at \(bpm)", focus: tempo.focus)
     }
 
     // MARK: The day
@@ -229,6 +250,7 @@ enum Planner {
         var tempo: Tempo
         var score: Double
         var reason: String
+        var isHeld = false
     }
 
     static func plan(_ request: PlanRequest, _ input: Input) -> SessionPlan {
@@ -262,7 +284,7 @@ enum Planner {
         var chosen: [Scored] = pinned.compactMap { key in ranked.first { $0.candidate.key == key } }
         let asked = request.closing.map(Repertoire.key).flatMap { key in ranked.first { $0.candidate.key == key } }
         chosen.removeAll { $0.candidate.key == asked?.candidate.key }
-        let closing = closes ? asked ?? ranked.first { item in
+        var closing = closes ? asked ?? ranked.first { item in
             (item.candidate.category == .improvisation || item.candidate.category == .repertoire)
                 && !chosen.contains { $0.candidate.key == item.candidate.key }
                 && item.candidate.level <= ability
@@ -289,15 +311,30 @@ enum Planner {
             guard var next else { break }
             if next.candidate.history.isEmpty { newcomers += 1 }
             if next.tempo.move == .raise {
-                if raised >= maximumRaises, let bpm = next.candidate.history.last(where: { $0.bpm != nil })?.bpm {
-                    next.tempo = Tempo(bpm: bpm, move: .hold, reason: "Ready to go up. Today it holds at \(bpm)", focus: next.tempo.focus)
+                if raised >= maximumRaises {
+                    next.tempo = held(next.tempo, history: next.candidate.history)
                     next.reason = next.tempo.reason
+                    next.isHeld = true
                 } else {
                     raised += 1
                 }
             }
             chosen.append(next)
         }
+
+        // What was put in by hand and what it ends on count towards the limit too.
+        var goingUp = 0
+        func limit(_ item: inout Scored) {
+            guard item.tempo.move == .raise else { return }
+            goingUp += 1
+            guard goingUp > maximumRaises else { return }
+            item.tempo = held(item.tempo, history: item.candidate.history)
+            // It may not go up in round two either.
+            item.isHeld = true
+            item.reason = item.tempo.reason
+        }
+        for index in chosen.indices { limit(&chosen[index]) }
+        if closing != nil { limit(&closing!) }
 
         if !request.order.isEmpty {
             let order = request.order.map(Repertoire.key)
@@ -390,7 +427,7 @@ enum Planner {
             clicks: pattern?.clicks ?? .quarter, reason: reason, cue: item.tempo.focus ?? item.candidate.how,
             previousBPM: item.candidate.history.last { $0.bpm != nil }?.bpm.flatMap { $0 == item.tempo.bpm ? nil : $0 },
             // One step a day: what already goes up today does not go up twice.
-            ceiling: item.tempo.move == .hold ? item.candidate.target : nil)
+            ceiling: item.tempo.move == .hold && !item.isHeld ? item.candidate.target : nil)
     }
 
     /// Large motions first, all at one tempo so the click never changes: one long piece in

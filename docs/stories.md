@@ -97,10 +97,11 @@ about the clock.
 - Routines with at least one exercise show on Today. One tap starts the first step.
 - The session shows which step I'm on and how much of its time is left.
 - When a step's time is up, a short signal plays and the next step starts, with its own
-  tempo. Each step is logged with exactly its planned time, also if the phone was asleep
-  when the change was due.
+  tempo. Each step is logged with its planned time.
 - A routine that moves on by itself plays like a guided session (S26): counted in, with a
-  voice, and without the click stopping.
+  voice, and without the click stopping. Each step lasts its minutes to the nearest bar, and
+  the count-in is not part of them. If the app is closed, the step ends when it would have,
+  and steps nobody played are not logged.
 - With "Move on automatically" off, nothing changes until I press Next, which goes straight
   to the next step.
 - I can leave the plan at any point with "Choose another exercise". That exercise is timed freely.
@@ -236,7 +237,8 @@ I open Tava and want to play, not to decide.
   warm-up, or choose the kind of session: balanced, pushing on, tidying up or easy. What I put
   in stays when I change the length. "Save as routine" keeps the session.
 - What I play shapes the next plan: tempo goes up only on evidence and comes down when it was
-  loose. At most two things go up in one session and at most one is new.
+  loose. At most two exercises go up in one session, besides the
+  warm-up, and at most one is new.
 - After a short night, a rough day, tired hands or twice my usual playing, nothing goes up and
   Today says why.
 - The rules in `docs/coaching.md` decide. On devices with Apple Intelligence its on-device
@@ -423,6 +425,10 @@ I put the phone on the stand, tap once, and play until it says "That's it."
 - The voice and the listening can each be turned off. Without headphones the session plays all
   the same and is not listened to.
 - An exercise without notation says so and how to add its sticking.
+- The time logged starts at the first bar, after the count-in.
+- Starting another exercise by hand ends the guiding. What was played stays, and the session
+  goes on by hand. If another device takes the session over, this one stops playing.
+- Turning listening off closes the microphone at once.
 - Closing the app ends the exercise no later than it would have ended.
 
 ## S27. Hear how good my flams are
@@ -455,6 +461,6 @@ The words "tight", "medium" and "wide" are ours (assumption): under 25 ms, to 45
   my answer would change the next plan: an exercise much looser than usual, one I cut short
   twice, one at the same tempo for three days with nothing measured, or two sessions stopped early.
 - I answer with one tap and see at once what it changes. Leaving it unanswered is fine.
-- Never more than one a day, and not the same thing again within ten days.
+- Never more than one a day, and not the same thing again within ten days, answered or not.
 - The summary shows where each exercise's tempo has been going and what comes next time.
 - Answers stay on this device and are included in the export.

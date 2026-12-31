@@ -101,6 +101,38 @@ struct PlannerTests {
         }
     }
 
+    @Test func noMoreThanTwoThingsGoUpWhateverIsPutIn() {
+        let ready = practised().map { candidate in
+            var candidate = candidate
+            candidate.target = 200
+            return candidate
+        }
+        let mine = ["Flam tap", "Shuffle", "Single paradiddle", "Double stroke open roll"]
+        let plan = Planner.plan(PlanRequest(minutes: 45, pinned: mine, closing: "Trade fours"), input(ready))
+        #expect(Set(mine).isSubset(of: Set(plan.blocks.map(\.name))) && plan.blocks.last?.name == "Trade fours")
+        let up = Set(plan.blocks.filter { $0.role != .warmup && $0.bpm > $0.previousBPM ?? $0.bpm }.map(\.name))
+        #expect(up.count == 2, "\(up)")
+        #expect(plan.blocks.filter { $0.reason.contains("Ready to go up") }.allSatisfy { $0.ceiling == nil })
+    }
+
+    @Test func roundsOfOneSessionAreOneVerdict() throws {
+        var flam = try #require(candidates().first { $0.name == "Flam tap" })
+        flam.isOwned = true
+        flam.target = 200
+        let session = UUID()
+        func rounds(_ rating: Int, _ ids: [UUID]) -> [EntrySample] {
+            ids.enumerated().map { EntrySample(start: date(10 + $0), seconds: 200, category: .rudiments, exerciseID: nil, name: "Flam tap", bpm: 80, rating: rating, timing: nil, sessionID: $1) }
+        }
+        flam.history = rounds(3, Array(repeating: session, count: 4))
+        #expect(Planner.tempo(for: flam, answers: [], easy: false).move == .hold)
+        flam.history = rounds(3, (0..<4).map { _ in UUID() })
+        #expect(Planner.tempo(for: flam, answers: [], easy: false).move == .lower)
+        flam.history = rounds(5, [session, session])
+        #expect(Planner.tempo(for: flam, answers: [], easy: false).move == .hold)
+        flam.history = rounds(5, [UUID(), UUID()])
+        #expect(Planner.tempo(for: flam, answers: [], easy: false).move == .raise)
+    }
+
     @Test(arguments: [false, true]) func anyLengthIsFilledSensibly(experienced: Bool) {
         let input = input(experienced ? practised() : candidates())
         for minutes in stride(from: 5, through: 90, by: 5) {
@@ -254,10 +286,17 @@ struct DayPlanTests {
         let (day, _, context) = setUp()
         let plan = try #require(day.plan)
         let routine = DayPlan.save(plan, as: "Tuesday", context: context)
-        #expect(Set(routine.sortedSteps.compactMap(\.exercise?.name)) == Set(plan.blocks.map(\.name)))
+        #expect(routine.sortedSteps.compactMap(\.exercise?.name) == plan.blocks.map(\.name), "rounds and all")
         let replay = DayPlan.plan(for: routine, answers: [], now: date(20))
         #expect(replay.blocks.map(\.name) == routine.sortedSteps.compactMap(\.exercise?.name))
         #expect(replay.blocks.allSatisfy { !$0.isFree })
+
+        let timed = PracticeRoutine(name: "Timed")
+        context.insert(timed)
+        let roll = try #require(try context.fetch(FetchDescriptor<Exercise>()).first { $0.name == "Shuffle" })
+        PracticeStore.addStep(roll, minutes: 1, to: timed, context: context)
+        let minute = try #require(DayPlan.plan(for: timed, answers: [], now: date(20)).blocks.first)
+        #expect(abs(minute.seconds - 60) <= Double(minute.beats) * 30 / Double(minute.bpm), "to the nearest bar")
 
         let song = Exercise(name: "Song with the band", category: .repertoire)
         context.insert(song)
@@ -324,6 +363,10 @@ struct CoachQuestionTests {
         let question = CoachQuestion(kind: .cutShort, exercise: "", text: "", options: [])
         memory.record(.init(title: "Yes", effect: .shorter, result: ""), to: question)
         #expect(memory.minutes == 10)
+        memory.recordAsked(question)
+        #expect(ask([], traces: Array(repeating: SessionTrace(date: .now, plannedSeconds: 1800, playedSeconds: 600, skipped: []), count: 2), answers: CoachMemory(defaults: defaults).asked.map {
+            CoachAnswer(date: date(20), kind: $0.kind, exercise: $0.exercise, effect: $0.effect)
+        }) == nil, "left unanswered is not asked again")
         let again = CoachMemory(defaults: defaults)
         #expect(again.minutes == 10 && again.answers == memory.answers && again.traces.count == 1)
     }
@@ -336,7 +379,8 @@ struct CoachQuestionTests {
         let metronome = Metronome(defaults: scratch(), engine: engine)
         metronome.setBPM(190)
         let listener = Listener(simulated: true, defaults: defaults)
-        await listener.measureHeadphones(with: metronome)
+        // In real time, on a computer that may be busy.
+        await listener.measureHeadphones(with: metronome, within: .seconds(120))
         #expect(listener.calibrationSucceeded == true)
         let known = Calibration.known(in: defaults)
         #expect(known.count == 1 && known.first?.isMeasured == true && known.first?.name == "Demo headphones")
@@ -359,6 +403,8 @@ struct CoachQuestionTests {
             "Flam was shaky at 95 last time, so you take it at 80 today.",
             "The session is long, so there is enough time for all the parts.",
             "Flam was shaky at 88 last time. Today's tempo is 80.",
+            "Flam tap was shaky at 88 last time, so you take it at 80 today.",
+            "Drag was 7 BPM from your target of 160 last time, so you take Flam at 80 today.",
             "Flam was shaky at 88, so will you take it at 80?", "Great work on Flam, so take it at 80!",
         ] {
             #expect(CoachWriter.checked(bad, plan: plan) == nil, "\(bad)")
@@ -691,6 +737,83 @@ struct GuidedSessionTests {
         metronome.start()
         #expect(engine.mainMixerNode.outputVolume == 0)
         metronome.stop()
+    }
+
+    @Test func theCountInIsNotTimePlayed() async throws {
+        let stage = try Stage()
+        try await stage.start([block("Flam", 120, bars: 8), block("Drag", 100)])
+        let entry = stage.entries[0]
+        #expect(entry.plannedSeconds == 16)
+        stage.age(entry, 3)
+        entry.resumedAt = .now.addingTimeInterval(-60)
+        try stage.play(2.2)
+        #expect(entry.elapsed(at: .now) < 8, "what the count-in took is gone, what was played before stays")
+    }
+
+    @Test func aSlowerTempoMovesTheEnd() async throws {
+        let stage = try Stage()
+        try await stage.start([block("Flam", 120, bars: 8), block("Drag", 100)])
+        try stage.play(2 + 8.2)
+        let entry = stage.entries[0]
+        // Four bars at 120 on the clock.
+        entry.resumedAt = nil
+        entry.accumulated = 8
+        PracticeStore.resume(entry)
+        stage.guide.changeTempo(by: -60)
+        #expect(abs((entry.plannedSeconds ?? 0) - 24) < 0.6, "eight seconds played and four bars at 60 to go")
+        try stage.play(8 + 9)
+        stage.guide.pause()
+        #expect(!entry.isFinished)
+        await stage.guide.resume()
+        #expect(stage.entries.count == 1)
+    }
+
+    @Test func anotherDeviceTakingOverStopsThisOne() async throws {
+        let stage = try Stage()
+        try await stage.start([block("Flam", 120), block("Drag", 120)])
+        try stage.play(3)
+        let session = try #require(stage.entries[0].session)
+        let other = UUID()
+        session.routineRunnerID = other
+        try stage.play(12)
+        #expect(stage.guide.phase == .idle && !stage.metronome.isPlaying)
+        #expect(stage.entries.count == 1 && !stage.entries[0].isFinished && session.routineRunnerID == other)
+
+        let ended = try Stage()
+        try await ended.start([block("Flam", 120), block("Drag", 120)])
+        try ended.play(3)
+        ended.entries[0].session?.endedAt = .now
+        try ended.play(12)
+        #expect(ended.guide.phase == .idle && ended.entries.count == 1)
+    }
+
+    @Test func anotherExerciseEndsTheGuidingAndKeepsWhatWasPlayed() async throws {
+        let stage = try Stage()
+        try await stage.start([block("Flam", 120), block("Drag", 120)])
+        try stage.play(5)
+        let session = try #require(stage.entries[0].session)
+        stage.guide.leave()
+        #expect(stage.guide.phase == .idle && !stage.metronome.isPlaying && session.endedAt == nil)
+        let song = Exercise(name: "Song", category: .repertoire)
+        stage.context.insert(song)
+        PracticeStore.startEntry(for: song, in: session, context: stage.context)
+        stage.guide.follow()
+        #expect(stage.entries.map(\.exerciseName) == ["Flam", "Song"] && stage.entries.map(\.isFinished) == [true, false])
+    }
+
+    @Test func turningListeningOffClosesTheMicrophoneAtOnce() async throws {
+        let stage = try Stage()
+        let plan = SessionPlan(angle: .balance, blocks: [block("Flam", 120)], why: "", alternatives: [])
+        stage.guide.listens = true
+        let simulated = Listener(simulated: true, defaults: scratch())
+        let starting = stage.guide.start(plan, context: stage.context, metronome: stage.metronome, listener: simulated, memory: stage.memory)
+        await starting?.value
+        #expect(stage.guide.phase == .playing && simulated.isListening)
+        stage.guide.listens = false
+        #expect(!simulated.isListening && stage.metronome.isPlaying, "the microphone closes and the click goes on")
+        stage.metronome.stop()
+        stage.guide.follow()
+        #expect(stage.guide.phase == .paused)
     }
 
     @Test func nothingPlayedLeavesNothingBehind() async throws {

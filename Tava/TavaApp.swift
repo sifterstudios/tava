@@ -186,7 +186,9 @@ final class AppModel {
     }
 
     /// Starts timing an exercise, opening a session if none is running, and shows it.
+    /// A guided session gives way: what it logged stays, and the session goes on by hand.
     func practise(_ exercise: Exercise, context: ModelContext) {
+        guide.leave()
         let session = PracticeStore.startSession(in: context)
         PracticeStore.startEntry(for: exercise, in: session, context: context)
         showSession()

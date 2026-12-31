@@ -21,7 +21,7 @@ for much less.
 **Tempo.** Up 4 BPM after three tight takes or two solid ratings in a row. Down 8 after two
 loose takes, one shaky rating or "too fast". Four judged sessions at one tempo
 without going up: down 8, to come at it from below. Otherwise it stays. At most two go up in
-a session.
+a session, rounds included and the warm-up aside. The rounds of one session count as one.
 
 **Rounds.** Work that would run past three and a half minutes comes back for another round.
 
@@ -49,6 +49,6 @@ real practice.
 
 Where Apple Intelligence is on, the rules make up to three complete plans. The on-device model
 picks one and writes one sentence. `CoachWriter.checked` drops the sentence unless it is about
-an exercise in the plan, links what happened to what to do, ends on that exercise's own tempo
-and uses no other numbers than its facts. The model never sets a tempo, chooses an exercise
+an exercise in the plan, links what happened to what to do, names no other exercise, ends on that
+exercise's own tempo and uses no other numbers than its facts. The model never sets a tempo, chooses an exercise
 or asks a question.

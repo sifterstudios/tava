@@ -141,10 +141,13 @@ final class CoachMemory {
     private struct Stored: Codable {
         var answers: [CoachAnswer] = []
         var traces: [SessionTrace] = []
+        var asked: [CoachAnswer]?
     }
 
     private(set) var answers: [CoachAnswer] = []
     private(set) var traces: [SessionTrace] = []
+    /// Questions shown, answered or not, so that one left alone is not put again.
+    private(set) var asked: [CoachAnswer] = []
     /// Planned minutes, once chosen. Nil follows what the drummer usually plays.
     var minutes: Int? {
         didSet { defaults.set(minutes, forKey: "plan.minutes") }
@@ -158,6 +161,7 @@ final class CoachMemory {
         if let data = defaults.data(forKey: "coach.memory"), let stored = try? JSONDecoder().decode(Stored.self, from: data) {
             answers = stored.answers
             traces = stored.traces
+            asked = stored.asked ?? []
         }
     }
 
@@ -170,6 +174,11 @@ final class CoachMemory {
         save(now: now)
     }
 
+    func recordAsked(_ question: CoachQuestion, now: Date = .now) {
+        asked.append(CoachAnswer(date: now, kind: question.kind, exercise: question.exercise, effect: .none))
+        save(now: now)
+    }
+
     func record(_ trace: SessionTrace, now: Date = .now) {
         traces.append(trace)
         save(now: now)
@@ -177,7 +186,8 @@ final class CoachMemory {
 
     private func save(now: Date) {
         answers.removeAll { now.timeIntervalSince($0.date) > 90 * 86_400 }
+        asked.removeAll { now.timeIntervalSince($0.date) > 90 * 86_400 }
         traces = traces.suffix(20)
-        defaults.set(try? JSONEncoder().encode(Stored(answers: answers, traces: traces)), forKey: "coach.memory")
+        defaults.set(try? JSONEncoder().encode(Stored(answers: answers, traces: traces, asked: asked)), forKey: "coach.memory")
     }
 }

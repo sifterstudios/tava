@@ -187,6 +187,9 @@ enum Repertoire {
 
     static func key(_ name: String) -> String { name.trimmingCharacters(in: .whitespaces).lowercased() }
 
+    /// Every exercise and rudiment Tava has a name for.
+    static let names: [String] = (rudiments + all).map(\.name) + Rudiments.all.flatMap { [$0.name] + $0.aliases }
+
     static func known(_ name: String) -> KnownExercise? { byName[key(name)] }
 
     /// The exercises the library does not have yet, going by name.

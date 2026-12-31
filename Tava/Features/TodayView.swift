@@ -9,6 +9,14 @@ struct TodayView: View {
     @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
     @Query(sort: \PracticeEntry.startedAt, order: .reverse) private var entries: [PracticeEntry]
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
+    @Environment(SleepProvider.self) private var sleep
+    @Query(Self.latestLogs) private var logs: [DayLog]
+    /// Today's check-in is among the last few, also when two devices each made one.
+    private static var latestLogs: FetchDescriptor<DayLog> {
+        var descriptor = FetchDescriptor<DayLog>(sortBy: [SortDescriptor(\.day, order: .reverse)])
+        descriptor.fetchLimit = 4
+        return descriptor
+    }
     #if os(iOS)
     @State private var isMetronomePresented = false
     @State private var isSettingsPresented = false
@@ -294,12 +302,17 @@ struct TodayView: View {
     }
 
     /// Changes when something the plan rests on does: the day, what was played last, how it
-    /// was rated, or an answer to the coach.
+    /// was rated, how the day and the night were, or an answer to the coach.
     private func planKey(_ entries: [PracticeEntry], now: Date) -> Int {
         var hasher = Hasher()
         hasher.combine(Calendar.current.startOfDay(for: now))
         hasher.combine(entries.count)
         hasher.combine(app.memory.answers.count)
+        hasher.combine(sleep.hours(on: now))
+        for log in logs {
+            hasher.combine(log.day)
+            hasher.combine(log.mood)
+        }
         for entry in entries.prefix(12) {
             hasher.combine(entry.isFinished)
             hasher.combine(entry.rating)

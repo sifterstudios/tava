@@ -511,14 +511,15 @@ final class Listener {
     /// it leaves them, with no drummer in between. Plays a click of its own, so what the
     /// drummer has set on the metronome is left alone.
     func measureHeadphones(
-        with metronome: Metronome, requestPermission: @MainActor () async -> Bool = Listener.requestPermission
+        with metronome: Metronome, within longest: Duration = .seconds(15),
+        requestPermission: @MainActor () async -> Bool = Listener.requestPermission
     ) async {
         guard !isListening, pendingStart == nil else { return }
         metronome.stop()
         let clicks = SteadyClick()
         metronome.startProgram(clicks)
         await calibrate(with: metronome, touching: true, requestPermission: requestPermission)
-        let limit = ContinuousClock.now + .seconds(15)
+        let limit = ContinuousClock.now + longest
         while isCalibrating, metronome.isPlaying, ContinuousClock.now < limit {
             try? await Task.sleep(for: .milliseconds(100))
         }

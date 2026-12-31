@@ -322,22 +322,25 @@ private struct CurrentEntryPanel: View {
                             .lineLimit(3)
                     }
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                        Text(Format.clock(entry.elapsed(at: timeline.date)))
-                            .font(.figure(84))
-                            .minimumScaleFactor(0.6)
-                            .lineLimit(1)
-                            .opacity(entry.isRunning ? 1 : 0.55)
-                            .accessibilityLabel("Exercise time \(Format.duration(entry.elapsed(at: timeline.date)))")
-                        if let planned = entry.plannedSeconds, let stepLabel {
-                            let elapsed = entry.elapsed(at: timeline.date)
-                            VStack(alignment: .leading, spacing: Metric.small) {
-                                LineMeter(value: elapsed / planned, color: entry.category.color)
-                                Text("\(stepLabel) · \(Format.clock(max(0, planned - elapsed))) left of \(Format.duration(planned))")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                        // One column, so the clock stays on the left edge when a routine adds its meter.
+                        VStack(alignment: .leading, spacing: Metric.medium) {
+                            Text(Format.clock(entry.elapsed(at: timeline.date)))
+                                .font(.figure(84))
+                                .minimumScaleFactor(0.6)
+                                .lineLimit(1)
+                                .opacity(entry.isRunning ? 1 : 0.55)
+                                .accessibilityLabel("Exercise time \(Format.duration(entry.elapsed(at: timeline.date)))")
+                            if let planned = entry.plannedSeconds, let stepLabel {
+                                let elapsed = entry.elapsed(at: timeline.date)
+                                VStack(alignment: .leading, spacing: Metric.small) {
+                                    LineMeter(value: elapsed / planned, color: entry.category.color)
+                                    Text("\(stepLabel) · \(Format.clock(max(0, planned - elapsed))) left of \(Format.duration(planned))")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("\(stepLabel), \(Format.duration(max(0, planned - elapsed))) left")
                             }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("\(stepLabel), \(Format.duration(max(0, planned - elapsed))) left")
                         }
                     }
                     let controls = typeSize.isAccessibilitySize

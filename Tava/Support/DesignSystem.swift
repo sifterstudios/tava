@@ -137,6 +137,15 @@ extension View {
             .accessibilityAddTraits(.isHeader)
     }
 
+    /// The heading of a group of fields. A Mac column form sets a heading flush against the
+    /// row above it, so there it brings its own space.
+    func formHeading() -> some View {
+        sectionLabel()
+            #if os(macOS)
+            .padding(.top, Metric.medium)
+            #endif
+    }
+
     /// The style of content: ink for text and for the system's own buttons, and the live
     /// colour for a switch that is on.
     func tavaContentStyle() -> some View {
@@ -159,6 +168,16 @@ extension View {
         tavaContentStyle()
             .background(Color.tavaGround)
         #endif
+    }
+
+    /// The one action pinned under a scrolling page. It carries the ground with it, so the
+    /// rows passing beneath are cut cleanly at a rule and never show around the button.
+    func pinnedAction() -> some View {
+        padding(.horizontal, Metric.large)
+            .padding(.vertical, Metric.small)
+            .frame(maxWidth: .infinity)
+            .background(Color.tavaGround)
+            .overlay(alignment: .top) { Rule() }
     }
 
     /// A supporting action inside the content. On the Mac the system would draw it as a
@@ -215,12 +234,8 @@ struct TitledSection<Content: View>: View {
             content
         } header: {
             Text(title)
-                .sectionLabel()
+                .formHeading()
                 .frame(maxWidth: .infinity, alignment: .leading)
-                #if os(macOS)
-                // A column form sets a heading flush against the row above it.
-                .padding(.top, Metric.medium)
-                #endif
                 .background(Color.tavaGround)
         }
     }

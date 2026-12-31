@@ -316,7 +316,7 @@ struct EntryEditor: View {
                         }
                     } header: {
                         Text("Timing")
-                            .sectionLabel()
+                            .formHeading()
                     } footer: {
                         Text("Measured by listening to \(entry.timingHits ?? 0) hits against the click.")
                             .font(.footnote)

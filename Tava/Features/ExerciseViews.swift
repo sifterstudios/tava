@@ -574,15 +574,7 @@ struct ExerciseDetailView: View {
                     .frame(maxWidth: Platform.actionWidth, minHeight: Platform.actionHeight)
             }
             .buttonStyle(.action)
-            .padding(.horizontal, Metric.large)
-            .padding(.bottom, Metric.small)
-            #if os(macOS)
-            .padding(.top, Metric.small)
-            // A bar of its own, so the button never sits on top of the rows.
-            .frame(maxWidth: .infinity)
-            .background(Color.tavaGround)
-            .overlay(alignment: .top) { Divider() }
-            #endif
+            .pinnedAction()
         }
         .sheet(isPresented: $isEditing) {
             ExerciseEditor(exercise: exercise)

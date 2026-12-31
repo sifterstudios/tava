@@ -37,7 +37,7 @@ struct SettingsView: View {
     }
 
     private var form: some View {
-            EditorForm(width: 560) {
+            EditorForm(width: 600) {
                 Section {
                     Stepper(value: $goalMinutes, in: 5...600, step: 5) {
                         LabeledContent("Daily goal", value: Format.duration(TimeInterval(goalMinutes * 60)))
@@ -67,7 +67,7 @@ struct SettingsView: View {
                     Toggle("Fill in the weather automatically", isOn: $autoWeather)
                 } header: {
                     Text("Weather")
-                        .sectionLabel()
+                        .formHeading()
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Uses your location once a day, when you open Tava, to add the weather to your check-in. Your location is not stored.")
@@ -93,7 +93,7 @@ struct SettingsView: View {
                             }
                     } header: {
                         Text("Sleep")
-                            .sectionLabel()
+                            .formHeading()
                     } footer: {
                         Text("Adds how long you slept to each day, so Insights can show whether sleep changes how you play. Tava reads nothing else from Health and writes nothing to it. Your sleep stays on this device and is not synced to iCloud.")
                             .font(.footnote)
@@ -112,7 +112,7 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Your data")
-                        .sectionLabel()
+                        .formHeading()
                 } footer: {
                     Group {
                         if exportFailed {

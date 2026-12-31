@@ -4,6 +4,19 @@ import UIKit
 #endif
 
 /// The few places where iPhone/iPad and Mac need different calls. Everything else is shared.
+/// Launch arguments for screenshots and tests. `-demoData` fills an in-memory journal;
+/// `-demoDataDark` and `-demoDataLight` do the same and force that appearance.
+enum Demo {
+    static let isOn = ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("-demoData") }
+
+    static var appearance: ColorScheme? {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-demoDataDark") { return .dark }
+        if arguments.contains("-demoDataLight") { return .light }
+        return nil
+    }
+}
+
 enum Platform {
     /// Keeps the display on during a session. A Mac at a desk does not need it.
     static func keepScreenAwake(_ on: Bool) {

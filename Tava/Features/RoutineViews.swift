@@ -247,15 +247,7 @@ struct RoutineEditorView: View {
             }
             .buttonStyle(.action)
             .disabled(steps.isEmpty || !activeSessions.isEmpty)
-            .padding(.horizontal, Metric.large)
-            .padding(.bottom, Metric.small)
-            #if os(macOS)
-            .padding(.top, Metric.small)
-            // A bar of its own, so the button never sits on top of the rows.
-            .frame(maxWidth: .infinity)
-            .background(Color.tavaGround)
-            .overlay(alignment: .top) { Divider() }
-            #endif
+            .pinnedAction()
         }
         .sheet(isPresented: $isPickerPresented) {
             ExercisePicker { exercise in

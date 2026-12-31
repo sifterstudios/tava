@@ -68,6 +68,7 @@ struct SessionSummaryView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Metric.small)
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                     .accessibilityElement(children: .combine)
                 }
 

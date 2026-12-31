@@ -11,7 +11,7 @@ struct WelcomeOnFirstRun: ViewModifier {
     @State private var waitingForImport = true
 
     func body(content: Content) -> some View {
-        if hasSeenWelcome || ProcessInfo.processInfo.arguments.contains("-demoData") {
+        if hasSeenWelcome || Demo.isOn {
             content
         } else {
             ZStack {

@@ -82,7 +82,6 @@ struct TodayView: View {
         .sheet(isPresented: $isMetronomePresented) {
             MetronomeView()
                 .macSheetSize()
-                .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $isSettingsPresented) {
             SettingsView()
@@ -187,8 +186,7 @@ struct TodayView: View {
         .safeAreaInset(edge: .bottom) {
             if sizeClass == .compact {
                 startButton
-                    .padding(.horizontal, Metric.large)
-                    .padding(.bottom, Metric.small)
+                    .pinnedAction()
             }
         }
         #endif

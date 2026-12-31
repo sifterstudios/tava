@@ -303,15 +303,16 @@ private struct CurrentEntryPanel: View {
         VStack(spacing: Metric.large) {
             Panel(ruled: false) {
                 VStack(alignment: .leading, spacing: Metric.medium) {
-                    // What is being played: its skill code, its name, and the clock.
-                    HStack(spacing: Metric.small) {
-                        CodeBlock(color: entry.category.color)
-                        Label(entry.category.title, systemImage: entry.category.symbol)
-                            .sectionLabel()
-                    }
+                    // What is being played: its name, then its skill area, then the clock.
                     Text(entry.exerciseName)
                         .font(.title.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: Metric.small) {
+                        CodeBlock(color: entry.category.color)
+                        Label(entry.category.title, systemImage: entry.category.symbol)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                     // The sticking, or whatever else the drummer wrote down to have at the kit.
                     if let notes = entry.exercise?.notes, !notes.isEmpty {
                         Text(notes)

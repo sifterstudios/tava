@@ -64,6 +64,7 @@ struct InsightsView: View {
                     ForEach(Period.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .labelsHidden()
 
                 let figures = [
                     StatFigure(title: "Total", value: Format.duration(totalSeconds)),

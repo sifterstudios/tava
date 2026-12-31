@@ -22,9 +22,12 @@ struct DashboardScrollView<Content: View>: View {
                     .padding(.top, Metric.medium)
                     #endif
             }
+            #if os(iOS)
+            // Solid ink charts ghost through a soft edge and swallow the status bar.
+            .scrollEdgeEffectStyle(.hard, for: .top)
+            #endif
         }
         .background(Color.tavaGround)
-
     }
 }
 

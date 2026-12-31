@@ -60,6 +60,7 @@ struct TavaApp: App {
         if let journal {
             RootView()
                 .tavaStyle(sidebar: true)
+                .preferredColorScheme(Demo.appearance)
                 #if os(macOS)
                 // Today's three columns beside the sidebar need this much. Narrower, and
                 // the outer columns slide under the sidebar and past the window's edge.
@@ -199,7 +200,7 @@ struct AppContainer {
     static let schema = Schema(models)
 
     static func make() -> AppContainer? {
-        if ProcessInfo.processInfo.arguments.contains("-demoData") {
+        if Demo.isOn {
             let container = inMemory()
             DemoData.seed(into: container.mainContext, sleep: .shared)
             return AppContainer(store: container, localOnly: true)

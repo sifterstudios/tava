@@ -95,10 +95,7 @@ struct DashboardScrollView<Content: View>: View {
             }
         }
         .background(Color.tavaCanvas)
-        #if os(macOS)
-        // Cards scrolling under a clear toolbar show through its title.
-        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-        #endif
+
     }
 }
 

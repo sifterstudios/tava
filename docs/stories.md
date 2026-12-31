@@ -248,10 +248,12 @@ I sit on it or scatter around it.
   and whether I am ahead of, behind or on the click. They update as I play.
 - Tightness comes from the scatter alone: 100 is no scatter, 0 is 40 ms or more. Playing
   steadily ahead of the click is still tight.
-- The grid comes from what the click counts. With the click on beats, eighths or
-  sixteenths, hits are judged on a sixteenth grid. With the click on triplets they are judged
-  as triplets, or as sextuplets when I play more than four and a half notes to the beat. The
-  grid is never picked by which one my hits happen to fit, so loose playing is not excused.
+- For a written rudiment each hit is measured against a written stroke, including
+  thirty-seconds and sixteenth-note triplets. A rest has no strokes to land on.
+- For other exercises the grid comes from what the click counts. With the click on beats,
+  eighths or sixteenths, hits are judged on a sixteenth grid. With the click on triplets
+  they are judged as triplets, or as sextuplets when I play more than four and a half notes
+  to the beat. The grid is never picked by which one my hits happen to fit.
 - If I sit steadily ahead or behind, even half-way between two notes, I am still tight.
   The same holds while the tempo speeds up: the same lateness at every tempo is one offset.
 - Switching the click between triplets and straight notes ends the take as it stood.
@@ -259,7 +261,7 @@ I sit on it or scatter around it.
   the app or lose the headphones. The click then goes back to a session that cannot record,
   with a short gap if it is still playing. It is saved to the exercise being played, and a new take replaces it.
 - The click must be in headphones. On the speaker the button explains why instead of
-  listening. With wireless headphones ahead and behind are left out, since their delay is
+  listening. With uncalibrated wireless headphones ahead and behind are left out, since their delay is
   only estimated; tightness is still shown.
 - No sound is stored or sent anywhere. Only the time of each hit is used, and only during
   the take.
@@ -334,3 +336,57 @@ session on iPhone and iPad, because at the kit it should be the only thing there
 - On iPhone and iPad, Settings and the metronome are screens I go into and back out of.
 - On iPhone and iPad, Today starts with what to practise next and my routines; the week
   and the check-in follow. "Start practice" stays pinned above the tab bar on iPhone.
+
+## S23. Read the rudiment I am playing
+
+Each of the 40 rudiments is written out the way a snare book writes it: one line, stems up,
+beamed by the beat, accents, flams and drags as grace notes, a `z` on a buzz, a 3 over
+triplets, and the sticking under every note.
+
+- An exercise named after a rudiment, or after the starter set's name for one ("Paradiddle",
+  "Double stroke roll"), shows its notation on its Library screen and in the session, under
+  the tempo. The same on iPhone, iPad and Mac.
+- An exercise without a written rhythm keeps its usual click grid and has no notation
+  or hand figures. Calibration and tempo advice work for it too.
+- VoiceOver reads the sticking, hand by hand.
+
+## S24. See which notes I rush and which I drag
+
+After Tava has listened to a rudiment, every note on the notation has a mark under it: left
+of the note is ahead of the click, right is behind. Notes more than 10 ms out are marked in
+the live colour with the number of milliseconds.
+
+- The pattern starts with my first hit, on the nearest beat or half beat, and goes round
+  from there. The note marks use the latest stretch at one tempo. A restart of the click
+  starts the pattern again, even at the same tempo.
+- Under the notation, each hand has its own figure, and a line says so when one hand lands
+  8 ms or more after the other.
+- The marks fill in while I play and stay on the exercise afterwards, in the session and on
+  its Library screen, until the next take.
+- A note needs three hits before it gets a mark. A hit half-way between two notes counts
+  for neither.
+- Headphones play the click a little late, wireless ones a lot. "Calibrate" asks me to play
+  one hit on each beat at a steady tempo of 120 BPM or less, 24 times. Above 120 or during a
+  tempo ramp it explains how to set a steady tempo first. Ahead and behind are measured from
+  where I hear the click on those headphones. An uneven or ambiguous calibration leaves any
+  existing correction in place and tells me to try again. "Redo" measures again and "Forget"
+  drops it.
+- On wireless headphones that are not calibrated Tava still shows how the notes and the
+  hands sit against each other, but not against the click.
+
+## S25. Be told what tempo to play next, and why
+
+Tava reads the takes it has listened to for an exercise and says what to do next, with the
+reason in a sentence.
+
+- Three takes in a row at 80 or more at the same tempo: move up 4 BPM, never past my target.
+  A take spanning multiple tempos breaks the run. Changing the click later leaves the score
+  at the tempo heard. When this differs from the tempo reached, the summary shows both.
+- Two takes in a row under 55 at the same tempo: drop back 8 BPM, never below 30.
+- Otherwise stay, with how many tight takes are still missing.
+- Tight at my target: it says so and leaves the target to me.
+- When the last two takes at that tempo agree, it also names one thing to work on: the hand that trails,
+  the note that is out, or that I sit ahead of or behind the click.
+- In a session the advice sits under the notation with a button that sets the click to the
+  advised tempo. On the exercise's Library screen it is the section "Next".
+- Nothing is said about an exercise Tava has not listened to at a tempo.

@@ -423,7 +423,7 @@ struct EntryRow: View {
                         if let bpm = entry.bpm {
                             Text("\(bpm) BPM")
                         }
-                        if let timing = entry.timingScore {
+                        if let timing = entry.timingScore, entry.timingContext == nil {
                             TimingLabel(score: timing)
                         }
                         if let rating = entry.rating {
@@ -432,6 +432,10 @@ struct EntryRow: View {
                     }
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(Color.tavaSecondary)
+                    if let timing = entry.timingScore, let context = entry.timingContext {
+                        TimingLabel(score: timing, context: context)
+                            .font(.system(.caption, design: .monospaced))
+                    }
                 }
                 Spacer(minLength: 0)
                 if entry.isFinished, showsChevron {

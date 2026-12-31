@@ -14,6 +14,16 @@ enum Demo {
         if arguments.contains("-demoDataLight") { return .light }
         return nil
     }
+
+    /// `-demoOpen <name>` starts on that exercise in the Library, for screenshots of the
+    /// Mac where nothing can click. Put it before `-demoDataDark`: after it, AppKit reads
+    /// the pair as a setting and the name as a file to open, and no window appears.
+    static var openExercise: String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard isOn, let flag = arguments.firstIndex(of: "-demoOpen"), arguments.indices.contains(flag + 1)
+        else { return nil }
+        return arguments[flag + 1]
+    }
 }
 
 /// The few places where iPhone/iPad and Mac need different calls.

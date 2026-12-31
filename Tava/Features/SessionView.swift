@@ -414,7 +414,7 @@ private struct CurrentEntryPanel: View {
             : AnyLayout(VStackLayout(spacing: Metric.large))
         layout {
             clock
-            Panel(ruled: !isWide) { tempo }
+            Panel(ruled: !isWide) { VStack(spacing: 14) { tempo } }
         }
     }
 
@@ -525,7 +525,7 @@ private struct CurrentEntryPanel: View {
                         }
                         Button("No tempo for this", systemImage: "xmark", role: .destructive) {
                             metronome.stop()
-                            entry.bpm = nil
+                            entry.editableBPM = nil
                             context.saveJournal()
                         }
                     } label: {
@@ -545,7 +545,7 @@ private struct CurrentEntryPanel: View {
                 HStack(spacing: Metric.medium) {
                     Button {
                         if let tapped = metronome.tapTempo() {
-                            entry.bpm = tapped
+                            entry.editableBPM = tapped
                             context.saveJournal()
                         }
                     } label: {
@@ -569,12 +569,14 @@ private struct CurrentEntryPanel: View {
                 }
                 .font(.subheadline.weight(.semibold))
                 trainerRow(bpm: bpm)
+                SessionGuidance(entry: entry, apply: setBPM)
                 if Listener.isAvailable {
                     Rule()
                     ListenPanel(entry: entry)
                 }
             }
         } else {
+            SessionGuidance(entry: entry, apply: setBPM)
             Button {
                 setBPM(PracticeStore.startingTempo(target: entry.exercise?.targetBPM) ?? metronome.bpm)
             } label: {
@@ -622,8 +624,28 @@ private struct CurrentEntryPanel: View {
 
     private func setBPM(_ value: Int) {
         let clamped = Metronome.clamp(value)
-        entry.bpm = clamped
+        entry.editableBPM = clamped
         metronome.setBPM(clamped)
         context.saveJournal()
+    }
+}
+
+/// Keep the history lookup outside the timer and the live microphone display.
+private struct SessionGuidance: View {
+    let entry: PracticeEntry
+    let apply: (Int) -> Void
+
+    var body: some View {
+        let pattern = Rudiments.pattern(named: entry.exerciseName)
+        let guidance = entry.exercise?.guidance(for: pattern)
+        if let pattern {
+            if entry.bpm != nil { Rule() }
+            NotationPanel(pattern: pattern, stored: guidance?.timing ?? entry.noteTiming)
+        }
+        if let advice = guidance?.advice {
+            if entry.bpm != nil || pattern != nil { Rule() }
+            AdvicePanel(advice: advice, current: entry.bpm, apply: apply)
+        }
+        if entry.bpm == nil && (pattern != nil || guidance?.advice != nil) { Rule() }
     }
 }

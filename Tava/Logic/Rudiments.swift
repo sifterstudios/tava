@@ -14,7 +14,7 @@ enum Rudiments {
     static let all: [Rudiment] = [
         // Rolls
         Rudiment(name: "Single stroke roll", sticking: "R L R L  R L R L"),
-        Rudiment(name: "Single stroke four", sticking: "R L R L  L R L R"),
+        Rudiment(name: "Single stroke four", sticking: "R L R L  R L R L"),
         Rudiment(name: "Single stroke seven", sticking: "R L R L R L R  L R L R L R L"),
         Rudiment(name: "Multiple bounce roll", sticking: "Rz Lz Rz Lz"),
         Rudiment(name: "Triple stroke roll", sticking: "R R R  L L L"),

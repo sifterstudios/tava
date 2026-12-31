@@ -82,12 +82,16 @@ struct TimingHit: Equatable, Sendable {
     var msPerBeat: Double
     /// Consecutive microphone hits can straddle a bar line or even several bars.
     var hostSeconds: Double? = nil
+    /// Signed distance to the actual written stroke, when notation is available.
+    var writtenOffsetMs: Double? = nil
 }
 
 struct TimingResult: Equatable, Sendable {
     var hits: Int
-    /// Notes per beat the hits are judged against: 4 for sixteenths and anything coarser,
-    /// 3 for triplets, 6 for sextuplets.
+    /// Zero for a reading that spans more than one tempo.
+    var bpm: Int
+    /// Notes per beat. Written grids span quarters through thirty-seconds.
+    /// Free playing uses 4, 3 or 6 from the click. Calibration always uses 1.
     var grid: Int
     /// Where the hits sit against the click, in milliseconds. Negative is ahead of it.
     var offsetMs: Double
@@ -123,6 +127,7 @@ enum Timing {
     /// also when that offset is close to half-way between two lines.
     static func deviations(_ hits: [TimingHit], grid: Int, around offsetMs: Double = 0) -> [Double] {
         hits.map { hit in
+            if let offset = hit.writtenOffsetMs { return offset }
             let cell = hit.msPerBeat / Double(grid)
             let steps = hit.beat * Double(grid)
             let nearest = (steps - steps.rounded()) * cell
@@ -131,11 +136,20 @@ enum Timing {
     }
 
     /// `triplets` says the click is counting triplets, so that is what is being played.
-    static func analyse(_ hits: [TimingHit], triplets: Bool = false) -> TimingResult? {
-        guard hits.count >= minimumHits else { return nil }
-        let grid = grid(for: hits, triplets: triplets)
+    /// `notesPerBeat` fixes the grid instead, for a take where what is played is known.
+    static func analyse(_ hits: [TimingHit], triplets: Bool = false, notesPerBeat: Int? = nil) -> TimingResult? {
+        guard hits.count >= minimumHits, notesPerBeat ?? 1 > 0,
+            hits.allSatisfy({ $0.beat.isFinite && $0.msPerBeat.isFinite && $0.msPerBeat > 0 }) else { return nil }
+        let grid = notesPerBeat ?? grid(for: hits, triplets: triplets)
+        guard let tempo = Int(exactly: (60_000 / hits[0].msPerBeat).rounded()) else { return nil }
+        let mixed = hits.contains { $0.msPerBeat != hits[0].msPerBeat }
+        let bpm = mixed ? 0 : tempo
         let centre: Double
-        if let slowest = hits.map(\.msPerBeat).max(), hits.contains(where: { $0.msPerBeat != slowest }) {
+        if hits.allSatisfy({ $0.writtenOffsetMs != nil }) {
+            // Once a hit has a written place, wrapping it to a neighbouring grid
+            // line can make alternating early and late groups look machine-tight.
+            centre = 0
+        } else if mixed, let slowest = hits.map(\.msPerBeat).max() {
             centre = rampCentre(hits, grid: grid, slowestCell: slowest / Double(grid))
         } else {
             centre = circularCentre(hits, grid: grid)
@@ -145,7 +159,7 @@ enum Timing {
         // The middle of the scatter, so a few stray hits do not decide the number.
         let spread = 1.4826 * median(all.map { abs($0 - offset) }.sorted())
         return TimingResult(
-            hits: hits.count, grid: grid, offsetMs: offset, spreadMs: spread, score: score(spreadMs: spread))
+            hits: hits.count, bpm: bpm, grid: grid, offsetMs: offset, spreadMs: spread, score: score(spreadMs: spread))
     }
 
     /// At one tempo a circle keeps hits near the midpoint together.

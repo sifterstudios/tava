@@ -10,6 +10,7 @@ struct SessionSummary: Equatable, Identifiable {
         var seconds: TimeInterval
         var bpm: Int?
         var timing: Int?
+        var timingContext: String?
         /// The best tempo logged for this exercise before this session, if any.
         var previousBest: Int?
 
@@ -45,7 +46,8 @@ struct SessionSummary: Equatable, Identifiable {
                 .compactMap(\.bpm)
             return Line(
                 id: entry.id, name: entry.exerciseName, category: entry.category,
-                seconds: entry.elapsed(at: now), bpm: entry.bpm, timing: entry.timingScore, previousBest: earlier.max())
+                seconds: entry.elapsed(at: now), bpm: entry.bpm, timing: entry.timingScore,
+                timingContext: entry.timingContext, previousBest: earlier.max())
         }
     }
 }
@@ -96,12 +98,16 @@ struct SessionSummaryView: View {
                                     if let bpm = line.bpm {
                                         Text("\(bpm) BPM")
                                     }
-                                    if let timing = line.timing {
+                                    if let timing = line.timing, line.timingContext == nil {
                                         TimingLabel(score: timing)
                                     }
                                 }
                                 .font(.system(.caption, design: .monospaced))
                                 .foregroundStyle(Color.tavaSecondary)
+                                if let timing = line.timing, let context = line.timingContext {
+                                    TimingLabel(score: timing, context: context)
+                                        .font(.system(.caption, design: .monospaced))
+                                }
                             }
                             Spacer(minLength: 0)
                             if let gain = line.gain {

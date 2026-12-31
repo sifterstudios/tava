@@ -43,6 +43,8 @@ struct JournalExport: Codable {
         var timingOffsetMs: Double?
         var timingSpreadMs: Double?
         var timingHits: Int?
+        var timingBPM: Int?
+        var timingNotes: NoteTiming?
     }
 
     struct DayRow: Codable {
@@ -112,7 +114,8 @@ struct JournalExport: Codable {
                 accumulated: $0.accumulated, resumedAt: $0.resumedAt, isFinished: $0.isFinished,
                 bpm: $0.bpm, rating: $0.rating, note: $0.note,
                 timingScore: $0.timingScore, timingOffsetMs: $0.timingOffsetMs,
-                timingSpreadMs: $0.timingSpreadMs, timingHits: $0.timingHits)
+                timingSpreadMs: $0.timingSpreadMs, timingHits: $0.timingHits,
+                timingBPM: $0.timingBPM, timingNotes: $0.noteTiming)
         }
         days = try context.fetch(FetchDescriptor<DayLog>(sortBy: [SortDescriptor(\.day)])).map {
             DayRow(

@@ -140,7 +140,7 @@ final class AppModel {
         case today, journal, library, insights
     }
 
-    var tab: Tab = .today
+    var tab: Tab = Demo.openExercise == nil ? .today : .library
     #if os(macOS)
     /// A past day opened from Today's pulse plot, shown over the desk.
     var shownDay: Date?

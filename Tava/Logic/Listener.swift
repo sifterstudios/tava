@@ -11,6 +11,18 @@ final class Listener {
         case needsHeadphones
         case microphoneDenied
         case noMicrophone
+        case calibrationTempo
+    }
+
+    /// iOS can briefly publish an empty output list during a route transition.
+    enum Output: Equatable {
+        case unsettled, speaker
+        case headphones(String, wireless: Bool)
+
+        var key: String? {
+            if case .headphones(let key, _) = self { return key }
+            return nil
+        }
     }
 
     private(set) var isListening = false
@@ -23,15 +35,37 @@ final class Listener {
     /// Wireless headphones delay the click by an amount the phone only estimates, so ahead
     /// and behind cannot be trusted with them. The spread still can.
     private(set) var offsetIsReliable = true
+    /// The written rhythm being played, when the exercise has one. Set before a take.
+    @ObservationIgnored var pattern: RhythmPattern?
+    /// The take read against that rhythm, note by note. Kept after the take ends.
+    private(set) var notes: NoteTiming?
+    /// A calibration take is running: the drummer plays on the click to set the zero.
+    private(set) var isCalibrating = false
+    /// How the last calibration ended. Nil before one has run.
+    private(set) var calibrationSucceeded: Bool?
+    /// What the calibration says about the headphones in use, in milliseconds. Nil when
+    /// they have not been calibrated, and on the speaker.
+    private(set) var calibrationMs: Double?
+    /// The first hit of the stretch at the present tempo: where the written rhythm starts.
+    @ObservationIgnored private var anchor: TimingHit?
+    /// The headphones the take goes through, as the calibration knows them.
+    @ObservationIgnored private var route = "none"
+    @ObservationIgnored private var missingSince: ContinuousClock.Instant?
+    /// What the calibration says the click lags by on these headphones, in milliseconds.
+    @ObservationIgnored private var correctionMs = 0.0
 
     @ObservationIgnored private var hits: [TimingHit] = []
     @ObservationIgnored private var pendingStart: UUID?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var watch: Task<Void, Never>?
     @ObservationIgnored private var initialSchedule = 0
+    @ObservationIgnored private var anchorSchedule = 0
+    @ObservationIgnored private var nextNote = 0
+    /// Remains true after the earlier tempo has fallen out of the rolling window.
+    @ObservationIgnored private var mixedTempo = false
     @ObservationIgnored private weak var metronome: Metronome?
     @ObservationIgnored private var report: ((TimingResult, Bool) -> Void)?
-    /// What the click counts decides the grid. Set directly only where there is no click.
+    /// Without a written rhythm, what the click counts decides the grid.
     @ObservationIgnored var subdivision: Subdivision?
     private var countsTriplets: Bool { (subdivision ?? metronome?.subdivision) == .triplet }
     /// What the click counted when the take's first hit came. A take keeps one grid.
@@ -42,9 +76,11 @@ final class Listener {
 
     /// Screenshots and UI tests get a steady, slightly early drummer instead of a microphone.
     private let isSimulated: Bool
+    private let defaults: UserDefaults
 
-    init(simulated: Bool = Demo.isOn) {
+    init(simulated: Bool = Demo.isOn, defaults: UserDefaults = .standard) {
         isSimulated = simulated
+        self.defaults = defaults
     }
 
     private static func requestPermission() async -> Bool {
@@ -79,13 +115,18 @@ final class Listener {
         defer {
             if pendingStart == request {
                 pendingStart = nil
-                if !isListening { metronome.listener = nil }
+                if !isListening {
+                    isCalibrating = false
+                    metronome.listener = nil
+                }
             }
         }
         if isSimulated {
             if !metronome.isPlaying { metronome.start() }
             guard metronome.isPlaying else { return }
             self.report = report
+            route = "demo"
+            correctionMs = Calibration.correction(for: route, in: defaults) ?? 0
             begin()
             simulate(metronome)
             return
@@ -98,7 +139,9 @@ final class Listener {
             problem = .microphoneDenied
             return
         }
-        guard Self.headphones() != nil else {
+        let before = await settledOutput()
+        guard pendingStart == request, !Task.isCancelled else { return }
+        guard before.key != nil else {
             problem = .needsHeadphones
             return
         }
@@ -108,12 +151,23 @@ final class Listener {
             return
         }
         // Switching categories can change the route, particularly on Bluetooth.
-        guard let wireless = Self.headphones() else {
+        let schedule = metronome.scheduleCount
+        let output = await settledOutput()
+        guard pendingStart == request, !Task.isCancelled else {
+            // A replacement take starts its own schedule. Only undo ours.
+            if metronome.scheduleCount == schedule { metronome.restartForPlaybackOnly() }
+            return
+        }
+        guard case .headphones(let key, let wireless) = output else {
             metronome.restartForPlaybackOnly()
             problem = .needsHeadphones
             return
         }
-        offsetIsReliable = !wireless
+        route = key
+        let known = Calibration.correction(for: route, in: defaults)
+        correctionMs = known ?? 0
+        // Calibrated headphones can be trusted for ahead and behind, wireless or not.
+        offsetIsReliable = !wireless || known != nil
         let node = input.inputNode
         let format = node.outputFormat(forBus: 0)
         guard format.channelCount > 0, format.sampleRate > 0 else {
@@ -138,19 +192,27 @@ final class Listener {
         task = Task { [weak self] in
             for await captured in stream {
                 guard let self, !Task.isCancelled else { return }
+                guard self.checkRoute(self.currentOutput) else {
+                    if self.isListening { continue }
+                    return
+                }
                 // The microphone reports a hit a little late and the click is heard a little
                 // after it is scheduled. Take both out before comparing.
-                self.record(atHostSeconds: captured - session.inputLatency - session.outputLatency)
+                self.record(
+                    atHostSeconds: captured - session.inputLatency - session.outputLatency - self.correctionMs / 1000)
             }
         }
-        watchRoute(wireless: wireless)
+        watchRoute()
         #endif
     }
 
     func stop() {
         pendingStart = nil
         metronome?.listener = nil
-        guard isListening else { return }
+        guard isListening else {
+            isCalibrating = false
+            return
+        }
         task?.cancel()
         task = nil
         watch?.cancel()
@@ -169,36 +231,55 @@ final class Listener {
         if !isSimulated, let metronome, metronome.isPlaying { metronome.restartForPlaybackOnly() }
         #endif
         // Include the last one to three hits since the most recent live reading.
-        if !hitCount.isMultiple(of: 4) { result = Timing.analyse(hits, triplets: takeTriplets ?? countsTriplets) }
-        if let result { report?(result, offsetIsReliable) }
+        if !hitCount.isMultiple(of: 4), !isCalibrating {
+            result = practiceResult()
+        }
+        if let pattern, !isCalibrating {
+            notes = NoteTiming.analyse(hits, pattern: pattern, anchor: anchor, reliable: offsetIsReliable)
+        }
+        if !isCalibrating, let result { report?(result, offsetIsReliable) }
         report = nil
         hits = []
         recent = []
+        if isCalibrating {
+            // A calibration is not a take: leave nothing of it on screen.
+            isCalibrating = false
+            result = nil
+            hitCount = 0
+        }
+    }
+
+    private func practiceResult() -> TimingResult? {
+        var reading = Timing.analyse(hits, triplets: takeTriplets ?? countsTriplets, notesPerBeat: pattern?.timingGrid)
+        if mixedTempo { reading?.bpm = 0 }
+        return reading
     }
 
     private func begin() {
         hits = []
         recent = []
         result = nil
+        notes = nil
+        anchor = nil
+        mixedTempo = false
         hitCount = 0
         takeTriplets = nil
+        missingSince = nil
         initialSchedule = metronome?.scheduleCount ?? 0
         isListening = true
     }
 
     #if os(iOS)
-    private func watchRoute(wireless: Bool) {
+    private func watchRoute() {
         watch = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let self, !Task.isCancelled else { return }
-                guard let current = Self.headphones() else {
-                    self.stop()
-                    self.problem = .needsHeadphones
+                guard self.checkRoute(self.currentOutput) else {
+                    if self.isListening { continue }
                     return
                 }
-                // Do not mix two different latency estimates in one take.
-                if current != wireless || !self.input.isRunning {
+                if !self.input.isRunning {
                     self.stop()
                     return
                 }
@@ -206,6 +287,25 @@ final class Listener {
         }
     }
     #endif
+
+    /// Check before accepting a hit as well as during silence. Two wireless routes
+    /// can have different corrections, even when the input engine keeps running.
+    func checkRoute(_ current: Output, now: ContinuousClock.Instant = .now) -> Bool {
+        if current == .unsettled {
+            // Discard uncertain hits. Leave the input running for two polling
+            // intervals in case the same output returns.
+            let since = missingSince ?? now
+            missingSince = since
+            if now - since < .milliseconds(500) { return false }
+        }
+        missingSince = nil
+        guard current.key == route else {
+            stop()
+            if current.key == nil { problem = .needsHeadphones }
+            return false
+        }
+        return true
+    }
 
     private func record(atHostSeconds seconds: Double) {
         guard let metronome else { return }
@@ -225,54 +325,181 @@ final class Listener {
             self.takeTriplets = nil
             if wasListening { return }
             hits = []
+            anchor = nil
+            mixedTempo = false
+            notes = nil
             result = nil
             hitCount = 0
         }
         if takeTriplets == nil { takeTriplets = countsTriplets }
-        hits.append(hit)
+        // Meter and accent edits can restart the click without changing its BPM.
+        let schedule = metronome?.scheduleCount ?? 0
+        if let anchor, anchor.msPerBeat != hit.msPerBeat { mixedTempo = true }
+        if anchor?.msPerBeat != hit.msPerBeat || schedule != anchorSchedule {
+            anchorSchedule = schedule
+            anchor = hit
+            nextNote = 0
+            notes = nil
+        }
+        var measured = hit
+        if !isCalibrating, let pattern, let anchor {
+            measured.writtenOffsetMs = pattern.offset(of: hit, from: anchor, reliable: offsetIsReliable, next: &nextNote)
+            // A click without host times can still place an odd grid on a pickup.
+            if measured.writtenOffsetMs == nil, !pattern.timingGrid.isMultiple(of: 2) {
+                measured.beat -= (anchor.beat * 2).rounded() / 2
+            }
+        }
+        hits.append(measured)
         // Ten minutes of fast sixteenths. Beyond that the oldest hits make room.
         if hits.count > 6000 { hits.removeFirst(hits.count - 6000) }
         hitCount += 1
+        if isCalibrating {
+            // One hit to a click, so a long delay is not mistaken for the next sixteenth.
+            result = Timing.analyse(hits, notesPerBeat: 1)
+            if hitCount >= Calibration.hitsNeeded { finishCalibration() }
+            return
+        }
         if hitCount.isMultiple(of: 4) || result == nil {
-            result = Timing.analyse(hits, triplets: takeTriplets ?? countsTriplets)
+            result = practiceResult()
+        }
+        if let pattern, hitCount.isMultiple(of: 8) {
+            notes = NoteTiming.analyse(hits, pattern: pattern, anchor: anchor, reliable: offsetIsReliable)
         }
         // Keep what has been measured even if the app is closed mid-take.
         if hitCount.isMultiple(of: 32), let result { report?(result, offsetIsReliable) }
         // Replot all visible marks when the grid or the wireless centre changes.
         let offset = result?.offsetMs ?? 0
-        recent = Timing.deviations(
-            Array(hits.suffix(24)), grid: result?.grid ?? Timing.grid(for: hits, triplets: takeTriplets ?? countsTriplets), around: offset
-        ).map { offsetIsReliable ? $0 : $0 - offset }
+        let grid = result?.grid ?? pattern?.timingGrid ?? Timing.grid(for: hits, triplets: takeTriplets ?? countsTriplets)
+        recent = Timing.deviations(Array(hits.suffix(24)), grid: grid, around: offset)
+            .map { offsetIsReliable ? $0 : $0 - offset }
+    }
+
+    /// Starts a take that sets the zero for these headphones: the drummer plays on every
+    /// click, and where those hits land becomes "on the click" from then on.
+    func calibrate(
+        with metronome: Metronome, requestPermission: @MainActor () async -> Bool = Listener.requestPermission
+    ) async {
+        guard !isListening, pendingStart == nil, !Task.isCancelled else { return }
+        calibrationSucceeded = nil
+        // Beyond half a beat, latency looks like an early hit on the following beat.
+        guard metronome.bpm <= Calibration.maximumBPM, metronome.trainer == nil else {
+            problem = .calibrationTempo
+            return
+        }
+        hitCount = 0
+        result = nil
+        notes = nil
+        isCalibrating = true
+        await start(with: metronome, requestPermission: requestPermission)
+    }
+
+    private func finishCalibration() {
+        if let result, let first = hits.first, Calibration.validBeats(hits),
+            let residual = Calibration.residual(result.offsetMs, previous: correctionMs, msPerBeat: first.msPerBeat) {
+            calibrationSucceeded = Calibration.store(
+                offsetMs: residual, spreadMs: result.spreadMs, hits: result.hits,
+                previous: correctionMs, route: route, in: defaults)
+        } else {
+            calibrationSucceeded = false
+        }
+        stop()
+        refreshCalibration()
+    }
+
+    /// Forgets what was measured for the headphones in use.
+    func clearCalibration() {
+        if let key = currentOutput.key { Calibration.clear(route: key, in: defaults) }
+        calibrationSucceeded = nil
+        refreshCalibration()
+    }
+
+    private var currentOutput: Output {
+        if isSimulated { return .headphones("demo", wireless: false) }
+        #if os(iOS)
+        // Classify and identify the same port from a single route snapshot.
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+        if ProcessInfo.processInfo.arguments.contains("-listenOnSpeaker") {
+            return .headphones("test-speaker", wireless: false)
+        }
+        guard !outputs.isEmpty else { return .unsettled }
+        for output in outputs {
+            let wireless = [AVAudioSession.Port.bluetoothA2DP, .bluetoothLE, .bluetoothHFP].contains(output.portType)
+            if wireless || [.headphones, .usbAudio, .lineOut].contains(output.portType) {
+                return .headphones("\(output.portType.rawValue).\(output.uid)", wireless: wireless)
+            }
+        }
+        #endif
+        return .speaker
+    }
+
+    private func settledOutput() async -> Output {
+        let output = currentOutput
+        guard output == .unsettled else { return output }
+        try? await Task.sleep(for: .milliseconds(250))
+        return currentOutput
+    }
+
+    /// Looks up the calibration of whatever is plugged in or paired now.
+    func refreshCalibration() {
+        let current = currentOutput.key
+        if current != route { calibrationSucceeded = nil }
+        calibrationMs = current.flatMap { Calibration.correction(for: $0, in: defaults) }
+    }
+
+    func observeCalibration() async {
+        refreshCalibration()
+        #if os(iOS)
+        guard !isSimulated else { return }
+        let changes = NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification).map { _ in () }
+        for await _ in changes {
+            if currentOutput == .unsettled { _ = await settledOutput() }
+            guard !Task.isCancelled else { return }
+            refreshCalibration()
+        }
+        #endif
     }
 
     private func simulate(_ metronome: Metronome) {
         var random = SeededGenerator(seed: 7)
         var step = 0
+        var beats = 0.0
+        var seconds = 1000.0
+        var wait = 0.25
+        var tempo = metronome.bpm
+        var schedule = metronome.scheduleCount
+        // The written rhythm if there is one, or plain sixteenths.
+        let calibrating = isCalibrating
+        let written = calibrating ? nil : pattern
         task = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(Int(15_000 / max(metronome.bpm, 30))))
+                try? await Task.sleep(for: .milliseconds(Int(60_000 * wait / Double(tempo))))
                 guard let self, !Task.isCancelled else { return }
                 guard metronome.isPlaying else { return self.stop() }
-                let msPerBeat = 60_000 / Double(metronome.bpm)
+                if tempo != metronome.bpm || schedule != metronome.scheduleCount {
+                    tempo = metronome.bpm
+                    schedule = metronome.scheduleCount
+                    step = 0
+                    beats = 0
+                }
+                let note = written.map { $0.notes[step % $0.notes.count] }
+                let length = calibrating ? 1 : note?.duration ?? 0.25
+                let msPerBeat = 60_000 / Double(tempo)
+                // A little ahead all round, with a left hand that trails the right.
                 let late = Double.random(in: -11...9, using: &random) + Double.random(in: -8...4, using: &random)
-                self.add(TimingHit(beat: Double(step % 16) / 4 + late / msPerBeat, msPerBeat: msPerBeat))
+                    + (note?.hand == .left ? 13 : 0) - self.correctionMs
+                // Clock times too, so the take can be read against the written rhythm.
+                self.add(TimingHit(
+                    beat: beats.truncatingRemainder(dividingBy: 4) + late / msPerBeat, msPerBeat: msPerBeat,
+                    hostSeconds: seconds + late / 1000))
+                seconds += length * msPerBeat / 1000
+                wait = length
+                beats += length
                 step += 1
             }
         }
     }
 
     #if os(iOS)
-    /// Nil on the speaker or the earpiece. Otherwise whether the headphones are wireless.
-    private static func headphones() -> Bool? {
-        // For trying the microphone path where no headphones can be plugged in, such as the
-        // simulator. The click then counts as hits, so the numbers mean nothing.
-        if ProcessInfo.processInfo.arguments.contains("-listenOnSpeaker") { return false }
-        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
-        if outputs.contains(where: { [.bluetoothA2DP, .bluetoothLE, .bluetoothHFP].contains($0) }) { return true }
-        if outputs.contains(where: { [.headphones, .usbAudio, .lineOut].contains($0) }) { return false }
-        return nil
-    }
-
     /// Runs on the audio thread, so it must not belong to the main actor.
     private nonisolated static func tap(
         _ sampleRate: Double, _ continuation: AsyncStream<Double>.Continuation

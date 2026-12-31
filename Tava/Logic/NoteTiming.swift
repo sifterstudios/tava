@@ -74,7 +74,11 @@ struct NoteTiming: Equatable, Sendable, Codable {
             $0.msPerBeat != msPerBeat || $0.hostSeconds == nil
         }.map { $0 + 1 } ?? hits.startIndex)
         // An anchor outside the buffer is useful only when the whole buffer is one run.
-        let retained = run.count == hits.count && anchor?.msPerBeat == msPerBeat ? anchor : nil
+        let retained = anchor.flatMap { hit -> TimingHit? in
+            guard hit.msPerBeat == msPerBeat, let time = hit.hostSeconds,
+                let start = run.first?.hostSeconds, run.count == hits.count || time >= start else { return nil }
+            return hit
+        }
         guard let first = retained ?? run.first, let origin = first.hostSeconds, origin.isFinite,
             first.beat.isFinite else { return nil }
         // With unknown headphone delay, snapping before centring can rotate the sticking.

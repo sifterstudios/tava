@@ -47,6 +47,7 @@ final class Listener {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var watch: Task<Void, Never>?
     @ObservationIgnored private var initialSchedule = 0
+    @ObservationIgnored private var anchorSchedule = 0
     @ObservationIgnored private weak var metronome: Metronome?
     @ObservationIgnored private var report: ((TimingResult, Bool) -> Void)?
     /// Without a written rhythm, what the click counts decides the grid.
@@ -284,7 +285,10 @@ final class Listener {
             hitCount = 0
         }
         if takeTriplets == nil { takeTriplets = countsTriplets }
-        if anchor?.msPerBeat != hit.msPerBeat {
+        // Meter and accent edits can restart the click without changing its BPM.
+        let schedule = metronome?.scheduleCount ?? 0
+        if anchor?.msPerBeat != hit.msPerBeat || schedule != anchorSchedule {
+            anchorSchedule = schedule
             anchor = hit
             notes = nil
         }
@@ -389,24 +393,36 @@ final class Listener {
         var random = SeededGenerator(seed: 7)
         var step = 0
         var beats = 0.0
+        var seconds = 1000.0
+        var wait = 0.25
+        var tempo = metronome.bpm
+        var schedule = metronome.scheduleCount
         // The written rhythm if there is one, or plain sixteenths.
         let calibrating = isCalibrating
         let written = calibrating ? nil : pattern
         task = Task { [weak self] in
             while !Task.isCancelled {
-                let note = written.map { $0.notes[step % $0.notes.count] }
-                let length = calibrating ? 1 : note?.duration ?? 0.25
-                try? await Task.sleep(for: .milliseconds(Int(60_000 * length / Double(max(metronome.bpm, 30)))))
+                try? await Task.sleep(for: .milliseconds(Int(60_000 * wait / Double(tempo))))
                 guard let self, !Task.isCancelled else { return }
                 guard metronome.isPlaying else { return self.stop() }
-                let msPerBeat = 60_000 / Double(metronome.bpm)
+                if tempo != metronome.bpm || schedule != metronome.scheduleCount {
+                    tempo = metronome.bpm
+                    schedule = metronome.scheduleCount
+                    step = 0
+                    beats = 0
+                }
+                let note = written.map { $0.notes[step % $0.notes.count] }
+                let length = calibrating ? 1 : note?.duration ?? 0.25
+                let msPerBeat = 60_000 / Double(tempo)
                 // A little ahead all round, with a left hand that trails the right.
                 let late = Double.random(in: -11...9, using: &random) + Double.random(in: -8...4, using: &random)
                     + (note?.hand == .left ? 13 : 0) - self.correctionMs
                 // Clock times too, so the take can be read against the written rhythm.
                 self.add(TimingHit(
                     beat: beats.truncatingRemainder(dividingBy: 4) + late / msPerBeat, msPerBeat: msPerBeat,
-                    hostSeconds: 1000 + (beats * msPerBeat + late) / 1000))
+                    hostSeconds: seconds + late / 1000))
+                seconds += length * msPerBeat / 1000
+                wait = length
                 beats += length
                 step += 1
             }

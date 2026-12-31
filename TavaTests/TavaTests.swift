@@ -1031,6 +1031,29 @@ struct MetronomeTests {
         #expect(listener.problem == .calibrationTempo && !listener.isCalibrating)
     }
 
+    @Test func anAccentEditStartsANewPatternWithoutLosingTheTake() async throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        let listener = Listener(simulated: true)
+        listener.pattern = try #require(Rudiments.pattern(named: "Paradiddle"))
+        await listener.start(with: m)
+        func play(at start: Double, late: Double) {
+            for index in 0..<24 {
+                let beat = Double(index) / 4 + late / 500
+                listener.add(TimingHit(beat: beat, msPerBeat: 500, hostSeconds: start + beat / 2))
+            }
+        }
+        play(at: 5, late: -12)
+        m.cycleAccent(beat: 0)
+        play(at: 10.08, late: 6)
+        listener.stop()
+        let notes = try #require(listener.notes)
+        #expect(notes.cycles == 3 && notes.notes.allSatisfy { $0.hits == 3 })
+        #expect(abs(try #require(notes.leftMs) - 6) < 0.001)
+        #expect(listener.result?.hits == 48)
+    }
+
     @Test func stoppingClickFlushesTheWholeTakeBeforeTheSummary() async throws {
         let click = try OfflineClick()
         let m = click.metronome

@@ -11,11 +11,6 @@ struct RootView: View {
     @AppStorage("autoSleep") private var autoSleep = false
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
 
-    #if os(iOS)
-    @State private var pendingSummary: SessionSummary?
-    @State private var summary: SessionSummary?
-    #endif
-
     var body: some View {
         @Bindable var app = app
         TabView(selection: $app.tab) {
@@ -53,15 +48,9 @@ struct RootView: View {
         .focusedSceneValue(\.hasActiveSession, !activeSessions.isEmpty)
         .modifier(WelcomeOnFirstRun())
         #if os(iOS)
-        .fullScreenCover(isPresented: $app.isSessionPresented, onDismiss: {
-            // Wait until the cover has released its presenter.
-            summary = pendingSummary
-            pendingSummary = nil
-        }) {
-            SessionView { pendingSummary = $0 }
-        }
-        .sheet(item: $summary) { summary in
-            SessionSummaryView(summary: summary)
+        // The one cover in the app: at the kit the session takes the whole screen.
+        .fullScreenCover(isPresented: $app.isSessionPresented) {
+            SessionView { _ in }
         }
         .modifier(SessionActivitySync())
         #endif

@@ -78,13 +78,10 @@ struct TodayView: View {
             }
             #endif
         }
-        .sheet(isPresented: $isMetronomePresented) {
-            MetronomeView()
-                .macSheetSize()
-        }
-        .sheet(isPresented: $isSettingsPresented) {
-            SettingsView()
-        }
+        #if os(iOS)
+        .navigationDestination(isPresented: $isMetronomePresented) { MetronomeView() }
+        .navigationDestination(isPresented: $isSettingsPresented) { SettingsView() }
+        #endif
     }
 
     /// While a day covers the desk on the Mac, the window is titled for that day.
@@ -100,6 +97,15 @@ struct TodayView: View {
         if app.shownDay != nil { return "" }
         #endif
         return now.formatted(.dateTime.weekday(.wide).day().month(.wide))
+    }
+
+    /// On the Mac the week leads its column; elsewhere it follows what to play next.
+    private var ruledPosition: Bool {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
     }
 
     private var goalSeconds: TimeInterval { Double(max(goalMinutes, 1)) * 60 }
@@ -164,11 +170,12 @@ struct TodayView: View {
                 : AnyLayout(VStackLayout(spacing: Metric.large))
             layout {
                 VStack(spacing: Metric.large) {
-                    positionPanel(week, samples: weekSamples, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
+                    // What to play comes first; where the week stands follows.
                     // A phone pins the one large target above the tab bar instead.
                     if sizeClass != .compact { startButton }
-                    SuggestionsPanel(samples: samples, now: now)
+                    SuggestionsPanel(samples: samples, now: now, ruled: false)
                     TodayRoutinesPanel()
+                    positionPanel(week, samples: weekSamples, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
                 }
                 VStack(spacing: Metric.large) {
                     CheckInPanel(day: today)
@@ -196,7 +203,7 @@ struct TodayView: View {
     ) -> some View {
         let note = streakNote(streak: streak, best: best, practisedToday: todaySeconds > 0)
         let progress = min(todaySeconds / goalSeconds, 1)
-        return Panel(ruled: false) {
+        return Panel(ruled: ruledPosition) {
             VStack(alignment: .leading, spacing: Metric.large) {
                 // The streak on the left, today's time against the goal on the right.
                 let header = typeSize.isAccessibilitySize

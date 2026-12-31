@@ -12,8 +12,11 @@ struct SessionDesk: View {
 
     var body: some View {
         Group {
-            if activeSessions.isEmpty {
-                ExercisePicker(isInline: true, title: "What are you practising?") { exercise in
+            if let summary {
+                // The desk shows what the session came to until it is put away.
+                SessionSummaryView(summary: summary) { self.summary = nil }
+            } else if activeSessions.isEmpty {
+                ExercisePicker(title: "What are you practising?") { exercise in
                     app.practise(exercise, context: context)
                 }
             } else {
@@ -25,9 +28,6 @@ struct SessionDesk: View {
         // The desk is the middle of three columns, ruled off from its neighbours.
         .overlay(alignment: .leading) { Rectangle().fill(Color.tavaRule).frame(width: Metric.hair) }
         .overlay(alignment: .trailing) { Rectangle().fill(Color.tavaRule).frame(width: Metric.hair) }
-        .sheet(item: $summary) { summary in
-            SessionSummaryView(summary: summary)
-        }
     }
 }
 #endif

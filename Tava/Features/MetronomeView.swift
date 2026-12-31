@@ -2,10 +2,9 @@ import SwiftUI
 
 struct MetronomeView: View {
     @Environment(Metronome.self) private var metronome
-    @Environment(\.dismiss) private var dismiss
 
+    /// A screen to go into and back out of on iPhone and iPad, a window on the Mac.
     var body: some View {
-        NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
                     BeatDots()
@@ -64,17 +63,9 @@ struct MetronomeView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
+            .background(Color.tavaGround)
             .navigationTitle("Metronome")
             .inlineTitle()
-            #if os(iOS)
-            // On the Mac the metronome is a window with its own close button.
-            .toolbar {
-                ToolbarItem(placement: .tavaDone) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            #endif
-        }
     }
 }
 

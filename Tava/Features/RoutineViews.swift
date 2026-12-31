@@ -249,8 +249,10 @@ struct RoutineEditorView: View {
             .disabled(steps.isEmpty || !activeSessions.isEmpty)
             .pinnedAction()
         }
-        .sheet(isPresented: $isPickerPresented) {
-            ExercisePicker { exercise in
+        // Adding a step is a screen to go into and come back from, not a sheet.
+        .navigationDestination(isPresented: $isPickerPresented) {
+            ExercisePicker(title: "Add to the routine") { exercise in
+                isPickerPresented = false
                 if isDraft {
                     context.insert(routine)
                     isDraft = false

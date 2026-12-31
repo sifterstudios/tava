@@ -4,7 +4,6 @@ import WeatherKit
 
 struct SettingsView: View {
     @Environment(\.modelContext) private var context
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.localJournalOnly) private var localOnly
     @Environment(Metronome.self) private var metronome
     @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
@@ -23,16 +22,10 @@ struct SettingsView: View {
         // The Settings window: the system's column form, as tall as what it holds.
         form
         #else
-        NavigationStack {
-            form
-                .navigationTitle("Settings")
-                .inlineTitle()
-                .toolbar {
-                    ToolbarItem(placement: .tavaTrailing) {
-                        Button("Done") { dismiss() }
-                    }
-                }
-        }
+        // A screen pushed from Today: back takes you out, nothing needs confirming.
+        form
+            .navigationTitle("Settings")
+            .inlineTitle()
         #endif
     }
 

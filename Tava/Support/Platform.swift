@@ -137,17 +137,6 @@ extension View {
         #endif
     }
 
-    /// Gives a sheet without a list a size on the Mac, where sheets do not size themselves.
-    func macSheetSize(width: CGFloat = 460, height: CGFloat = 520) -> some View {
-        #if os(macOS)
-        frame(minWidth: width, minHeight: height)
-            .background(Color.tavaGround)
-            .presentationBackground(Color.tavaGround)
-        #else
-        presentationBackground(Color.tavaGround)
-        #endif
-    }
-
     /// The running session's bar: above the tab bar on iOS, along the bottom of the window on Mac.
     @ViewBuilder
     func sessionBar(_ session: PracticeSession?) -> some View {

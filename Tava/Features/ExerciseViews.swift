@@ -4,58 +4,68 @@ import SwiftUI
 
 // MARK: Picker
 
-/// Chooses what to practise next. Favourites come first, then the rest by category.
+/// Chooses what to practise next, in place: favourites first, then the rest by skill area.
+/// The same field searches the library and names a new exercise, so adding one needs no
+/// form of its own.
 struct ExercisePicker: View {
-    @Environment(\.modelContext) private var context
-    @Environment(\.dismiss) private var dismiss
     @Query(filter: #Predicate<Exercise> { !$0.isArchived }, sort: \Exercise.name) private var exercises: [Exercise]
     @State private var search = ""
-    @State private var isCreating = false
+    @FocusState private var isFieldFocused: Bool
 
-    /// Inline, the picker is part of a pane: no navigation bar, no sheet to dismiss.
-    var isInline = false
     var title = "Choose exercise"
     var onCancel: (() -> Void)?
     let onPick: (Exercise) -> Void
 
+    private var name: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     private var matches: [Exercise] {
-        search.isEmpty ? exercises : exercises.filter { $0.name.localizedStandardContains(search) }
+        name.isEmpty ? exercises : exercises.filter { $0.name.localizedStandardContains(name) }
+    }
+
+    /// A name that no exercise has yet can be added as one.
+    private var isNew: Bool {
+        !name.isEmpty && !exercises.contains { $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 
     var body: some View {
-        if isInline { inline } else { stack }
-    }
-
-    private var inline: some View {
         VStack(spacing: 0) {
             HStack(spacing: Metric.medium) {
                 Text(title)
                     .font(.title3.weight(.semibold))
                 Spacer()
-                Button("New exercise", systemImage: "plus") { isCreating = true }
-                    .secondaryAction()
                 if let onCancel {
                     Button("Cancel", action: onCancel)
                         .secondaryAction()
                 }
             }
             .padding(.horizontal, Metric.large)
-            .padding(.top, 14)
-            TextField("Search exercises", text: $search)
+            .padding(.top, Metric.medium)
+            TextField("Search, or name a new exercise", text: $search)
                 .textFieldStyle(.plain)
+                .focused($isFieldFocused)
                 .padding(Metric.small)
                 .background(Color.tavaWell, in: Surface.well)
                 .padding(.horizontal, Metric.large)
-                .padding(.vertical, 10)
-            Divider()
-            if exercises.isEmpty {
-                EmptyLibrary { isCreating = true }
+                .padding(.vertical, Metric.small)
+            if isNew {
+                NewExerciseRow(name: name) { created in
+                    search = ""
+                    onPick(created)
+                }
+                .padding(.horizontal, Metric.large)
+                .padding(.bottom, Metric.small)
+            }
+            Rule()
+            if exercises.isEmpty && name.isEmpty {
+                EmptyLibrary { isFieldFocused = true }
                     .frame(maxHeight: .infinity)
             } else if matches.isEmpty {
-                ContentUnavailableView.search(text: search)
-                    .frame(maxHeight: .infinity)
+                Text("Nothing in the library is called that.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.tavaSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List {
+                PanelList {
                     let favourites = matches.filter(\.isFavorite)
                     if !favourites.isEmpty {
                         TitledSection("Favourites") {
@@ -75,71 +85,48 @@ struct ExercisePicker: View {
                 .scrollContentBackground(.hidden)
             }
         }
-        .sheet(isPresented: $isCreating) {
-            ExerciseEditor(exercise: nil, suggestedName: search) { onPick($0) }
-        }
-    }
-
-    private var stack: some View {
-        NavigationStack {
-            Group {
-                if exercises.isEmpty {
-                    EmptyLibrary { isCreating = true }
-                } else {
-                    PanelList {
-                        let favourites = matches.filter(\.isFavorite)
-                        if !favourites.isEmpty {
-                            TitledSection("Favourites") {
-                                ForEach(favourites) { row($0) }
-                            }
-                        }
-                        ForEach(ExerciseCategory.allCases) { category in
-                            let rows = matches.filter { $0.category == category && !$0.isFavorite }
-                            if !rows.isEmpty {
-                                TitledSection(category.title) {
-                                    ForEach(rows) { row($0) }
-                                }
-                            }
-                        }
-                    }
-                    .readableWidth()
-                    .searchable(text: $search, prompt: "Search exercises")
-                    .overlay {
-                        if matches.isEmpty {
-                            ContentUnavailableView.search(text: search)
-                        }
-                    }
-                }
-            }
-            .navigationTitle("Choose exercise")
-            .inlineTitle()
-            .toolbar {
-                ToolbarItem(placement: .tavaLeading) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .tavaTrailing) {
-                    Button("New exercise", systemImage: "plus") { isCreating = true }
-                }
-            }
-            .sheet(isPresented: $isCreating) {
-                ExerciseEditor(exercise: nil, suggestedName: search) { created in
-                    onPick(created)
-                    dismiss()
-                }
-            }
-        }
+        .background(Color.tavaGround)
     }
 
     private func row(_ exercise: Exercise) -> some View {
         Button {
             onPick(exercise)
-            // Inline there is no sheet, and dismissing would close the window.
-            if !isInline { dismiss() }
         } label: {
             ExerciseRow(exercise: exercise)
         }
         .buttonStyle(.plain)
         .hoverRow()
+    }
+}
+
+/// Adds an exercise from a name alone: pick its skill area and it exists. Target tempo and
+/// notes are set on the exercise itself afterwards.
+struct NewExerciseRow: View {
+    @Environment(\.modelContext) private var context
+    @AppStorage("newExerciseCategory") private var category = ExerciseCategory.rudiments
+    let name: String
+    let onCreate: (Exercise) -> Void
+
+    var body: some View {
+        HStack(spacing: Metric.medium) {
+            Picker("Skill area", selection: $category) {
+                ForEach(ExerciseCategory.allCases) { category in
+                    Label(category.title, systemImage: category.symbol).tag(category)
+                }
+            }
+            .labelsHidden()
+            Spacer(minLength: Metric.small)
+            Button {
+                let exercise = Exercise(name: name, category: category)
+                context.insert(exercise)
+                context.saveJournal()
+                onCreate(exercise)
+            } label: {
+                Label("Add “\(name)”", systemImage: "plus")
+                    .lineLimit(1)
+            }
+            .buttonStyle(.actionQuiet)
+        }
     }
 }
 
@@ -220,96 +207,60 @@ struct EmptyLibrary: View {
     }
 }
 
-// MARK: Editor
+// MARK: Editing an exercise
 
-struct ExerciseEditor: View {
+/// The fields of an exercise, edited where the exercise is shown. Every change is saved
+/// as it is made.
+struct ExerciseFields: View {
     @Environment(\.modelContext) private var context
-    @Environment(\.dismiss) private var dismiss
-    @State private var name: String
-    @State private var category: ExerciseCategory
-    @State private var hasTarget: Bool
-    @State private var target: Int
-    @State private var notes: String
-    @FocusState private var isNameFocused: Bool
-
-    let exercise: Exercise?
-    let onSave: (Exercise) -> Void
-
-    init(exercise: Exercise?, suggestedName: String = "", onSave: @escaping (Exercise) -> Void = { _ in }) {
-        self.exercise = exercise
-        self.onSave = onSave
-        _name = State(initialValue: exercise?.name ?? suggestedName)
-        _category = State(initialValue: exercise?.category ?? .rudiments)
-        _hasTarget = State(initialValue: exercise?.targetBPM != nil)
-        _target = State(initialValue: exercise?.targetBPM ?? 120)
-        _notes = State(initialValue: exercise?.notes ?? "")
-    }
-
-    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    @Bindable var exercise: Exercise
 
     var body: some View {
-        NavigationStack {
-            EditorForm {
-                Section {
-                    TextField("Name", text: $name)
-                        .focused($isNameFocused)
-                    Picker("Category", selection: $category) {
-                        ForEach(ExerciseCategory.allCases) { category in
-                            Label(category.title, systemImage: category.symbol).tag(category)
-                        }
+        VStack(alignment: .leading, spacing: Metric.small) {
+            FieldRow(label: "Name") {
+                TextField("Name", text: $exercise.name)
+                    .labelsHidden()
+                    .textFieldStyle(.plain)
+                    .multilineTextAlignment(.trailing)
+            }
+            FieldRow(label: "Skill area") {
+                Picker("Skill area", selection: Binding(get: { exercise.category }, set: { exercise.category = $0 })) {
+                    ForEach(ExerciseCategory.allCases) { category in
+                        Label(category.title, systemImage: category.symbol).tag(category)
                     }
                 }
-                Section {
-                    Toggle("Target tempo", isOn: $hasTarget.animation())
-                    if hasTarget {
-                        Stepper(value: $target, in: Metronome.bpmRange, step: 5) {
-                            Text("\(target) BPM")
-                                .monospacedDigit()
-                        }
-                    }
-                } footer: {
-                    Text("The tempo you're working towards. It shows as a line in the tempo chart.")
-                        .font(.footnote)
-                        .foregroundStyle(Color.tavaSecondary)
-                }
-                TitledSection("Notes") {
-                    TextField("Notes", text: $notes, prompt: Text("Sticking, book and page, things to watch"), axis: .vertical)
-                        .labelsHidden()
-                        .lineLimit(2...6)
+                .labelsHidden()
+            }
+            FieldRow(label: "Target tempo") {
+                if let target = exercise.targetBPM {
+                    ValueStepper(
+                        text: "\(target) BPM", value: Binding(get: { target }, set: { exercise.targetBPM = $0 }),
+                        range: Metronome.bpmRange, step: 5, label: "Target tempo")
+                    Button("Remove target", systemImage: "xmark") { exercise.targetBPM = nil }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.actionIcon)
+                        .frame(width: Platform.height(44, mac: 28))
+                } else {
+                    Button("Add target") { exercise.targetBPM = 120 }
+                        .buttonStyle(.actionQuiet)
                 }
             }
-            .navigationTitle(exercise == nil ? "New exercise" : "Edit exercise")
-            .inlineTitle()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                        .disabled(trimmedName.isEmpty)
-                }
-            }
-            .onAppear {
-                if exercise == nil { isNameFocused = true }
-            }
+            TextField(
+                "Notes", text: $exercise.notes, prompt: Text("Sticking, book and page, things to watch"),
+                axis: .vertical
+            )
+            .labelsHidden()
+            .textFieldStyle(.plain)
+            .font(.body.monospaced())
+            .lineLimit(2...6)
+            .padding(Metric.small)
+            .background(Color.tavaWell, in: Surface.well)
         }
-    }
-
-    private func save() {
-        let saved: Exercise
-        if let exercise {
-            exercise.name = trimmedName
-            exercise.category = category
-            saved = exercise
-        } else {
-            saved = Exercise(name: trimmedName, category: category)
-            context.insert(saved)
-        }
-        saved.targetBPM = hasTarget ? target : nil
-        saved.notes = notes
-        context.saveJournal()
-        onSave(saved)
-        dismiss()
+        .padding(.vertical, Metric.small)
+        .onChange(of: exercise.name) { context.saveJournal() }
+        .onChange(of: exercise.categoryRaw) { context.saveJournal() }
+        .onChange(of: exercise.targetBPM) { context.saveJournal() }
+        .onChange(of: exercise.notes) { context.saveJournal() }
     }
 }
 
@@ -343,6 +294,8 @@ struct LibraryView: View {
     #endif
     @State private var search = ""
     @State private var isCreating = false
+    @State private var newName = ""
+    @FocusState private var isNewNameFocused: Bool
 
     private var matches: [Exercise] {
         search.isEmpty ? exercises : exercises.filter { $0.name.localizedStandardContains(search) }
@@ -380,6 +333,28 @@ struct LibraryView: View {
                     #else
                     LibraryRoutinesSection(routines: routines)
                     #endif
+                }
+                if isCreating {
+                    // A new exercise is named right here, at the top of the list.
+                    Section {
+                        VStack(alignment: .leading, spacing: Metric.small) {
+                            TextField("Name of the new exercise", text: $newName)
+                                .textFieldStyle(.plain)
+                                .focused($isNewNameFocused)
+                                .padding(Metric.small)
+                                .background(Color.tavaWell, in: Surface.well)
+                            let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            HStack {
+                                Button("Cancel") { closeNew() }
+                                    .buttonStyle(.actionQuiet)
+                                if !name.isEmpty {
+                                    NewExerciseRow(name: name) { _ in closeNew() }
+                                }
+                            }
+                        }
+                        .padding(.vertical, Metric.small)
+                        .onAppear { isNewNameFocused = true }
+                    }
                 }
                 if exercises.isEmpty {
                     EmptyLibrary { isCreating = true }
@@ -425,9 +400,6 @@ struct LibraryView: View {
                     }
                 }
             }
-            .sheet(isPresented: $isCreating) {
-                ExerciseEditor(exercise: nil)
-            }
             .navigationDestination(for: Exercise.self) { exercise in
                 ExerciseDetailView(exercise: exercise)
             }
@@ -435,6 +407,11 @@ struct LibraryView: View {
                 RoutineEditorView(routine: routine)
             }
         }
+    }
+
+    private func closeNew() {
+        newName = ""
+        isCreating = false
     }
 
     private func row(_ exercise: Exercise) -> some View {
@@ -478,6 +455,11 @@ struct ExerciseDetailView: View {
         let total = samples.reduce(0) { $0 + $1.seconds }
 
         PanelList {
+            if isEditing {
+                Section {
+                    ExerciseFields(exercise: exercise)
+                }
+            }
             Section {
                 HStack {
                     StatFigure(title: "Total time", value: Format.duration(total))
@@ -570,7 +552,9 @@ struct ExerciseDetailView: View {
         .largeTitle()
         .toolbar {
             ToolbarItem(placement: .tavaTrailing) {
-                Button("Edit") { isEditing = true }
+                Button(isEditing ? "Done" : "Edit") {
+                    withAnimation(.snappy) { isEditing.toggle() }
+                }
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -584,9 +568,6 @@ struct ExerciseDetailView: View {
             }
             .buttonStyle(.action)
             .pinnedAction()
-        }
-        .sheet(isPresented: $isEditing) {
-            ExerciseEditor(exercise: exercise)
         }
         .confirmationDialog("Delete \(exercise.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
             Button("Delete exercise", role: .destructive) {

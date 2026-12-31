@@ -14,6 +14,7 @@ struct SessionView: View {
     @Environment(\.verticalSizeClass) private var verticalClass
     @State private var isLandscapeWide = false
     @State private var isPickerPresented = false
+    @State private var summary: SessionSummary?
     @State private var finishedCount = 0
 
     private var session: PracticeSession? { activeSessions.first }
@@ -59,12 +60,30 @@ struct SessionView: View {
     private var stack: some View {
         NavigationStack {
             Group {
-                if let session {
-                    sessionBody(session)
+                if let summary {
+                    // The session screen turns into its own summary. Done leaves it.
+                    SessionSummaryView(summary: summary) { dismiss() }
+                } else if let session {
+                    if session.sortedEntries.isEmpty || isPickerPresented {
+                        // Choosing happens here, in the session, with its clock still in the bar.
+                        let isFirst = session.sortedEntries.isEmpty
+                        ExercisePicker(
+                            title: isFirst ? "What are you practising?" : "What's next?",
+                            onCancel: isFirst ? nil : { isPickerPresented = false }
+                        ) { exercise in
+                            start(exercise)
+                            isPickerPresented = false
+                        }
+                    } else {
+                        sessionBody(session)
+                    }
                 } else {
                     ContentUnavailableView("No session running", systemImage: "music.note")
                 }
             }
+            #if os(iOS)
+            .toolbar(summary == nil ? .automatic : .hidden, for: .navigationBar)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .tavaLeading) {
                     Button("Minimise", systemImage: "chevron.down") { dismiss() }
@@ -85,11 +104,6 @@ struct SessionView: View {
                 }
             }
             .inlineTitle()
-            .sheet(isPresented: $isPickerPresented) {
-                ExercisePicker { exercise in
-                    start(exercise)
-                }
-            }
         }
     }
 
@@ -121,7 +135,6 @@ struct SessionView: View {
                 }
                 if isFirst || isPickerPresented {
                     ExercisePicker(
-                        isInline: true,
                         title: isFirst ? "What are you practising?" : "What's next?",
                         onCancel: { isFirst ? finishSession() : (isPickerPresented = false) }
                     ) { exercise in
@@ -265,7 +278,10 @@ struct SessionView: View {
         metronome.stop()
         if let session {
             if PracticeStore.finishSession(session, context: context) {
-                onFinish(SessionSummary(session: session))
+                let finished = SessionSummary(session: session)
+                // In a window the desk shows the summary; on its own screen the session does.
+                if isInline { onFinish(finished) } else { summary = finished }
+                return
             }
         }
         if !isInline { dismiss() }
@@ -325,7 +341,6 @@ private struct CurrentEntryPanel: View {
                 }
             }
         }
-        .onChange(of: entry.rating) { context.saveJournal() }
     }
 
     private var clock: some View {
@@ -417,16 +432,10 @@ private struct CurrentEntryPanel: View {
     /// The tempo and the rating: under the clock on a phone, beside it on a wide screen.
     private func controls(ruled: Bool) -> some View {
         VStack(spacing: Metric.large) {
+            // How it went is asked afterwards, in the summary: at the kit the screen holds
+            // only the exercise, its clock and its tempo.
             Panel(ruled: ruled) {
                 tempo
-            }
-
-            Panel {
-                VStack(alignment: .leading, spacing: Metric.tight) {
-                    Text("How is it going?")
-                        .sectionLabel()
-                    LevelPicker(level: $entry.rating, title: Rating.title)
-                }
             }
         }
     }

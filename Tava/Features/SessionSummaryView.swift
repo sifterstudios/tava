@@ -47,50 +47,58 @@ struct SessionSummary: Equatable, Identifiable {
     }
 }
 
+/// What the session came to, shown where the session was: the time, then each exercise
+/// with its tempo, its timing, any new best, and a bar to say how it went.
 struct SessionSummaryView: View {
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @Query private var entries: [PracticeEntry]
     let summary: SessionSummary
+    let onDone: () -> Void
+
+    init(summary: SessionSummary, onDone: @escaping () -> Void) {
+        self.summary = summary
+        self.onDone = onDone
+        let ids = summary.lines.map(\.id)
+        _entries = Query(filter: #Predicate<PracticeEntry> { ids.contains($0.id) })
+    }
 
     var body: some View {
-        NavigationStack {
-            // A short summary fits its sheet. A session can have any number of entries, so a
-            // long one scrolls on the Mac instead of outgrowing the window.
-            EditorForm(height: summary.lines.count > 5 ? 540 : nil) {
-                Section {
-                    VStack(spacing: 6) {
-                        Text(Format.duration(summary.seconds))
-                            .font(.figure(56))
-                        Text(headline(summary))
-                            .font(.subheadline)
-                            .foregroundStyle(Color.tavaSecondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Metric.small)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .accessibilityElement(children: .combine)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: Metric.tight) {
+                    Text("Session done")
+                        .sectionLabel()
+                    Text(Format.duration(summary.seconds))
+                        .font(.figure(72))
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
+                    Text(headline(summary))
+                        .font(.subheadline)
+                        .foregroundStyle(Color.tavaSecondary)
                 }
+                .padding(.vertical, Metric.large)
+                .accessibilityElement(children: .combine)
 
-                TitledSection("What you practised") {
-                    ForEach(summary.lines) { line in
+                ForEach(summary.lines) { line in
+                    Rule()
+                    VStack(alignment: .leading, spacing: Metric.small) {
                         HStack(spacing: Metric.medium) {
                             SkillSymbol(category: line.category)
                                 .font(.subheadline)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(line.name)
+                                    .font(.body.weight(.medium))
                                     .lineLimit(1)
                                 HStack(spacing: Metric.small) {
                                     Text(Format.duration(line.seconds))
                                     if let bpm = line.bpm {
                                         Text("\(bpm) BPM")
-                                            .foregroundStyle(Color.tavaInk)
                                     }
                                     if let timing = line.timing {
                                         TimingLabel(score: timing)
                                     }
                                 }
-                                .font(.caption.weight(.medium))
+                                .font(.system(.caption, design: .monospaced))
                                 .foregroundStyle(Color.tavaSecondary)
                             }
                             Spacer(minLength: 0)
@@ -102,18 +110,35 @@ struct SessionSummaryView: View {
                             }
                         }
                         .accessibilityElement(children: .combine)
+                        // Rated here, once the playing is over, instead of during it.
+                        if let entry = entries.first(where: { $0.id == line.id }) {
+                            LevelPicker(
+                                level: Binding(
+                                    get: { entry.rating },
+                                    set: { value in
+                                        entry.rating = value
+                                        context.saveJournal()
+                                    }),
+                                title: Rating.title)
+                        }
                     }
+                    .padding(.vertical, Metric.medium)
                 }
             }
-            .navigationTitle("Session done")
-            .inlineTitle()
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
+            .padding(.horizontal, Metric.large)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
         }
-        .presentationDetents([.medium, .large])
+        .background(Color.tavaGround)
+        .safeAreaInset(edge: .bottom) {
+            Button(action: onDone) {
+                Text("Done")
+                    .font(.headline)
+                    .frame(maxWidth: Platform.actionWidth, minHeight: Platform.actionHeight)
+            }
+            .buttonStyle(.action)
+            .pinnedAction()
+        }
         .tavaFeedback(.success, trigger: summary.id)
     }
 

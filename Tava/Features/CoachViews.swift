@@ -11,6 +11,7 @@ struct SuggestionsPanel: View {
 
     let samples: [EntrySample]
     let now: Date
+    var ruled = true
 
     var body: some View {
         // What is being played right now needs no suggesting.
@@ -19,7 +20,7 @@ struct SuggestionsPanel: View {
             samples, exercises: exercises.map(\.info), now: now, calendar: .current
         ).filter { $0.exerciseID != playing }
         if !suggestions.isEmpty {
-            Panel {
+            Panel(ruled: ruled) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Practise next")
                         .sectionLabel()

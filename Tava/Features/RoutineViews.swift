@@ -107,6 +107,7 @@ struct LibraryRoutinesSection: View {
         } footer: {
             if routines.isEmpty {
                 Text("A routine is a list of exercises with planned minutes. Start it from Today and Tava moves through it for you.")
+                    .fixedSize(horizontal: false, vertical: true)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -233,6 +234,7 @@ struct RoutineEditorView: View {
             // A bar of its own, so the button never sits on top of the rows.
             .frame(maxWidth: .infinity)
             .background(Color.tavaCanvas)
+            .overlay(alignment: .top) { Divider() }
             #endif
         }
         .sheet(isPresented: $isPickerPresented) {

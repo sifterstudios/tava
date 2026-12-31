@@ -282,7 +282,7 @@ struct EntryEditor: View {
 
     var body: some View {
         NavigationStack {
-            EditorForm {
+            EditorForm(height: 540) {
                 Section {
                     LabeledContent("Exercise", value: entry.exerciseName)
                     LabeledContent("When", value: entry.startedAt.formatted(date: .abbreviated, time: .shortened))
@@ -313,7 +313,9 @@ struct EntryEditor: View {
                         .frame(maxWidth: .infinity)
                 }
                 Section("Note") {
-                    TextField("What worked, what to fix next time", text: $note, axis: .vertical)
+                    // The hint is a prompt, not the field's label: a Mac form shows labels beside the field.
+                    TextField("Note", text: $note, prompt: Text("What worked, what to fix next time"), axis: .vertical)
+                        .labelsHidden()
                         .lineLimit(2...6)
                 }
                 Section {

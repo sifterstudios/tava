@@ -128,14 +128,22 @@ struct ReadableWidth: ViewModifier {
 /// form the system's own settings use, sized to what it holds.
 struct EditorForm<Content: View>: View {
     var width: CGFloat = 460
+    /// Set for a long form, which then scrolls inside the sheet instead of outgrowing the window.
+    var height: CGFloat?
     @ViewBuilder var content: Content
 
     var body: some View {
         #if os(macOS)
-        Form { content }
-            .formStyle(.grouped)
-            .frame(width: width)
-            .fixedSize(horizontal: false, vertical: true)
+        if let height {
+            Form { content }
+                .formStyle(.grouped)
+                .frame(width: width, height: height)
+        } else {
+            Form { content }
+                .formStyle(.grouped)
+                .frame(width: width)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         #else
         List { content }
             .readableWidth()
@@ -157,8 +165,15 @@ private struct RowHover: ViewModifier {
 
     func body(content: Content) -> some View {
         if inList {
+            // The selection fills the row. The hover tint is drawn inside it, so resting
+            // the pointer never asks the list to rebuild its rows.
             content
-                .listRowBackground(tint)
+                .background {
+                    if isHovered && !isSelected {
+                        Tava.shape.fill(Color.primary.opacity(0.06)).padding(.horizontal, -6).padding(.vertical, -3)
+                    }
+                }
+                .listRowBackground(isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
                 .onHover { isHovered = $0 }
         } else {
             content

@@ -268,7 +268,8 @@ struct ExerciseEditor: View {
                         .foregroundStyle(.secondary)
                 }
                 Section("Notes") {
-                    TextField("Sticking, book and page, things to watch", text: $notes, axis: .vertical)
+                    TextField("Notes", text: $notes, prompt: Text("Sticking, book and page, things to watch"), axis: .vertical)
+                        .labelsHidden()
                         .lineLimit(2...6)
                 }
             }
@@ -480,7 +481,7 @@ struct ExerciseDetailView: View {
                     StatTile(title: "Best tempo", value: series.map(\.bpm).max().map { "\($0)" } ?? "–")
                     StatTile(title: "Times", value: "\(entries.count)")
                 }
-                .listRowInsets(EdgeInsets())
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
                 .listRowBackground(Color.clear)
             }
 
@@ -573,6 +574,7 @@ struct ExerciseDetailView: View {
             // A bar of its own, so the button never sits on top of the rows.
             .frame(maxWidth: .infinity)
             .background(Color.tavaCanvas)
+            .overlay(alignment: .top) { Divider() }
             #endif
         }
         .sheet(isPresented: $isEditing) {
@@ -662,6 +664,7 @@ struct BPMChart: View {
         .chartXScale(domain: from...through)
         // Room for the last date label, which otherwise runs off the edge and is cut.
         .chartPlotStyle { $0.padding(.trailing, 28) }
+        .chartXAxis { AxisMarks(preset: .extended) }
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4))
         }

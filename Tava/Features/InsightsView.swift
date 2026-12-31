@@ -89,11 +89,9 @@ struct InsightsView: View {
                             wheel
                             tempoCard(all: all, from: from)
                         }
-                        VStack(spacing: 16) {
-                            factors
-                            categoryCard(Stats.categoryTotals(samples), total: totalSeconds)
-                        }
+                        factors
                     }
+                    categoryCard(Stats.categoryTotals(samples), total: totalSeconds)
                 } else {
                     wheel
                     factors

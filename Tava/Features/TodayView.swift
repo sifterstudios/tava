@@ -33,6 +33,17 @@ struct TodayView: View {
                 .navigationSubtitle(now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
         }
         .navigationTitle("Today")
+        // Declared outside the timeline, whose content is rebuilt every half minute.
+        .navigationDestination(for: Date.self) { day in
+            #if os(macOS)
+            // Keeps the day's card off the toolbar, as the desk's own cards are.
+            DayDetailView(day: day)
+                .padding(.top, 12)
+                .background(Color.tavaCanvas)
+            #else
+            DayDetailView(day: day)
+            #endif
+        }
         .toolbar {
             ToolbarItem(placement: .tavaTrailing) {
                 Button("Metronome", systemImage: "metronome") {
@@ -117,12 +128,6 @@ struct TodayView: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .background(Color.tavaCanvas)
-        .navigationDestination(for: Date.self) { day in
-            // Keeps the day's card off the toolbar, as the desk's own cards are.
-            DayDetailView(day: day)
-                .padding(.top, 12)
-                .background(Color.tavaCanvas)
-        }
         #else
         return DashboardScrollView(widePadding: 24) { wide in
             // Changing the layout keeps the note field and its focus alive during a resize.
@@ -145,7 +150,6 @@ struct TodayView: View {
                 }
             }
         }
-        .navigationDestination(for: Date.self) { DayDetailView(day: $0) }
         #endif
     }
 
@@ -286,6 +290,9 @@ private struct DayTile: View {
     let day: DayTotal
     let today: Date
     let goalSeconds: Double
+    #if os(macOS)
+    @Environment(AppModel.self) private var app
+    #endif
 
     private var isToday: Bool { day.day == today }
     private var isFuture: Bool { day.day > today }
@@ -293,11 +300,22 @@ private struct DayTile: View {
 
     var body: some View {
         let date = day.day.formatted(.dateTime.weekday(.wide).day().month(.wide))
-        NavigationLink(value: day.day) { tile }
+        link
             .buttonStyle(.plain)
             .disabled(isFuture)
             .accessibilityLabel(isToday ? "Today, \(date)" : date)
             .accessibilityValue(practiceDescription)
+    }
+
+    /// On the Mac the window owns the path, so the day is put on it directly. A link here
+    /// stopped answering after going back.
+    @ViewBuilder
+    private var link: some View {
+        #if os(macOS)
+        Button { app.todayPath = [day.day] } label: { tile }
+        #else
+        NavigationLink(value: day.day) { tile }
+        #endif
     }
 
     private var practiceDescription: String {

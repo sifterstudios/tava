@@ -521,6 +521,26 @@ struct ExerciseDetailView: View {
                 .listRowBackground(Color.clear)
             }
 
+            if let pattern = Rudiments.pattern(named: exercise.name) {
+                let latest = entries.first { $0.timingNotes != nil }?.noteTiming
+                TitledSection("Notation") {
+                    VStack(alignment: .leading, spacing: Metric.small) {
+                        NotationView(pattern: pattern, timing: latest)
+                        if let latest, latest.notes.count == pattern.notes.count {
+                            NoteSummary(timing: latest)
+                        }
+                    }
+                    .padding(.vertical, Metric.small)
+                }
+            }
+
+            if let advice = exercise.advice {
+                TitledSection("Next") {
+                    AdvicePanel(advice: advice)
+                        .padding(.vertical, Metric.small)
+                }
+            }
+
             TitledSection("Tempo") {
                 if series.isEmpty {
                     Text("Log a tempo while practising this and the progress shows here.")

@@ -13,7 +13,26 @@ struct ListenPanel: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            if listener.isListening {
+            if listener.isCalibrating {
+                Text("Calibrating")
+                    .sectionLabel()
+                Text("\(min(listener.hitCount, Calibration.hitsNeeded)) of \(Calibration.hitsNeeded)")
+                    .font(.figure(34))
+                    .contentTransition(.numericText(value: Double(listener.hitCount)))
+                Text("One hit on every click, nothing in between. Tava measures how late these headphones play it.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.tavaSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    listener.stop()
+                } label: {
+                    Text("Cancel")
+                        .frame(maxWidth: .infinity, minHeight: Platform.height(32))
+                }
+                .buttonStyle(.actionQuiet)
+                .font(.subheadline.weight(.semibold))
+            } else if listener.isListening {
                 TimingLane(deviations: listener.recent, showDirection: listener.offsetIsReliable)
                     .frame(height: 44)
                 if let result = listener.result {
@@ -38,6 +57,7 @@ struct ListenPanel: View {
                     reading(score: score, spread: spread, offset: entry.timingOffsetMs)
                 }
                 Button {
+                    listener.pattern = Rudiments.pattern(named: entry.exerciseName)
                     Task { await listener.start(with: metronome, report: save) }
                 } label: {
                     Label(entry.timingScore == nil ? "Listen to my timing" : "Listen again", systemImage: "ear")
@@ -52,14 +72,55 @@ struct ListenPanel: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                calibration
             }
         }
+        .onAppear { listener.refreshCalibration() }
         // A take belongs to one exercise, and to a session that is on screen.
         .onChange(of: entry.id) { listener.stop() }
         .onChange(of: phase) {
             if phase == .background { listener.stop() }
         }
         .onDisappear { listener.stop() }
+    }
+
+    /// The zero for ahead and behind: measured once for each pair of headphones.
+    private var calibration: some View {
+        VStack(spacing: Metric.tight) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(listener.calibrationMs.map { "Headphones calibrated, \(Int($0.rounded())) ms" } ?? "Headphones not calibrated")
+                    .font(.footnote)
+                    .foregroundStyle(Color.tavaSecondary)
+                Spacer(minLength: Metric.small)
+                if listener.calibrationMs != nil {
+                    Button("Forget") { listener.clearCalibration() }
+                        .buttonStyle(.plain)
+                        .font(.footnote.weight(.semibold))
+                        .frame(minHeight: Platform.minimumTarget)
+                }
+                Button(listener.calibrationMs == nil ? "Calibrate" : "Redo") {
+                    Task { await listener.calibrate(with: metronome) }
+                }
+                .buttonStyle(.plain)
+                .font(.footnote.weight(.semibold))
+                .frame(minHeight: Platform.minimumTarget)
+            }
+            if let succeeded = listener.calibrationSucceeded {
+                Text(succeeded
+                    ? "Calibrated. Ahead and behind are now measured from where you hear the click."
+                    : "Too uneven to use. Play one clean hit on every click and try again.")
+                    .font(.footnote)
+                    .foregroundStyle(succeeded ? Color.tavaSecondary : Color.tavaLive)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if listener.calibrationMs == nil {
+                Text("Wireless headphones play the click late. Calibrate once and Tava can tell ahead from behind on every note.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.tavaSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private func reading(score: Int, spread: Double, offset: Double?) -> some View {
@@ -86,8 +147,10 @@ struct ListenPanel: View {
     /// The listener keeps the entry it started with, so a take that ends because the
     /// exercise changed is still saved to the right one.
     private var save: (TimingResult, Bool) -> Void {
-        { [entry, context] result, offsetIsReliable in
+        { [entry, context, listener] result, offsetIsReliable in
             guard entry.modelContext != nil, !entry.isDeleted else { return }
+            // Without a trusted zero the notes would all be marked late by the headphones.
+            entry.noteTiming = offsetIsReliable ? listener.notes : listener.notes?.centred
             entry.timingScore = result.score
             entry.timingSpreadMs = result.spreadMs
             entry.timingOffsetMs = offsetIsReliable ? result.offsetMs : nil

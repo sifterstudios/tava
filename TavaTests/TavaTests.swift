@@ -2798,3 +2798,230 @@ struct TimingTests {
         #expect(series.map(\.bpm) == [72, 80])
     }
 }
+
+@MainActor
+struct NotationTests {
+    /// A drummer playing the pattern round and round, each note `late(note)` ms off.
+    private func play(
+        _ pattern: RhythmPattern, times: Int, bpm: Double = 120, from beat: Double = 0, at seconds: Double = 50,
+        late: (RhythmNote) -> Double = { _ in 0 }
+    ) -> [TimingHit] {
+        let msPerBeat = 60_000 / bpm
+        return (0..<times).flatMap { cycle in
+            pattern.notes.map { note in
+                let position = beat + Double(cycle) * pattern.length + note.start
+                let off = late(note)
+                return TimingHit(
+                    beat: position.truncatingRemainder(dividingBy: 4) + off / msPerBeat, msPerBeat: msPerBeat,
+                    hostSeconds: seconds + (position * msPerBeat + off) / 1000)
+            }
+        }
+    }
+
+    @Test func everyRudimentHasAWrittenRhythm() throws {
+        #expect(Rudiments.all.count == 40)
+        for rudiment in Rudiments.all {
+            let pattern = try #require(Rudiments.pattern(for: rudiment), "\(rudiment.name)")
+            #expect(pattern.notes.count > 1, "\(rudiment.name)")
+            // Every rudiment fills whole groups, so it can go round against a click.
+            let groups = pattern.length / pattern.group
+            #expect(abs(groups - groups.rounded()) < 0.001, "\(rudiment.name) is \(pattern.length) beats")
+            #expect(pattern.notes.allSatisfy { $0.duration > 0 })
+        }
+    }
+
+    @Test func stickingsBecomeHandsGraceNotesAndBuzzes() throws {
+        let flam = try #require(Rudiments.pattern(named: "Flam tap"))
+        #expect(flam.notes.map(\.hand) == [.right, .right, .left, .left])
+        #expect(flam.notes.map(\.graces) == [1, 0, 1, 0])
+        #expect(flam.notes.map(\.isAccent) == [true, false, true, false])
+        let drag = try #require(Rudiments.pattern(named: "Single drag tap"))
+        #expect(drag.notes.map(\.graces) == [2, 0, 2, 0])
+        #expect(try #require(Rudiments.pattern(named: "Multiple bounce roll")).notes.allSatisfy(\.isBuzz))
+        // The starter set's own name for a rudiment finds the same rhythm.
+        #expect(Rudiments.pattern(named: " paradiddle ") == Rudiments.pattern(named: "Single paradiddle"))
+        #expect(Rudiments.pattern(named: "Blast beat") == nil)
+        #expect(RhythmPattern(sticking: "R L", values: [0.25]) == nil)
+        #expect(RhythmPattern.values("s*2 e 0.75 t") == [0.25, 0.25, 0.5, 0.75, 1.0 / 3])
+    }
+
+    @Test func aTrailingLeftHandShowsOnEveryLeftNote() throws {
+        let pattern = try #require(Rudiments.pattern(named: "Single paradiddle"))
+        let hits = play(pattern, times: 8) { $0.hand == .left ? 15 : -2 }
+        let timing = try #require(NoteTiming.analyse(hits, pattern: pattern))
+        #expect(timing.cycles == 8)
+        #expect(timing.notes.map(\.hits) == Array(repeating: 8, count: 8))
+        for (note, result) in zip(pattern.notes, timing.notes) {
+            #expect(abs(try #require(result.offsetMs) - (note.hand == .left ? 15 : -2)) < 0.01)
+        }
+        #expect(abs(try #require(timing.leftBehindRightMs) - 17) < 0.01)
+        #expect(timing.worst()?.offsetMs.map { Int($0.rounded()) } == 15)
+        let centred = timing.centred
+        #expect(abs(try #require(centred.leftBehindRightMs) - 17) < 0.01)
+        #expect(abs(try #require(centred.rightMs) + 8.5) < 0.01)
+    }
+
+    @Test func thePatternStartsWhereTheDrummerStarts() throws {
+        // Three beats into the bar, the first note late: it is still note one.
+        let pattern = try #require(Rudiments.pattern(named: "Double paradiddle"))
+        let hits = play(pattern, times: 6, bpm: 96, from: 3) { $0.id == 0 ? 20 : 0 }
+        let timing = try #require(NoteTiming.analyse(hits, pattern: pattern))
+        #expect(abs(try #require(timing.notes[0].offsetMs) - 20) < 0.01)
+        #expect(timing.notes.dropFirst().allSatisfy { abs($0.offsetMs ?? 99) < 0.01 })
+    }
+
+    @Test func rollsAndTripletsKeepTheirNotesApart() throws {
+        for name in ["Five stroke roll", "Seventeen stroke roll", "Single ratamacue", "Flam accent", "Flam drag"] {
+            let pattern = try #require(Rudiments.pattern(named: name))
+            let timing = try #require(NoteTiming.analyse(play(pattern, times: 5, bpm: 80) { _ in 6 }, pattern: pattern))
+            #expect(timing.notes.allSatisfy { abs(($0.offsetMs ?? 99) - 6) < 0.01 }, "\(name)")
+        }
+    }
+
+    @Test func aHitBetweenTwoNotesBelongsToNeither() throws {
+        let pattern = try #require(Rudiments.pattern(named: "Single stroke roll"))
+        var hits = play(pattern, times: 4)
+        // Half-way between two sixteenths at 120 BPM.
+        hits.append(TimingHit(beat: 0.125, msPerBeat: 500, hostSeconds: 50 + 0.0625))
+        let timing = try #require(NoteTiming.analyse(hits, pattern: pattern))
+        #expect(timing.notes.map(\.hits).reduce(0, +) == 32)
+    }
+
+    @Test func onlyTheStretchAtThePresentTempoIsRead() throws {
+        let pattern = try #require(Rudiments.pattern(named: "Single paradiddle"))
+        let slow = play(pattern, times: 4, bpm: 100) { _ in 30 }
+        let fast = play(pattern, times: 4, bpm: 120, at: 80) { _ in -5 }
+        let timing = try #require(NoteTiming.analyse(slow + fast, pattern: pattern))
+        #expect(timing.notes.allSatisfy { abs(($0.offsetMs ?? 99) + 5) < 0.01 })
+        #expect(timing.cycles == 4)
+        // Without clock times there is no telling which note a hit was.
+        #expect(NoteTiming.analyse((0..<32).map { TimingHit(beat: Double($0 % 16) / 4, msPerBeat: 500) }, pattern: pattern) == nil)
+        // Two hits on a note are too few to say where it sits.
+        #expect(NoteTiming.analyse(play(pattern, times: 2), pattern: pattern) == nil)
+    }
+
+    @Test func theListenerReadsATakeAgainstItsPattern() throws {
+        let listener = Listener(simulated: true)
+        let pattern = try #require(Rudiments.pattern(named: "Single paradiddle"))
+        listener.pattern = pattern
+        for hit in play(pattern, times: 6, late: { $0.hand == .left ? 12 : 0 }) { listener.add(hit) }
+        let timing = try #require(listener.notes)
+        #expect(abs(try #require(timing.leftBehindRightMs) - 12) < 0.01)
+    }
+
+    @Test func aCalibrationIsKeptOnlyWhenItIsCleanAndPlausible() throws {
+        let name = "calibration-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(Calibration.correction(for: "pods", in: defaults) == nil)
+        #expect(!Calibration.store(offsetMs: 60, spreadMs: 8, hits: 12, previous: 0, route: "pods", in: defaults))
+        #expect(!Calibration.store(offsetMs: 60, spreadMs: 30, hits: 24, previous: 0, route: "pods", in: defaults))
+        #expect(!Calibration.store(offsetMs: 280, spreadMs: 8, hits: 24, previous: 0, route: "pods", in: defaults))
+        #expect(Calibration.correction(for: "pods", in: defaults) == nil)
+        #expect(Calibration.store(offsetMs: 60, spreadMs: 8, hits: 24, previous: 0, route: "pods", in: defaults))
+        #expect(Calibration.correction(for: "pods", in: defaults) == 60)
+        // A second calibration measures what the first left over.
+        #expect(Calibration.store(offsetMs: -5, spreadMs: 8, hits: 24, previous: 60, route: "pods", in: defaults))
+        #expect(Calibration.correction(for: "pods", in: defaults) == 55)
+        #expect(Calibration.correction(for: "wired", in: defaults) == nil)
+        Calibration.clear(route: "pods", in: defaults)
+        #expect(Calibration.correction(for: "pods", in: defaults) == nil)
+    }
+
+    @Test func aLongDelayIsMeasuredWholeWhenOneHitGoesWithEachClick() throws {
+        // 180 ms late at 100 BPM is past a sixteenth, which is 150 ms.
+        let hits = (0..<24).map { TimingHit(beat: Double($0 % 4) + 180.0 / 600, msPerBeat: 600) }
+        #expect(abs(try #require(Timing.analyse(hits, notesPerBeat: 1)).offsetMs - 180) < 0.01)
+        #expect(abs(try #require(Timing.analyse(hits)).offsetMs - 30) < 0.01)
+    }
+
+    @Test func theNoteReadingSurvivesAnExport() throws {
+        let timing = NoteTiming(
+            notes: [NoteResult(note: 0, hits: 9, offsetMs: -4), NoteResult(note: 1, hits: 2, offsetMs: nil)],
+            rightMs: -4, leftMs: nil, cycles: 9)
+        let decoded = try JSONDecoder().decode(NoteTiming.self, from: JSONEncoder().encode(timing))
+        #expect(decoded == timing)
+    }
+}
+
+@MainActor
+struct AdviceTests {
+    private func take(_ day: Int, bpm: Int = 120, score: Int, offset: Double? = nil, lag: Double? = nil) -> Take {
+        let notes = lag.map { NoteTiming(notes: [], rightMs: 0, leftMs: $0, cycles: 10) }
+        return Take(start: date(day), bpm: bpm, score: score, offsetMs: offset, notes: notes)
+    }
+
+    @Test func threeTightTakesInARowMoveTheTempoUp() throws {
+        let advice = try #require(Coach.advice([take(1, score: 82), take(2, score: 90), take(3, score: 85)], target: 160))
+        #expect(advice.move == .raise)
+        #expect(advice.bpm == 124)
+        #expect(advice.reason == "3 tight takes in a row at 120. Time to move up.")
+        // Never past the target.
+        let near = try #require(Coach.advice((1...3).map { take($0, bpm: 158, score: 90) }, target: 160))
+        #expect(near.bpm == 160)
+    }
+
+    @Test func aLooseTakeInBetweenStartsTheCountAgain() throws {
+        let advice = try #require(
+            Coach.advice([take(1, score: 90), take(2, score: 90), take(3, score: 70), take(4, score: 88)], target: 160))
+        #expect(advice.move == .hold)
+        #expect(advice.bpm == 120)
+        #expect(advice.reason == "1 of 3 tight takes at 120. 2 more and you move up.")
+        let none = try #require(Coach.advice([take(1, score: 60)], target: nil))
+        #expect(none.reason == "Stay at 120 until 3 takes in a row score 80 or more.")
+    }
+
+    @Test func tightTakesAtAnotherTempoDoNotCount() throws {
+        let advice = try #require(
+            Coach.advice([take(1, bpm: 116, score: 90), take(2, bpm: 116, score: 90), take(3, score: 90)], target: nil))
+        #expect(advice.move == .hold)
+    }
+
+    @Test func twoLooseTakesInARowDropTheTempo() throws {
+        let advice = try #require(Coach.advice([take(1, score: 90), take(2, score: 50), take(3, score: 40)], target: 160))
+        #expect(advice.move == .lower)
+        #expect(advice.bpm == 112)
+        #expect(advice.reason == "Two loose takes in a row at 120. Get it even at 112 first.")
+        // One bad take is not a reason to slow down.
+        #expect(Coach.advice([take(1, score: 90), take(2, score: 40)], target: 160)?.move == .hold)
+    }
+
+    @Test func tightAtTheTargetSaysSo() throws {
+        let advice = try #require(Coach.advice((1...3).map { take($0, bpm: 160, score: 90) }, target: 160))
+        #expect(advice.move == .atTarget)
+        #expect(advice.bpm == 160)
+        #expect(Coach.advice([], target: 160) == nil)
+    }
+
+    @Test func aHandThatTrailsTwiceIsTheThingToWorkOn() throws {
+        let advice = try #require(Coach.advice([take(1, score: 70, lag: 14), take(2, score: 72, lag: 10)], target: nil))
+        #expect(advice.focus == "Your left hand lands 12 ms after your right. Start the pattern with the left for a few minutes.")
+        let right = try #require(Coach.advice([take(1, score: 70, lag: -9), take(2, score: 72, lag: -11)], target: nil))
+        #expect(right.focus?.hasPrefix("Your right hand lands 10 ms after your left.") == true)
+        // Once is chance, and so is a small or changing difference.
+        #expect(Coach.advice([take(1, score: 70), take(2, score: 72, lag: 14)], target: nil)?.focus == nil)
+        #expect(Coach.advice([take(1, score: 70, lag: -14), take(2, score: 72, lag: 14)], target: nil)?.focus == nil)
+        #expect(Coach.advice([take(1, score: 70, lag: 5), take(2, score: 72, lag: 14)], target: nil)?.focus == nil)
+    }
+
+    @Test func aNoteThatIsOutTwiceIsNamed() throws {
+        let pattern = try #require(Rudiments.pattern(named: "Single paradiddle"))
+        func read(_ third: Double) -> NoteTiming {
+            NoteTiming(
+                notes: pattern.notes.map { NoteResult(note: $0.id, hits: 9, offsetMs: $0.id == 3 ? third : 1) },
+                rightMs: 3, leftMs: 1, cycles: 9)
+        }
+        let takes = [18.0, 22].enumerated().map {
+            Take(start: date($0.offset + 1), bpm: 120, score: 70, offsetMs: 2, notes: read($0.element))
+        }
+        #expect(Coach.advice(takes, target: nil, pattern: pattern)?.focus
+            == "Note 4 of 8, a right, comes 22 ms late. Play it alone with the note before it.")
+    }
+
+    @Test func sittingAheadOfTheClickTwiceIsSaid() throws {
+        let ahead = try #require(Coach.advice([take(1, score: 70, offset: -16), take(2, score: 70, offset: -14)], target: nil))
+        #expect(ahead.focus == "You sit 15 ms ahead of the click. Let it lead and lay back on it.")
+        #expect(Coach.advice([take(1, score: 70, offset: -16), take(2, score: 70, offset: 14)], target: nil)?.focus == nil)
+        #expect(Coach.advice([take(1, score: 70, offset: -16), take(2, score: 70)], target: nil)?.focus == nil)
+    }
+}

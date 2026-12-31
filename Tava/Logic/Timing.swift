@@ -131,9 +131,10 @@ enum Timing {
     }
 
     /// `triplets` says the click is counting triplets, so that is what is being played.
-    static func analyse(_ hits: [TimingHit], triplets: Bool = false) -> TimingResult? {
+    /// `notesPerBeat` fixes the grid instead, for a take where what is played is known.
+    static func analyse(_ hits: [TimingHit], triplets: Bool = false, notesPerBeat: Int? = nil) -> TimingResult? {
         guard hits.count >= minimumHits else { return nil }
-        let grid = grid(for: hits, triplets: triplets)
+        let grid = notesPerBeat ?? grid(for: hits, triplets: triplets)
         let centre: Double
         if let slowest = hits.map(\.msPerBeat).max(), hits.contains(where: { $0.msPerBeat != slowest }) {
             centre = rampCentre(hits, grid: grid, slowestCell: slowest / Double(grid))

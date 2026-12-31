@@ -22,6 +22,17 @@ final class Exercise {
     @Relationship(deleteRule: .cascade, inverse: \RoutineStep.exercise)
     var routineSteps: [RoutineStep]? = []
 
+    /// The latest takes Tava listened to, newest first. A handful is all the coach reads.
+    @MainActor var recentTakes: [Take] {
+        (entries ?? []).filter { $0.timingScore != nil && $0.bpm != nil }
+            .sorted { $0.startedAt > $1.startedAt }.prefix(6).compactMap(\.take)
+    }
+
+    /// What to play next, from those takes.
+    @MainActor var advice: Advice? {
+        Coach.advice(recentTakes, target: targetBPM, pattern: Rudiments.pattern(named: name))
+    }
+
     init(name: String, category: ExerciseCategory, targetBPM: Int? = nil, notes: String = "") {
         self.name = name
         self.categoryRaw = category.rawValue
@@ -105,6 +116,8 @@ final class PracticeEntry {
     /// How much the hits scattered around that average, in milliseconds.
     var timingSpreadMs: Double?
     var timingHits: Int?
+    /// The take read against the exercise's notation, note by note, as JSON.
+    var timingNotes: Data?
 
     init(exercise: Exercise?, name: String, category: ExerciseCategory, startedAt: Date = .now) {
         self.exercise = exercise
@@ -121,6 +134,18 @@ final class PracticeEntry {
 
     func elapsed(at now: Date) -> TimeInterval {
         accumulated + (resumedAt.map { max(0, now.timeIntervalSince($0)) } ?? 0)
+    }
+
+    /// The stored note-by-note reading of the latest take.
+    @MainActor var noteTiming: NoteTiming? {
+        get { timingNotes.flatMap { try? JSONDecoder().decode(NoteTiming.self, from: $0) } }
+        set { timingNotes = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
+
+    /// The take as the coach reads it. Nil when Tava did not listen to this entry.
+    @MainActor var take: Take? {
+        guard let timingScore, let bpm else { return nil }
+        return Take(start: startedAt, bpm: bpm, score: timingScore, offsetMs: timingOffsetMs, notes: noteTiming)
     }
 
     func sample(at now: Date) -> EntrySample {

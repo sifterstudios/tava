@@ -70,6 +70,22 @@ enum DemoData {
                     entry.timingSpreadMs = Double(100 - (entry.timingScore ?? 0)) * 0.4
                     entry.timingOffsetMs = Double(Int.random(in: -12...4, using: &random))
                     entry.timingHits = Int.random(in: 200...900, using: &random)
+                    if let pattern = Rudiments.pattern(named: exercise.name) {
+                        // A left hand that trails, less so as the weeks go by.
+                        let lag = 6 + 12 * Double(offset) / 75
+                        let notes = pattern.notes.map { note in
+                            NoteResult(
+                                note: note.id, hits: 40,
+                                offsetMs: (entry.timingOffsetMs ?? 0) + (note.hand == .left ? lag : 0)
+                                    + Double(Int.random(in: -3...3, using: &random)))
+                        }
+                        func hand(_ hand: Hand) -> Double? {
+                            let own = zip(pattern.notes, notes).compactMap { $0.hand == hand ? $1.offsetMs : nil }
+                            return own.isEmpty ? nil : own.reduce(0, +) / Double(own.count)
+                        }
+                        entry.noteTiming = NoteTiming(
+                            notes: notes, rightMs: hand(.right), leftMs: hand(.left), cycles: 40)
+                    }
                 }
                 entry.rating = min(5, max(1, mood + rested - 1 + Int.random(in: 0...1, using: &random)))
                 context.insert(entry)

@@ -414,7 +414,7 @@ private struct CurrentEntryPanel: View {
             : AnyLayout(VStackLayout(spacing: Metric.large))
         layout {
             clock
-            Panel(ruled: !isWide) { tempo }
+            Panel(ruled: !isWide) { VStack(spacing: 14) { tempo } }
         }
     }
 
@@ -569,12 +569,24 @@ private struct CurrentEntryPanel: View {
                 }
                 .font(.subheadline.weight(.semibold))
                 trainerRow(bpm: bpm)
+                if Rudiments.pattern(named: entry.exerciseName) != nil {
+                    Rule()
+                    NotationPanel(name: entry.exerciseName, stored: entry.noteTiming)
+                }
+                if let advice = entry.exercise?.advice {
+                    Rule()
+                    AdvicePanel(advice: advice, current: bpm, apply: setBPM)
+                }
                 if Listener.isAvailable {
                     Rule()
                     ListenPanel(entry: entry)
                 }
             }
         } else {
+            if Rudiments.pattern(named: entry.exerciseName) != nil {
+                NotationPanel(name: entry.exerciseName, stored: entry.noteTiming)
+                Rule()
+            }
             Button {
                 setBPM(PracticeStore.startingTempo(target: entry.exercise?.targetBPM) ?? metronome.bpm)
             } label: {

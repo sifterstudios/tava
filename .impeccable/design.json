@@ -710,7 +710,7 @@
       {
         "name": "readable",
         "value": "720pt",
-        "purpose": "Maximum width of a list or detail column (readableWidth)."
+        "purpose": "Maximum width of a list, detail column or full-screen exercise chooser."
       },
       {
         "name": "dashboard-max",
@@ -896,7 +896,7 @@
       },
       {
         "name": "The In Place Rule",
-        "body": "Nothing opens in a sheet, a popover or an alert. An editor unfolds under its row, a new item is named at the top of its list, a choice that needs a list is a screen to go into and come back from, and deletion is confirmed in the row. The one cover in the app is the running session on iPhone and iPad, because at the kit it should be the only thing there. On the Mac the session and its summary take the middle of the Today window. The system's own menus, pickers and date pickers are left as they are.",
+        "body": "Nothing opens in a sheet, a popover or an alert. An editor unfolds under its row. A new exercise is named at the top of its list. The exercise chooser replaces the session controls or routine editor until a choice or Cancel brings them back. Editors confirm deletion in the row. The one cover in the app is the running session on iPhone and iPad, because at the kit it should be the only thing there. On the Mac the session and its summary take the middle of the Today window. The system's own menus, pickers and date pickers are left as they are.",
         "section": "components"
       },
       {

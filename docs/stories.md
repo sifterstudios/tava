@@ -19,10 +19,12 @@ working on, and not touch the phone again until I change exercise.
 - I can change the tempo with plus and minus, by holding either, or by tapping the beat.
 - "Start click" plays a metronome at that tempo. It keeps playing with the screen locked and
   mixes with music from another app.
-- "Next" lets me pick the next exercise. The one I was on is saved with its time and tempo.
+- In free practice, "Next" pauses the exercise while I choose. The click can keep playing,
+  but the trainer holds the tempo I reached. "Cancel" resumes only a clock that was running.
+  Choosing another exercise or finishing saves the time I played, excluding the gap.
 - The screen stays on during a session.
-- If I leave the session screen, or the app is closed, the clock keeps counting. A bar above
-  the tab bar shows what is running and takes me back.
+- If I leave the session screen or close the app, a running clock keeps counting and a
+  paused one stays paused. The session bar shows the state and takes me back.
 - "Finish" ends the session. Anything under five seconds is dropped as a mistake.
 
 ## S2. Check in on the day in a few seconds
@@ -320,7 +322,8 @@ session on iPhone and iPad, because at the kit it should be the only thing there
   and it starts. There is no separate form for a new exercise.
 - In the Library, "New exercise" puts a name field at the top of the list. An exercise's
   name, skill area, target tempo and notes are edited on its own screen after "Edit".
-- Adding an exercise to a routine opens the exercise list as a screen I come back from.
+- The exercise list takes the routine editor's place while I add a step. Picking an
+  exercise or pressing Cancel brings the editor back.
 - On an exercise or routine screen I can confirm or cancel deletion in place.
 - When I finish, the session screen turns into its summary: the time, each exercise with
   its tempo, timing and any new best. "Done" leaves it. On the Mac the summary takes the

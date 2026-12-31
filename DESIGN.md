@@ -283,7 +283,7 @@ Control sizes that differ by platform come from `Platform`, not from a view:
 Page shells:
 - **Dashboards** (Today on iPhone and iPad, Insights): `DashboardScrollView`. Content is at most 1100 wide and centred. It goes to two columns when the size class is regular and the width is at least 720 (scaled with text size). The top scroll edge is hard on iOS, because solid ink charts ghost through a soft edge.
 - **Lists and detail screens** (Journal, Library, a day, an exercise, a routine): `PanelList` with `.readableWidth()`, a centred column of at most 720.
-- **Session**: a centred column of at most 640, or 1100 in two columns (clock left, tempo right, 24 apart) on a wide screen. The summary is 640.
+- **Session**: a centred column of at most 640, or 1100 in two columns (clock left, tempo right, 24 apart) on a wide screen. The summary is 640. The exercise chooser in the session cover or routine editor is at most 720 wide.
 - **Metronome**: a centred column of at most 560.
 - **Today on the Mac**: a desk of three columns, each scrolling on its own: the week, suggestions and routines (250 to 320), the session in the middle ruled off by vertical hairlines (at least 420, takes spare width), the check-in and today's entries (240 to 300). The main window is at least 1280 by 700.
 - **Journal and Library on the Mac**: `TwoPane`, a 360 list beside the selected item, with the item's name as a `title2` bold heading above a 720 column.
@@ -337,23 +337,23 @@ There are four, and no fifth.
 ### The five-step bar
 - **`LevelPicker(level:title:label:)`**: five steps on one bar, filled in ink up to the chosen one and `tavaMark` beyond it. Each step is a 6 pt bar (10 pt when chosen) with a word under it in monospaced `caption2`, bold and ink when chosen. Each step is at least 56 high (44 on the Mac). Tapping the chosen step clears it. At accessibility text sizes the steps stack. It gives selection feedback on iOS.
 - **`LevelGlyph(level:)`**: a chosen step shown small beside other figures: five 4 by 10 bars, 2 apart, ink up to the level and `tavaMark` beyond.
-- In a Journal row the day's mood is drawn as a signal strength: five 3 pt bars rising in height, ink up to the level and `tavaRule` beyond.
+- A Journal row uses the same `LevelGlyph` for mood. VoiceOver reads the mood label for the chosen level.
 
 **The Five Steps Rule.** `LevelPicker` is the only rating and mood control. How the day felt uses `Mood.title` (Rough, Low, Okay, Good, Great); how an exercise went uses `Rating.title` (Rough, Shaky, Okay, Solid, Tight). There are no stars for rating, no faces and no sliders.
 
 ### In-place editing
 - **`FieldRow(label:)`**: one line of an editor: what it is on the left, its control on the right, at least 44 high (30 on the Mac). At accessibility text sizes the control goes under the label.
 - **`ValueStepper`**: minus, the value in monospaced `body` (at least 64 wide), plus. The same control on every platform, so an editor in a list row looks the same under a finger and a pointer. Holding a button repeats. It falls back to the value above the buttons when narrow, and is one adjustable element to VoiceOver. A value that can be absent shows an "Add ..." quiet button instead, and an icon button with `xmark` to remove it.
-- **Field well**: a text field in an editor is `.textFieldStyle(.plain)` with 8 pt padding on `tavaWell` in `Surface.well`. A field that is a row's own value (a name, the day's note) stays plain with no well.
-- **`EntryRows(entries:now:)`**: the entries of a day or a session as rows. A finished entry opens under its own row when chosen, one at a time, with a rule between entries.
+- The **field well** uses `.fieldWell(focused:)` with 8 pt padding on `tavaWell` in `Surface.well`. Tapping anywhere in the well focuses the field. A field that is a row's own value (a name, the day's note) stays plain with no well.
+- **`EntryRows(entries:now:)`**: the entries of a day on Today and in the Journal, oldest first. A finished entry opens under its own row when chosen, one at a time, with a rule between entries.
 - **`EntryEditFields(entry:onClose:)`**: the editor of a finished entry: When, Time, Tempo, the measured timing if any, "How did it go?" with a `LevelPicker`, a note in a well, then Delete entry and Done as quiet buttons. Each change is saved as it is made.
 - **`LogPracticeFields(day:onClose:)`**: the row that logs practice after the fact, unfolded where it sits in the day: Exercise, When, Time, Tempo, the `LevelPicker`, then Cancel (quiet) and Log it (main).
 - **`ExerciseFields(exercise:)`**: an exercise's name, skill area, target tempo and notes, shown at the top of its own screen after Edit.
-- **`NewExerciseRow(name:onCreate:)`**: adds an exercise from a name alone: the skill-area picker and a quiet "Add" button. The picker's search field doubles as the name field.
+- **`NewExerciseRow(name:showsName:onCreate:)`**: adds an exercise from a name alone: the skill-area picker and a quiet "Add" button. The picker's search field doubles as the name field.
 - **`ConfirmDeleteRow`**: deletion asks its second question in the same row, with Cancel and the destructive action as quiet buttons.
 - **`StepperField`** (Settings only): the system stepper with its name and value; in a Mac column form the name is the label.
 
-**The In Place Rule.** Nothing opens in a sheet, a popover or an alert. An editor unfolds under its row, a new item is named at the top of its list, a choice that needs a list is a screen to go into and come back from, and deletion is confirmed in the row. The one cover in the app is the running session on iPhone and iPad, because at the kit it should be the only thing there. On the Mac the session and its summary take the middle of the Today window. The system's own menus, pickers and date pickers are left as they are.
+**The In Place Rule.** Nothing opens in a sheet, a popover or an alert. An editor unfolds under its row. A new exercise is named at the top of its list. The exercise chooser replaces the session controls or routine editor until a choice or Cancel brings them back. Editors confirm deletion in the row. The one cover in the app is the running session on iPhone and iPad, because at the kit it should be the only thing there. On the Mac the session and its summary take the middle of the Today window. The system's own menus, pickers and date pickers are left as they are.
 
 ### The pulse plot (signature)
 - **`PulseLine(values:)`**: a `Shape`. Values are amplitudes from 0 to 1, evenly spaced. The line sits on a baseline 1 pt above the bottom and rises where a value is above zero.
@@ -373,12 +373,12 @@ There are four, and no fifth.
 - **`TimingLabel`**: `waveform.path` and the score in ink, in a row of facts.
 
 ### Navigation and platform
-- **Tabs**: a system `TabView` with `.sidebarAdaptable`: a tab bar on iPhone, a sidebar on iPad and Mac. Titles, toolbars, back buttons, search, swipe actions, menus, segmented pickers, sliders, steppers and switches are drawn by the platform. Pulse adds only the ink tint and the live colour for a switch that is on.
+- **Tabs**: a system `TabView` with `.sidebarAdaptable`: a tab bar on iPhone, a sidebar on iPad and Mac. The platform draws titles, toolbars, back buttons, search, swipe actions, menus, segmented pickers, sliders, Settings steppers and switches. Routine minutes and the trainer target use `ValueStepper`. Pulse adds only the ink tint and the live colour for a switch that is on.
 - **The Mac sidebar is deliberately unstyled.** `tavaStyle(sidebar: true)` sets the window's ground and toolbar background and leaves the sidebar to the system. Ink forced onto it would make the selected item's label vanish into its own highlight. Each tab's content takes `tavaContentStyle()` and the plain list style for itself.
 - **Mac windows**: Settings is the system's column form (`SettingsForm`, `Form` with `.formStyle(.columns)`), with `formHeading()` headers. The metronome is its own window. On iPhone and iPad both are screens pushed from Today.
 - **Rows that select**: `PaneLink` pushes on iPhone and iPad and selects into the detail pane on the Mac.
 - **Hover** (Mac only): `hoverRow(isSelected:)` for a row in a list and `hoverPanelRow()` for a tappable row in a panel. Both draw the 10 % ink well inside the row, so pointer movement never changes the list's own row background.
-- **Session bar**: while a session runs, a bar above the tab bar (along the bottom of the window on the Mac) shows the live recording dot, the exercise name and the clock, and reopens the session.
+- Tap the **session bar** above the tabs or along the bottom of the Mac window to reopen the session. It shows the exercise name, total played time and a live dot or pause symbol. In free practice, Next pauses the clock while the chooser is open.
 - **Empty states**: the system's `ContentUnavailableView`, on the ground.
 
 ### Accessibility the code enforces

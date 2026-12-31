@@ -980,6 +980,24 @@ struct MetronomeTests {
     }
     #endif
 
+    @Test func emptyOutputDescriptionsPauseHitsWithoutEndingAWiredTake() async throws {
+        let click = try OfflineClick()
+        defer { click.metronome.stop() }
+        let listener = Listener(simulated: true)
+        await listener.start(with: click.metronome)
+        let now = ContinuousClock.now
+        let wired = Listener.Output.headphones("demo", wireless: false)
+        #expect(listener.checkRoute(wired, now: now))
+        #expect(!listener.checkRoute(.unsettled, now: now))
+        #expect(!listener.checkRoute(.unsettled, now: now + .milliseconds(250)))
+        #expect(listener.isListening && listener.problem == nil)
+        #expect(listener.checkRoute(wired, now: now + .milliseconds(300)))
+        #expect(!listener.checkRoute(.unsettled, now: now + .seconds(1)))
+        #expect(listener.isListening)
+        #expect(!listener.checkRoute(.unsettled, now: now + .milliseconds(1500)))
+        #expect(!listener.isListening && listener.problem == .needsHeadphones)
+    }
+
     @Test func calibrationDoesNotReportATakeOrKeepCancelledHits() async throws {
         let click = try OfflineClick()
         let m = click.metronome
@@ -1021,12 +1039,12 @@ struct MetronomeTests {
         #expect(listener.calibrationSucceeded == false && listener.calibrationMs == nil)
         await listener.calibrate(with: m)
         play(23, offset: 10)
-        #expect(!listener.checkRoute("another wireless pair"))
+        #expect(!listener.checkRoute(.headphones("another wireless pair", wireless: true)))
         #expect(!listener.isListening && !listener.isCalibrating && listener.result == nil)
         #expect(listener.calibrationMs == nil && listener.hitCount == 0)
         await listener.start(with: m, report: { result, _ in reports.append(result.hits) })
         play(17, offset: 0)
-        #expect(!listener.checkRoute(nil))
+        #expect(!listener.checkRoute(.speaker))
         #expect(listener.problem == .needsHeadphones)
         #expect(reports == [19, 17])
         m.setBPM(200)

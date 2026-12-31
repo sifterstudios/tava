@@ -14,6 +14,17 @@ final class Listener {
         case calibrationTempo
     }
 
+    /// iOS can briefly publish an empty output list during a route transition.
+    enum Output: Equatable {
+        case unsettled, speaker
+        case headphones(String, wireless: Bool)
+
+        var key: String? {
+            if case .headphones(let key, _) = self { return key }
+            return nil
+        }
+    }
+
     private(set) var isListening = false
     private(set) var problem: Problem?
     /// The take so far. Nil until there are enough hits to say anything.
@@ -39,6 +50,7 @@ final class Listener {
     @ObservationIgnored private var anchor: TimingHit?
     /// The headphones the take goes through, as the calibration knows them.
     @ObservationIgnored private var route = "none"
+    @ObservationIgnored private var missingSince: ContinuousClock.Instant?
     /// What the calibration says the click lags by on these headphones, in milliseconds.
     @ObservationIgnored private var correctionMs = 0.0
 
@@ -125,7 +137,9 @@ final class Listener {
             problem = .microphoneDenied
             return
         }
-        guard Self.headphones() != nil else {
+        let before = await settledOutput()
+        guard pendingStart == request, !Task.isCancelled else { return }
+        guard before.key != nil else {
             problem = .needsHeadphones
             return
         }
@@ -135,12 +149,19 @@ final class Listener {
             return
         }
         // Switching categories can change the route, particularly on Bluetooth.
-        guard let wireless = Self.headphones() else {
+        let schedule = metronome.scheduleCount
+        let output = await settledOutput()
+        guard pendingStart == request, !Task.isCancelled else {
+            // A replacement take starts its own schedule. Only undo ours.
+            if metronome.scheduleCount == schedule { metronome.restartForPlaybackOnly() }
+            return
+        }
+        guard case .headphones(let key, let wireless) = output else {
             metronome.restartForPlaybackOnly()
             problem = .needsHeadphones
             return
         }
-        route = Self.routeName()
+        route = key
         let known = Calibration.correction(for: route, in: defaults)
         correctionMs = known ?? 0
         // Calibrated headphones can be trusted for ahead and behind, wireless or not.
@@ -169,7 +190,10 @@ final class Listener {
         task = Task { [weak self] in
             for await captured in stream {
                 guard let self, !Task.isCancelled else { return }
-                guard self.checkRoute(Self.currentHeadphones()) else { return }
+                guard self.checkRoute(self.currentOutput) else {
+                    if self.isListening { continue }
+                    return
+                }
                 // The microphone reports a hit a little late and the click is heard a little
                 // after it is scheduled. Take both out before comparing.
                 self.record(
@@ -231,6 +255,7 @@ final class Listener {
         anchor = nil
         hitCount = 0
         takeTriplets = nil
+        missingSince = nil
         initialSchedule = metronome?.scheduleCount ?? 0
         isListening = true
     }
@@ -241,7 +266,10 @@ final class Listener {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let self, !Task.isCancelled else { return }
-                guard self.checkRoute(Self.currentHeadphones()) else { return }
+                guard self.checkRoute(self.currentOutput) else {
+                    if self.isListening { continue }
+                    return
+                }
                 if !self.input.isRunning {
                     self.stop()
                     return
@@ -253,10 +281,18 @@ final class Listener {
 
     /// Check before accepting a hit as well as during silence. Two wireless routes
     /// can have different corrections, even when the input engine keeps running.
-    func checkRoute(_ current: String?) -> Bool {
-        guard current == route else {
+    func checkRoute(_ current: Output, now: ContinuousClock.Instant = .now) -> Bool {
+        if current == .unsettled {
+            // Discard uncertain hits. Leave the input running for two polling
+            // intervals in case the same output returns.
+            let since = missingSince ?? now
+            missingSince = since
+            if now - since < .milliseconds(500) { return false }
+        }
+        missingSince = nil
+        guard current.key == route else {
             stop()
-            if current == nil { problem = .needsHeadphones }
+            if current.key == nil { problem = .needsHeadphones }
             return false
         }
         return true
@@ -362,23 +398,40 @@ final class Listener {
 
     /// Forgets what was measured for the headphones in use.
     func clearCalibration() {
-        if let currentRoute { Calibration.clear(route: currentRoute, in: defaults) }
+        if let key = currentOutput.key { Calibration.clear(route: key, in: defaults) }
         calibrationSucceeded = nil
         refreshCalibration()
     }
 
-    private var currentRoute: String? {
-        if isSimulated { return "demo" }
+    private var currentOutput: Output {
+        if isSimulated { return .headphones("demo", wireless: false) }
         #if os(iOS)
-        return Self.currentHeadphones()
-        #else
-        return nil
+        // Classify and identify the same port from a single route snapshot.
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+        if ProcessInfo.processInfo.arguments.contains("-listenOnSpeaker") {
+            return .headphones("test-speaker", wireless: false)
+        }
+        guard !outputs.isEmpty else { return .unsettled }
+        for output in outputs {
+            let wireless = [AVAudioSession.Port.bluetoothA2DP, .bluetoothLE, .bluetoothHFP].contains(output.portType)
+            if wireless || [.headphones, .usbAudio, .lineOut].contains(output.portType) {
+                return .headphones("\(output.portType.rawValue).\(output.uid)", wireless: wireless)
+            }
+        }
         #endif
+        return .speaker
+    }
+
+    private func settledOutput() async -> Output {
+        let output = currentOutput
+        guard output == .unsettled else { return output }
+        try? await Task.sleep(for: .milliseconds(250))
+        return currentOutput
     }
 
     /// Looks up the calibration of whatever is plugged in or paired now.
     func refreshCalibration() {
-        let current = currentRoute
+        let current = currentOutput.key
         if current != route { calibrationSucceeded = nil }
         calibrationMs = current.flatMap { Calibration.correction(for: $0, in: defaults) }
     }
@@ -389,6 +442,7 @@ final class Listener {
         guard !isSimulated else { return }
         let changes = NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification).map { _ in () }
         for await _ in changes {
+            if currentOutput == .unsettled { _ = await settledOutput() }
             guard !Task.isCancelled else { return }
             refreshCalibration()
         }
@@ -436,27 +490,6 @@ final class Listener {
     }
 
     #if os(iOS)
-    /// Nil on the speaker or the earpiece. Otherwise whether the headphones are wireless.
-    private static func headphones() -> Bool? {
-        // For trying the microphone path where no headphones can be plugged in, such as the
-        // simulator. The click then counts as hits, so the numbers mean nothing.
-        if ProcessInfo.processInfo.arguments.contains("-listenOnSpeaker") { return false }
-        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
-        if outputs.contains(where: { [.bluetoothA2DP, .bluetoothLE, .bluetoothHFP].contains($0) }) { return true }
-        if outputs.contains(where: { [.headphones, .usbAudio, .lineOut].contains($0) }) { return false }
-        return nil
-    }
-
-    private static func currentHeadphones() -> String? {
-        headphones() == nil ? nil : routeName()
-    }
-
-    /// A name for the headphones in use that stays the same between takes.
-    private static func routeName() -> String {
-        let output = AVAudioSession.sharedInstance().currentRoute.outputs.first
-        return output.map { "\($0.portType.rawValue).\($0.uid)" } ?? "none"
-    }
-
     /// Runs on the audio thread, so it must not belong to the main actor.
     private nonisolated static func tap(
         _ sampleRate: Double, _ continuation: AsyncStream<Double>.Continuation

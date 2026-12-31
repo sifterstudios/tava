@@ -196,13 +196,16 @@ enum Planner {
 
     /// Entries of one session together, oldest first. One without a session stands alone.
     private static func bySession(_ history: [EntrySample]) -> [[EntrySample]] {
-        history.reduce(into: []) { groups, entry in
-            if let id = entry.sessionID, let index = groups.lastIndex(where: { $0[0].sessionID == id }) {
+        var groups: [[EntrySample]] = [], place: [UUID: Int] = [:]
+        for entry in history {
+            if let id = entry.sessionID, let index = place[id] {
                 groups[index].append(entry)
             } else {
+                if let id = entry.sessionID { place[id] = groups.count }
                 groups.append([entry])
             }
         }
+        return groups
     }
 
     /// Ready to go up, on a day when enough goes up already.

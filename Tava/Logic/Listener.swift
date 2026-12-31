@@ -108,12 +108,19 @@ final class Listener {
     private let isSimulated: Bool
     private let defaults: UserDefaults
 
-    init(simulated: Bool = Demo.isOn, defaults: UserDefaults = .standard) {
+    /// Asks to use the microphone, where the caller has no way of its own.
+    private let permission: @MainActor () async -> Bool
+
+    init(
+        simulated: Bool = Demo.isOn, defaults: UserDefaults = .standard,
+        permission: @escaping @MainActor () async -> Bool = Listener.requestPermission
+    ) {
         isSimulated = simulated
+        self.permission = permission
         self.defaults = defaults
     }
 
-    private static func requestPermission() async -> Bool {
+    static func requestPermission() async -> Bool {
         #if os(iOS)
         await AVAudioApplication.requestRecordPermission()
         #else
@@ -133,7 +140,7 @@ final class Listener {
     /// `report` gets the take as it grows and once more when it ends, with whether ahead
     /// and behind can be trusted.
     func start(
-        with metronome: Metronome, requestPermission: @MainActor () async -> Bool = Listener.requestPermission,
+        with metronome: Metronome, requestPermission: (@MainActor () async -> Bool)? = nil,
         keeper: TakeKeeper? = nil, report: ((TimingResult, Bool) -> Void)? = nil
     ) async {
         guard !isListening, pendingStart == nil, !Task.isCancelled else { return }
@@ -164,7 +171,7 @@ final class Listener {
             return
         }
         #if os(iOS)
-        let allowed = await requestPermission()
+        let allowed = await (requestPermission ?? permission)()
         // The session may have ended or another take started during the prompt.
         guard pendingStart == request, !Task.isCancelled else { return }
         guard allowed else {
@@ -490,7 +497,7 @@ final class Listener {
     /// click, and where those hits land becomes "on the click" from then on.
     func calibrate(
         with metronome: Metronome, touching: Bool = false,
-        requestPermission: @MainActor () async -> Bool = Listener.requestPermission
+        requestPermission: (@MainActor () async -> Bool)? = nil
     ) async {
         guard !isListening, pendingStart == nil, !Task.isCancelled else { return }
         isTouching = touching
@@ -512,7 +519,7 @@ final class Listener {
     /// drummer has set on the metronome is left alone.
     func measureHeadphones(
         with metronome: Metronome, within longest: Duration = .seconds(15),
-        requestPermission: @MainActor () async -> Bool = Listener.requestPermission
+        requestPermission: (@MainActor () async -> Bool)? = nil
     ) async {
         guard !isListening, pendingStart == nil else { return }
         metronome.stop()

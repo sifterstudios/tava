@@ -53,15 +53,21 @@ enum CoachWriter {
     /// would fit any day.
     static func checked(_ text: String, plan: [PlanBlock]) -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"“”")))
+        let known = Set(plan.map(\.name) + Repertoire.names)
+        /// Where the text has the name as words of its own: "dragged" is not "Drag".
+        func names(_ name: String, in text: String) -> Range<String.Index>? {
+            text.range(of: "(?<!\\w)\(NSRegularExpression.escapedPattern(for: name))(?!\\w)", options: [.regularExpression, .caseInsensitive])
+        }
         guard (12...150).contains(text.count), !text.contains("?"), !text.contains("!"), !text.contains("\n"),
             text.contains(", so "),
             // "Flam tap" is not about "Flam", also when only "Flam" is in the plan.
-            let name = Set(plan.map(\.name) + Repertoire.names).filter({ text.localizedCaseInsensitiveContains($0) }).max(by: { $0.count < $1.count }),
+            let name = known.filter({ names($0, in: text) != nil }).max(by: { $0.count < $1.count }),
             let block = plan.first(where: { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame })
         else { return nil }
         // One exercise, not one's trouble and another's tempo.
-        let rest = text.replacingOccurrences(of: name, with: "", options: .caseInsensitive)
-        guard !plan.contains(where: { rest.localizedCaseInsensitiveContains($0.name) }) else { return nil }
+        var rest = text
+        while let range = names(name, in: rest) { rest.replaceSubrange(range, with: "–") }
+        guard !known.contains(where: { names($0, in: rest) != nil }) else { return nil }
         func numbers(_ text: String) -> Set<String> {
             Set(text.split { !$0.isNumber }.map(String.init))
         }

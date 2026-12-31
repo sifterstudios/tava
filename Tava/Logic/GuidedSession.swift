@@ -67,7 +67,8 @@ final class GuidedSession: ClickProgram, TakeKeeper {
     @ObservationIgnored private var hasEnded = false
     /// The bar last heard. If something else stops the click, this is where to pick up.
     @ObservationIgnored private var heard: ProgramBar?
-    /// The exercise is being counted in, which is not time spent playing it.
+    /// The exercise is being counted in, which is not time spent playing it: its clock
+    /// stands still, in the journal too, so an app closed now has logged nothing.
     @ObservationIgnored private var isCountingIn = false
     /// One for each time the click is started, so what waited for an earlier one can tell.
     @ObservationIgnored private var run = 0
@@ -176,8 +177,10 @@ final class GuidedSession: ClickProgram, TakeKeeper {
         failed = false
         phase = .playing
         soundDelay = listener.heardDelay
-        enter(place.block, countingIn: true)
+        enter(place.block, at: place.bar, countingIn: true)
         guard phase == .playing else { return }
+        // Listening was switched while the microphone was starting.
+        if listens != listener.isListening, listener.problem == nil { followListens() }
         loop?.cancel()
         loop = Task { [weak self] in
             while !Task.isCancelled {
@@ -194,11 +197,12 @@ final class GuidedSession: ClickProgram, TakeKeeper {
         cursor = place
     }
 
-    /// Listening was turned on or off while playing. Off means now: the microphone closes.
+    /// Listening was turned on or off. Off means now: the microphone closes, or does not
+    /// open if it was about to.
     private func followListens() {
-        guard phase == .playing, let metronome, let listener else { return }
+        guard phase == .playing || phase == .starting, let metronome, let listener else { return }
         if !listens { return listener.stop() }
-        guard Listener.isAvailable else { return }
+        guard phase == .playing, Listener.isAvailable else { return }
         let run = run
         Task {
             await listener.start(with: metronome, keeper: self)
@@ -209,10 +213,11 @@ final class GuidedSession: ClickProgram, TakeKeeper {
     }
 
     /// False once another device has taken the session over, ended it or deleted it. From
-    /// then on nothing here may write to it.
+    /// then on nothing here may write to it. Whether that device is playing just now does not
+    /// matter: it may have finished the exercise before we heard of it.
     private var ownsSession: Bool {
         guard let session else { return true }
-        return session.modelContext != nil && !session.isDeleted && session.endedAt == nil && !PracticeStore.hasRemoteTimer(session)
+        return session.modelContext != nil && !session.isDeleted && session.endedAt == nil && session.routineRunnerID == PracticeStore.runnerID
     }
 
     /// Keeps the page and the log with the sound.
@@ -223,24 +228,21 @@ final class GuidedSession: ClickProgram, TakeKeeper {
         if metronome.isProgramOver { return finish() }
         guard let bar = metronome.programPosition()?.bar else { return }
         heard = bar
-        if bar.block != index { enter(bar.block, countingIn: bar.isCountIn) }
-        if isCountingIn, !bar.isCountIn {
-            dropCountIn()
-            isCountingIn = false
-        }
+        if bar.block != index { enter(bar.block, at: bar.bar, countingIn: bar.isCountIn) }
+        if isCountingIn, !bar.isCountIn { startClock() }
     }
 
     /// The clock of the exercise starts at its first bar.
-    private func dropCountIn() {
-        guard isCountingIn, let entry = entries[index], entry.isRunning, ownsSession else { return }
-        entry.resumedAt = .now
+    private func startClock() {
+        isCountingIn = false
+        guard let entry = entries[index], ownsSession else { return }
+        PracticeStore.resume(entry)
         context?.saveJournal()
     }
 
     /// Stops the clock of the exercise without closing it. It never holds more than its bars.
     private func holdClock() {
         guard let entry = entries[index], !entry.isFinished, ownsSession else { return }
-        dropCountIn()
         PracticeStore.pause(entry)
         if let planned = entry.plannedSeconds { entry.accumulated = min(entry.accumulated, planned) }
     }
@@ -251,8 +253,8 @@ final class GuidedSession: ClickProgram, TakeKeeper {
         entry.plannedSeconds = entry.accumulated + Double(max(0, blocks[index].bars - bar)) * barSeconds(blocks[index])
     }
 
-    /// The log moves to this block.
-    private func enter(_ block: Int, countingIn: Bool) {
+    /// The log moves to this block, to be played from this bar.
+    private func enter(_ block: Int, at bar: Int, countingIn: Bool) {
         guard let context, blocks.indices.contains(block), let exercise = exercises[Repertoire.key(blocks[block].name)] else { return }
         guard ownsSession else { return leave() }
         if block != index { holdClock() }
@@ -261,17 +263,19 @@ final class GuidedSession: ClickProgram, TakeKeeper {
         if session == nil {
             let new = PracticeSession()
             context.insert(new)
+            new.routineRunnerID = PracticeStore.runnerID
             session = new
         }
         guard let session, session.modelContext != nil, !session.isDeleted else { return }
         if let own = entries[block], !own.isFinished {
-            setDeadline(from: cursor.block == block ? cursor.bar : 0)
-            PracticeStore.resume(own)
+            setDeadline(from: bar)
+            if !countingIn { PracticeStore.resume(own) }
             context.saveJournal()
             return
         }
         entries[block] = PracticeStore.beginGuidedEntry(
-            for: exercise, in: session, seconds: blocks[block].seconds, bpm: blocks[block].isFree ? nil : blocks[block].bpm, context: context)
+            for: exercise, in: session, seconds: blocks[block].seconds, bpm: blocks[block].isFree ? nil : blocks[block].bpm,
+            isRunning: !countingIn, context: context)
     }
 
     // MARK: What is heard now
@@ -339,7 +343,7 @@ final class GuidedSession: ClickProgram, TakeKeeper {
         }
         moveCursor(to: (index + 1, 0), countingIn: true)
         metronome?.requeueProgram()
-        enter(index + 1, countingIn: true)
+        enter(index + 1, at: 0, countingIn: true)
     }
 
     /// Another minute of this one.
@@ -373,14 +377,13 @@ final class GuidedSession: ClickProgram, TakeKeeper {
     }
 
     private func restart(at bar: Int) {
-        moveCursor(to: (index, wholeBar(bar, in: index)), countingIn: true)
+        let bar = wholeBar(bar, in: index)
+        moveCursor(to: (index, bar), countingIn: true)
         metronome?.requeueProgram()
-        guard let entry = entries[index] else { return }
         // Counted in again, off the clock, and the bars left may take another time than before.
         holdClock()
         isCountingIn = true
-        setDeadline(from: cursor.block == index ? wholeBar(bar, in: index) : 0)
-        PracticeStore.resume(entry)
+        setDeadline(from: bar)
         context?.saveJournal()
     }
 
@@ -547,9 +550,21 @@ final class GuidedSession: ClickProgram, TakeKeeper {
     }
 
     func rewind(to bar: ProgramBar) {
+        hasEnded = false
+        // The last beat of all is not a bar of the exercise.
+        guard blocks.indices.contains(bar.block), bar.bar < blocks[bar.block].bars else {
+            cursor = (blocks.count, 0)
+            countIn = (0, 0)
+            return
+        }
         cursor = (bar.block, bar.bar)
         countIn = bar.isCountIn ? (1, 2) : (0, 0)
-        hasEnded = false
+        // The bar is played again from its start, so the exercise ends that much later.
+        guard phase == .playing, bar.block == index, !bar.isCountIn, !isCountingIn, let entry = entries[index], ownsSession else { return }
+        holdClock()
+        setDeadline(from: bar.bar)
+        PracticeStore.resume(entry)
+        context?.saveJournal()
     }
 
     /// The numbers of the bar on its beats. Faster than speech, every second one.

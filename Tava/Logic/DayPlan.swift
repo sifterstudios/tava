@@ -232,14 +232,18 @@ final class DayPlan {
     static func save(_ plan: SessionPlan, as name: String, context: ModelContext) -> PracticeRoutine {
         let routine = PracticeRoutine(name: name)
         context.insert(routine)
-        let all = (try? context.fetch(FetchDescriptor<Exercise>())) ?? []
+        var library = Dictionary(
+            ((try? context.fetch(FetchDescriptor<Exercise>())) ?? []).map { (Repertoire.key($0.name), $0) }
+        ) { first, second in first.isArchived ? second : first }
         // As it is played, rounds and all: coming back to a thing is part of the plan.
         for block in plan.blocks {
-            let exercise = all.first { Repertoire.key($0.name) == Repertoire.key(block.name) } ?? {
+            let key = Repertoire.key(block.name)
+            let exercise = library[key] ?? {
                 let made = Repertoire.known(block.name)?.made() ?? Exercise(name: block.name, category: block.category)
                 context.insert(made)
                 return made
             }()
+            library[key] = exercise
             PracticeStore.addStep(exercise, minutes: max(1, Int((block.seconds / 60).rounded())), to: routine, context: context)
         }
         context.saveJournal()

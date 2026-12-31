@@ -1,25 +1,79 @@
 import SwiftUI
 
-/// A rudiment as it is written: one line, stems up, beamed by the beat, the sticking under
-/// each note. With a take, each note also carries a mark for where it was played: left of
-/// the note is ahead of the click, right is behind.
+/// Where a playing rhythm is right now, read afresh for every frame.
+struct Playhead {
+    var color: Color
+    /// Beats from the start of the pattern, or nil while nothing is being played.
+    var beat: () -> Double?
+}
+
+/// An exercise as it is written: a rudiment on one line with its sticking, or a bar for the
+/// kit on a full staff with the count. More than four beats go on lines of their own. With a
+/// take, each note also carries a mark for where it was played: left of the note is ahead of
+/// the click, right is behind.
 struct NotationView: View {
     let pattern: RhythmPattern
     var timing: NoteTiming?
-    @ScaledMetric(relativeTo: .caption) private var scale: CGFloat = 1
+    var playhead: Playhead?
 
-    init(pattern: RhythmPattern, timing: NoteTiming? = nil) {
+    init(pattern: RhythmPattern, timing: NoteTiming? = nil, playhead: Playhead? = nil) {
         self.pattern = pattern
         self.timing = timing
+        self.playhead = playhead
     }
-
-    /// Milliseconds a mark at full length stands for.
-    private static let range = 30.0
 
     private var marks: [NoteResult]? {
         guard let timing, timing.notes.count == pattern.notes.count else { return nil }
         return timing.notes
     }
+
+    private var rows: [ScoreRow] {
+        pattern.rows(of: 4).map { row in
+            ScoreRow(
+                pattern: row.pattern, marks: marks.map { Array($0[row.first..<(row.first + row.pattern.notes.count)]) },
+                start: row.start, playhead: playhead)
+        }
+    }
+
+    var minimumWidth: CGFloat { rows.map(\.minimumWidth).max() ?? 0 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metric.tight) {
+            ForEach(rows, id: \.start) { $0 }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Notation")
+        .accessibilityValue(spoken)
+    }
+
+    var spoken: String {
+        let written = pattern.isKit
+            ? pattern.notes.map { note in
+                "\(ScoreRow.count(note.start, triplets: pattern.timingGrid.isMultiple(of: 3)).spoken) " + note.drums.map(\.title).formatted(.list(type: .and))
+            }.joined(separator: ", ")
+            : pattern.notes.map { note in
+                let grace = note.hand == .right ? "left grace, " : "right grace, "
+                return String(repeating: grace, count: note.graces) + (note.hand == .right ? "right" : "left")
+            }.joined(separator: ", ")
+        guard let marks, let timing else { return written }
+        let readings = marks.map { mark in
+            "Note \(mark.note + 1), " + (mark.offsetMs.map { timing.description(of: $0) } ?? "too few hits")
+        }
+        return written + ". " + readings.joined(separator: ". ")
+    }
+}
+
+/// One line of a score.
+private struct ScoreRow: View {
+    let pattern: RhythmPattern
+    var marks: [NoteResult]?
+    /// Beats from the start of the whole pattern.
+    var start = 0.0
+    var playhead: Playhead?
+    @ScaledMetric(relativeTo: .caption) private var scale: CGFloat = 1
+
+    /// Milliseconds a mark at full length stands for.
+    private static let range = 30.0
 
     /// Leave space for the last head or the closing rest.
     private var span: Double {
@@ -46,35 +100,56 @@ struct NotationView: View {
         return ceil(40 + span * pointsPerBeat)
     }
 
+    private var height: CGFloat { (pattern.isKit ? 108 : 100) + (marks == nil ? 0 : 38) }
+
     var body: some View {
         let width = minimumWidth * scale
         let canvas = Canvas { context, size in
             context.scaleBy(x: scale, y: scale)
             draw(in: &context, size: CGSize(width: size.width / scale, height: size.height / scale))
         }
+        .background { light }
         ViewThatFits(in: .horizontal) {
             canvas.frame(minWidth: width)
             ScrollView(.horizontal) { canvas.frame(width: width) }
         }
-        .frame(height: (marks == nil ? 100 : 138) * scale)
+        .frame(height: height * scale)
         // In a wide Mac pane the notes would drift apart and stop reading as groups.
         .frame(maxWidth: 560 * scale, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Notation")
-        .accessibilityValue(spoken)
     }
 
-    var spoken: String {
-        let sticking = pattern.notes.map { note in
-            let grace = note.hand == .right ? "left grace, " : "right grace, "
-            return String(repeating: grace, count: note.graces) + (note.hand == .right ? "right" : "left")
-        }.joined(separator: ", ")
-        guard let marks, let timing else { return sticking }
-        let readings = marks.map { mark in
-            "Note \(mark.note + 1), " + (mark.offsetMs.map { timing.description(of: $0) } ?? "too few hits")
+    /// The note sounding now, lit from behind. Its own layer, so the score is drawn once.
+    @ViewBuilder
+    private var light: some View {
+        if let playhead {
+            TimelineView(.animation) { _ in
+                let beat = playhead.beat()
+                Canvas { context, size in
+                    guard let beat else { return }
+                    let at = beat - start
+                    guard at > -0.001, at < pattern.length, let note = pattern.notes.last(where: { $0.start <= at + 0.001 }) else { return }
+                    let x = 20 * scale + (size.width - 40 * scale) * note.start / span
+                    // Bright as it lands, then settling, over the length of the note.
+                    let age = min(1, (at - note.start) / max(0.25, note.duration))
+                    let width = (note.isAccent ? 20 : 16) * scale
+                    context.fill(
+                        Path(roundedRect: CGRect(x: x - width / 2, y: 6 * scale, width: width, height: (pattern.isKit ? 100 : 92) * scale), cornerRadius: Metric.radius),
+                        with: .color(playhead.color.opacity(0.55 - 0.33 * age)))
+                }
+            }
+            .accessibilityHidden(true)
         }
-        return sticking + ". " + readings.joined(separator: ". ")
+    }
+
+    /// What is counted on a place in the bar: the number on a beat, and the syllables between.
+    static func count(_ beat: Double, triplets: Bool) -> (text: String, spoken: String) {
+        let number = Int(beat + 0.001) % 4 + 1
+        let part = beat + 0.001 - Double(Int(beat + 0.001))
+        if part < 0.05 { return ("\(number)", "\(number)") }
+        if triplets { return part < 0.5 ? ("&", "\(number) and") : ("a", "\(number) a") }
+        if part < 0.4 { return ("e", "\(number) e") }
+        return part < 0.6 ? ("&", "\(number) and") : ("a", "\(number) a")
     }
 
     // MARK: Drawing
@@ -83,6 +158,8 @@ struct NotationView: View {
     private static func beams(_ duration: Double) -> Int {
         if duration < 0.16 { return 3 }
         if duration < 0.3 { return 2 }
+        // A quarter note inside a triplet.
+        if abs(duration - 2.0 / 3) < 0.01 { return 0 }
         if duration < 0.95 { return 1 }
         return 0
     }
@@ -102,25 +179,54 @@ struct NotationView: View {
         let span = self.span
         func x(_ note: RhythmNote) -> CGFloat { 20 + width * note.start / span }
         let gap = notes.map { width * $0.duration / span }.min() ?? width
-        let line: CGFloat = 68
-        let top: CGFloat = 32
+        let isKit = pattern.isKit
+        // The line of a rudiment, or the top line of the kit's staff.
+        let line: CGFloat = isKit ? 46 : 68
+        let top: CGFloat = isKit ? 22 : 32
+        let space: CGFloat = 7
+        func y(_ drum: Drum) -> CGFloat { isKit ? line + CGFloat(drum.position) * space / 2 : line }
         let head = CGSize(width: min(9, max(5.5, gap * 0.62)), height: min(6.5, max(4.5, gap * 0.46)))
         let stroke = StrokeStyle(lineWidth: Metric.line, lineCap: .butt)
 
         // The line the drum is written on.
         var staff = Path()
-        staff.move(to: CGPoint(x: 0, y: line))
-        staff.addLine(to: CGPoint(x: size.width, y: line))
+        for index in 0..<(isKit ? 5 : 1) {
+            staff.move(to: CGPoint(x: 0, y: line + CGFloat(index) * space))
+            staff.addLine(to: CGPoint(x: size.width, y: line + CGFloat(index) * space))
+        }
         context.stroke(staff, with: .color(.tavaRule), lineWidth: Metric.hair)
 
         for note in notes {
             let centre = x(note)
             let stemX = centre + head.width / 2 - 0.75
-            context.fill(
-                Path(ellipseIn: CGRect(x: centre - head.width / 2, y: line - head.height / 2, width: head.width, height: head.height)),
-                with: ink)
+            for drum in note.drums {
+                let place = CGPoint(x: centre, y: y(drum))
+                if drum.isCymbal {
+                    let half = head.height / 2 + 0.25
+                    var cross = Path()
+                    cross.move(to: CGPoint(x: place.x - half, y: place.y - half))
+                    cross.addLine(to: CGPoint(x: place.x + half, y: place.y + half))
+                    cross.move(to: CGPoint(x: place.x - half, y: place.y + half))
+                    cross.addLine(to: CGPoint(x: place.x + half, y: place.y - half))
+                    context.stroke(cross, with: ink, lineWidth: 1.5)
+                } else {
+                    let size = drum == .ghost ? CGSize(width: head.width * 0.7, height: head.height * 0.75) : head
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: place.x - size.width / 2, y: place.y - size.height / 2, width: size.width, height: size.height)),
+                        with: ink)
+                }
+                if drum == .ghost {
+                    for side in [-1.0, 1.0] {
+                        var bracket = Path()
+                        let x = place.x + side * (head.width / 2 + 0.5)
+                        bracket.move(to: CGPoint(x: x, y: place.y - 4))
+                        bracket.addQuadCurve(to: CGPoint(x: x, y: place.y + 4), control: CGPoint(x: x + side * 2.5, y: place.y))
+                        context.stroke(bracket, with: ink, lineWidth: 1)
+                    }
+                }
+            }
             var stem = Path()
-            stem.move(to: CGPoint(x: stemX, y: line))
+            stem.move(to: CGPoint(x: stemX, y: note.drums.map(y).max() ?? line))
             stem.addLine(to: CGPoint(x: stemX, y: top))
             context.stroke(stem, with: ink, style: stroke)
 
@@ -166,12 +272,18 @@ struct NotationView: View {
                 context.stroke(accent, with: ink, style: StrokeStyle(lineWidth: Metric.line, lineJoin: .miter))
             }
             if abs(note.duration - 0.75) < 0.01 || abs(note.duration - 1.5) < 0.01 {
-                context.fill(Path(ellipseIn: CGRect(x: centre + head.width / 2 + 3, y: line - 5, width: 2.5, height: 2.5)), with: ink)
+                // In a space of the staff, never on a line.
+                let dotY = isKit ? line + 2.5 * space : line - 3.75
+                context.fill(Path(ellipseIn: CGRect(x: centre + head.width / 2 + 3, y: dotY - 1.25, width: 2.5, height: 2.5)), with: ink)
             }
+            // The hand that plays it, or on the kit where it falls in the count.
+            let count = Self.count(start + note.start, triplets: pattern.timingGrid.isMultiple(of: 3))
+            let onBeat = abs(note.start - note.start.rounded()) < 0.01
             context.draw(
-                Text(note.hand.rawValue).font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Color.tavaSecondary),
-                at: CGPoint(x: centre, y: line + 17))
+                Text(isKit ? count.text : note.hand.rawValue)
+                    .font(.system(size: 11, weight: isKit && onBeat ? .bold : .medium, design: .monospaced))
+                    .foregroundStyle(isKit && onBeat ? Color.tavaInk : Color.tavaSecondary),
+                at: CGPoint(x: centre, y: isKit ? line + 50 : line + 17))
         }
 
         if pattern.endsWithRest {
@@ -188,6 +300,21 @@ struct NotationView: View {
         // Beams, one group of notes at a time.
         let groups = Dictionary(grouping: notes) { Int(($0.start + 0.0001) / pattern.group) }
         for group in groups.values {
+            // A long and a short share a beat of triplets: the number needs a bracket.
+            if group.contains(where: { abs($0.duration - 2.0 / 3) < 0.01 }), let first = group.first, let last = group.last {
+                let from = x(first) - 2, to = x(last) + head.width
+                var bracket = Path()
+                bracket.move(to: CGPoint(x: from, y: top - 5))
+                bracket.addLine(to: CGPoint(x: from, y: top - 9))
+                bracket.addLine(to: CGPoint(x: (from + to) / 2 - 6, y: top - 9))
+                bracket.move(to: CGPoint(x: (from + to) / 2 + 6, y: top - 9))
+                bracket.addLine(to: CGPoint(x: to, y: top - 9))
+                bracket.addLine(to: CGPoint(x: to, y: top - 5))
+                context.stroke(bracket, with: ink, lineWidth: 1)
+                context.draw(
+                    Text("3").font(.system(size: 11, weight: .semibold).italic()).foregroundStyle(Color.tavaInk),
+                    at: CGPoint(x: (from + to) / 2, y: top - 9))
+            }
             let beamed = group.filter { Self.beams($0.duration) > 0 }
             guard !beamed.isEmpty else { continue }
             func stemX(_ note: RhythmNote) -> CGFloat { x(note) + head.width / 2 - 0.75 }
@@ -256,7 +383,7 @@ struct NotationView: View {
 
         // Where each note was played.
         guard let marks else { return }
-        let laneY = line + 40
+        let laneY: CGFloat = isKit ? 118 : line + 40
         let reach = max(4, min(20, gap / 2 - 1.5))
         var lane = Path()
         lane.move(to: CGPoint(x: 0, y: laneY))
@@ -318,10 +445,13 @@ struct NoteSummary: View {
                 if let left = timing.leftMs { hand("Left", left) }
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
             }
-            Text(caption)
-                .font(.caption)
-                .foregroundStyle(Color.tavaSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if timing.rightMs != nil || timing.leftMs != nil || timing.flams == nil {
+                Text(caption)
+                    .font(.caption)
+                    .foregroundStyle(Color.tavaSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let flams = timing.flams { FlamSummary(flams: flams) }
         }
     }
 
@@ -348,6 +478,60 @@ struct NoteSummary: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title) hand")
         .accessibilityValue(timing.description(of: ms))
+    }
+}
+
+/// How the flams were: each one's gap would be a cloud of numbers, so this shows where they
+/// sit and how far they stray, on a scale from one sound to two.
+struct FlamSummary: View {
+    let flams: FlamReading
+    var color = Color.tavaInk
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Milliseconds at the right end of the scale.
+    private static let range = 60.0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metric.tight) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("Flams")
+                    .sectionLabel()
+                if flams.isReadable, let gap = flams.gapMs {
+                    Text("\(Int(gap.rounded())) ms" + (flams.spreadMs.map { " ±\(Int($0.rounded()))" } ?? ""))
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                    Text(flams.width)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.tavaSecondary)
+                }
+            }
+            if flams.isReadable, let gap = flams.gapMs {
+                GeometryReader { geometry in
+                    let unit = geometry.size.width / Self.range
+                    let spread = max(1.5, flams.spreadMs ?? 0)
+                    let from = max(0, gap - spread), to = min(Self.range, gap + spread)
+                    ZStack(alignment: .leading) {
+                        Rectangle().fill(Color.tavaWell)
+                        ForEach([FlamReading.tightMs, FlamReading.wideMs], id: \.self) { edge in
+                            Rectangle().fill(Color.tavaRule).frame(width: Metric.hair).offset(x: edge * unit)
+                        }
+                        Rectangle()
+                            .fill(flams.isEven ? color : Color.tavaLive)
+                            .frame(width: max(3, (to - from) * unit), height: 8)
+                            .offset(x: from * unit)
+                    }
+                    .animation(reduceMotion ? nil : .smooth, value: gap)
+                }
+                .frame(height: 16)
+                .clipShape(Surface.well)
+                .accessibilityHidden(true)
+            }
+            Text(flams.summary)
+                .font(.caption)
+                .foregroundStyle(Color.tavaSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

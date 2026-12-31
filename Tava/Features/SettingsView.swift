@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.localJournalOnly) private var localOnly
     @Environment(Metronome.self) private var metronome
+    @Environment(AppModel.self) private var app
     @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
     @AppStorage("autoWeather") private var autoWeather = false
     @AppStorage("autoSleep") private var autoSleep = false
@@ -55,6 +56,8 @@ struct SettingsView: View {
                         ForEach(ClickSound.allCases) { Text($0.title).tag($0) }
                     }
                 }
+
+                if Listener.isAvailable { HeadphonesSection() }
 
                 Section {
                     Toggle("Fill in the weather automatically", isOn: $autoWeather)
@@ -160,10 +163,81 @@ struct SettingsView: View {
 
     private func export() {
         do {
-            exportURL = try JournalExport(context: context, sleep: sleepProvider.nights).write()
+            exportURL = try JournalExport(context: context, sleep: sleepProvider.nights, coach: app.memory.answers).write()
             exportFailed = false
         } catch {
             exportFailed = true
+        }
+    }
+}
+
+/// The headphones Tava has learned, and a way to measure the pair in use. Every pair plays
+/// the click late by an amount of its own, and that decides what counts as on the beat.
+private struct HeadphonesSection: View {
+    @Environment(Metronome.self) private var metronome
+    @Environment(Listener.self) private var listener
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
+    @State private var known = Calibration.known()
+
+    var body: some View {
+        Section {
+            ForEach(known) { pair in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(pair.name)
+                        Text(pair.isMeasured ? "Measured from the click" : "Measured by playing along")
+                            .font(.caption)
+                            .foregroundStyle(Color.tavaSecondary)
+                    }
+                    Spacer()
+                    Text("\(Int(pair.delayMs.rounded())) ms")
+                        .font(.system(.body, design: .monospaced))
+                    Button {
+                        Calibration.clear(route: pair.route)
+                        listener.refreshCalibration()
+                        known = Calibration.known()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .frame(width: Platform.minimumTarget, height: Platform.minimumTarget)
+                    }
+                    .buttonStyle(.actionIcon)
+                    .accessibilityLabel("Forget \(pair.name)")
+                }
+            }
+            if listener.isCalibrating {
+                HStack(spacing: Metric.medium) {
+                    LineMeter(value: Double(listener.hitCount) / Double(Calibration.touchHitsNeeded), color: .tavaLive)
+                    Button("Stop") { listener.stop() }
+                }
+                .frame(minHeight: Platform.minimumTarget)
+            } else {
+                Button("Measure these headphones", systemImage: "headphones") {
+                    Task {
+                        await listener.measureHeadphones(with: metronome)
+                        withAnimation(reduceMotion ? nil : .smooth) { known = Calibration.known() }
+                    }
+                }
+                // The click belongs to the session while one is running.
+                .disabled(!activeSessions.isEmpty)
+            }
+        } header: {
+            Text("Headphones").formHeading()
+        } footer: {
+            Text(note)
+                .font(.footnote)
+                .foregroundStyle(listener.calibrationSucceeded == false ? Color.tavaLive : Color.tavaSecondary)
+        }
+        .onDisappear { if listener.isCalibrating { listener.stop() } }
+    }
+
+    private var note: String {
+        if listener.isCalibrating { return "Keep it still against the microphone until the line is full." }
+        if let problem = listener.problem { return ListenPanel.explanation(problem) }
+        switch listener.calibrationSucceeded {
+        case true?: return "Learned. Tava uses this whenever these headphones are connected."
+        case false?: return "The click wasn’t clear enough. Turn it up, find a quiet room and hold one side right against the microphone."
+        case nil: return "Every pair plays the click a little late. Hold one side against the microphone at the bottom of the phone and Tava measures by how much. It takes a few seconds and is done once for each pair."
         }
     }
 }

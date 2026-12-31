@@ -1,6 +1,26 @@
 import AVFoundation
 import Observation
 
+/// What the microphone heard: a hit, or one attack of what may be a flam.
+nonisolated enum Heard: Sendable {
+    case hit(Double)
+    case attack(Double, Float)
+}
+
+/// One click a beat at a tempo any delay fits in.
+private final class SteadyClick: ClickProgram {
+    func nextBar() -> ProgramBar? {
+        ProgramBar(block: 0, bar: 0, bpm: 100, accents: Array(repeating: .accent, count: 4))
+    }
+    func rewind(to bar: ProgramBar) {}
+}
+
+/// Follows a guided session: which rhythm each exercise has, and where its take belongs.
+protocol TakeKeeper: AnyObject {
+    func pattern(forBlock block: Int) -> RhythmPattern?
+    func keep(_ result: TimingResult, notes: NoteTiming?, offsetIsReliable: Bool, forBlock block: Int)
+}
+
 /// Listens to the drummer through the microphone while the click plays, and measures how
 /// tightly the hits sit against it. Sound stays on the device and is never saved.
 /// Only aggregate timing results go into the journal.
@@ -54,6 +74,16 @@ final class Listener {
     /// What the calibration says the click lags by on these headphones, in milliseconds.
     @ObservationIgnored private var correctionMs = 0.0
 
+    @ObservationIgnored private weak var keeper: TakeKeeper?
+    /// The exercise of the guided session this take belongs to.
+    @ObservationIgnored private var block: Int?
+    @ObservationIgnored private var grouper = StrokeGrouper()
+    @ObservationIgnored private var flamStrokes: [(stroke: Stroke, hand: Hand)] = []
+    /// The latest flam's gap, for the live display.
+    private(set) var lastFlam: Stroke?
+    /// Headphones held against the phone: the click itself is the hit.
+    @ObservationIgnored private var isTouching = false
+
     @ObservationIgnored private var hits: [TimingHit] = []
     @ObservationIgnored private var pendingStart: UUID?
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -67,7 +97,7 @@ final class Listener {
     @ObservationIgnored private var report: ((TimingResult, Bool) -> Void)?
     /// Without a written rhythm, what the click counts decides the grid.
     @ObservationIgnored var subdivision: Subdivision?
-    private var countsTriplets: Bool { (subdivision ?? metronome?.subdivision) == .triplet }
+    private var countsTriplets: Bool { metronome?.isProgrammed != true && (subdivision ?? metronome?.subdivision) == .triplet }
     /// What the click counted when the take's first hit came. A take keeps one grid.
     @ObservationIgnored private var takeTriplets: Bool?
     #if os(iOS)
@@ -78,12 +108,19 @@ final class Listener {
     private let isSimulated: Bool
     private let defaults: UserDefaults
 
-    init(simulated: Bool = Demo.isOn, defaults: UserDefaults = .standard) {
+    /// Asks to use the microphone, where the caller has no way of its own.
+    private let permission: @MainActor () async -> Bool
+
+    init(
+        simulated: Bool = Demo.isOn, defaults: UserDefaults = .standard,
+        permission: @escaping @MainActor () async -> Bool = Listener.requestPermission
+    ) {
         isSimulated = simulated
+        self.permission = permission
         self.defaults = defaults
     }
 
-    private static func requestPermission() async -> Bool {
+    static func requestPermission() async -> Bool {
         #if os(iOS)
         await AVAudioApplication.requestRecordPermission()
         #else
@@ -103,14 +140,16 @@ final class Listener {
     /// `report` gets the take as it grows and once more when it ends, with whether ahead
     /// and behind can be trusted.
     func start(
-        with metronome: Metronome, requestPermission: @MainActor () async -> Bool = Listener.requestPermission,
-        report: ((TimingResult, Bool) -> Void)? = nil
+        with metronome: Metronome, requestPermission: (@MainActor () async -> Bool)? = nil,
+        keeper: TakeKeeper? = nil, report: ((TimingResult, Bool) -> Void)? = nil
     ) async {
         guard !isListening, pendingStart == nil, !Task.isCancelled else { return }
         let request = UUID()
         pendingStart = request
         problem = nil
         self.metronome = metronome
+        self.keeper = keeper
+        if keeper != nil { pattern = nil }
         metronome.listener = self
         defer {
             if pendingStart == request {
@@ -128,11 +167,11 @@ final class Listener {
             route = "demo"
             correctionMs = Calibration.correction(for: route, in: defaults) ?? 0
             begin()
-            simulate(metronome)
+            if keeper != nil { simulateProgram(metronome) } else { simulate(metronome) }
             return
         }
         #if os(iOS)
-        let allowed = await requestPermission()
+        let allowed = await (requestPermission ?? permission)()
         // The session may have ended or another take started during the prompt.
         guard pendingStart == request, !Task.isCancelled else { return }
         guard allowed else {
@@ -175,7 +214,7 @@ final class Listener {
             problem = .noMicrophone
             return
         }
-        let (stream, continuation) = AsyncStream<Double>.makeStream(bufferingPolicy: .bufferingNewest(64))
+        let (stream, continuation) = AsyncStream<Heard>.makeStream(bufferingPolicy: .bufferingNewest(128))
         node.removeTap(onBus: 0)
         node.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(format.sampleRate, continuation))
         do {
@@ -190,7 +229,7 @@ final class Listener {
         begin()
         let session = AVAudioSession.sharedInstance()
         task = Task { [weak self] in
-            for await captured in stream {
+            for await heard in stream {
                 guard let self, !Task.isCancelled else { return }
                 guard self.checkRoute(self.currentOutput) else {
                     if self.isListening { continue }
@@ -198,8 +237,11 @@ final class Listener {
                 }
                 // The microphone reports a hit a little late and the click is heard a little
                 // after it is scheduled. Take both out before comparing.
-                self.record(
-                    atHostSeconds: captured - session.inputLatency - session.outputLatency - self.correctionMs / 1000)
+                let delay = session.inputLatency + session.outputLatency + self.correctionMs / 1000
+                switch heard {
+                case .hit(let captured): self.hear(hit: captured - delay)
+                case .attack(let captured, let strength): self.hear(attack: captured - delay, strength: strength)
+                }
             }
         }
         watchRoute()
@@ -230,15 +272,10 @@ final class Listener {
         // start does the same.
         if !isSimulated, let metronome, metronome.isPlaying { metronome.restartForPlaybackOnly() }
         #endif
-        // Include the last one to three hits since the most recent live reading.
-        if !hitCount.isMultiple(of: 4), !isCalibrating {
-            result = practiceResult()
-        }
-        if let pattern, !isCalibrating {
-            notes = NoteTiming.analyse(hits, pattern: pattern, anchor: anchor, reliable: offsetIsReliable)
-        }
-        if !isCalibrating, let result { report?(result, offsetIsReliable) }
+        if !isCalibrating { completeTake() }
         report = nil
+        keeper = nil
+        block = nil
         hits = []
         recent = []
         if isCalibrating {
@@ -247,6 +284,81 @@ final class Listener {
             result = nil
             hitCount = 0
         }
+    }
+
+    /// The last reading of a take, including the hits since the latest live one.
+    private func completeTake() {
+        if let stroke = grouper.flush() { take(stroke) }
+        if !hitCount.isMultiple(of: 4) { result = practiceResult() }
+        if pattern != nil { notes = readNotes() }
+        guard let result else { return }
+        report?(result, offsetIsReliable)
+        if let block { keeper?.keep(result, notes: notes, offsetIsReliable: offsetIsReliable, forBlock: block) }
+    }
+
+    private func readNotes() -> NoteTiming? {
+        guard let pattern else { return nil }
+        var reading = NoteTiming.analyse(hits, pattern: pattern, anchor: anchor, reliable: offsetIsReliable)
+        reading?.flams = FlamReading.read(flamStrokes)
+        return reading
+    }
+
+    // MARK: Hits
+
+    /// A rhythm with flams is heard attack by attack; everything else hit by hit.
+    private var hearsFlams: Bool { !isCalibrating && pattern?.hasFlams == true }
+
+    private func hear(hit seconds: Double) {
+        enterBlock(at: seconds)
+        guard !hearsFlams else { return }
+        record(atHostSeconds: seconds)
+    }
+
+    private func hear(attack seconds: Double, strength: Float) {
+        enterBlock(at: seconds)
+        guard hearsFlams else { return }
+        if let stroke = grouper.add(time: seconds, strength: strength) { take(stroke) }
+    }
+
+    private func take(_ stroke: Stroke) {
+        let before = hits.count
+        record(atHostSeconds: stroke.time)
+        guard hits.count > before, let pattern, !pattern.notes.isEmpty, hits.last?.writtenOffsetMs != nil else { return }
+        // The note this stroke was matched to is the one before the next expected.
+        let note = pattern.notes[(nextNote + pattern.notes.count - 1) % pattern.notes.count]
+        guard note.graces == 1 else { return }
+        lastFlam = stroke
+        flamStrokes.append((stroke, note.hand))
+        if flamStrokes.count > 400 { flamStrokes.removeFirst() }
+    }
+
+    /// In a guided session each exercise is a take of its own. The stroke that opens one can
+    /// land a little before its bar.
+    private func enterBlock(at seconds: Double) {
+        guard keeper != nil, let metronome,
+            let bar = metronome.programPosition(atHostSeconds: seconds + Self.earlySeconds)?.bar, bar.block != block else { return }
+        if block != nil { completeTake() }
+        block = bar.block
+        pattern = keeper?.pattern(forBlock: bar.block)
+        begin()
+    }
+
+    /// Where the written rhythm starts, from the click's own bars: a late entry does not
+    /// turn the pattern round. Only with a delay that is known.
+    private func programAnchor(for hit: TimingHit) -> TimingHit? {
+        guard keeper != nil, offsetIsReliable, let metronome else { return nil }
+        return Self.programAnchor(for: hit) { metronome.programPosition(atHostSeconds: $0) }
+    }
+
+    /// How early a stroke can be and still belong to the bar it opens.
+    static let earlySeconds = 0.06
+
+    /// A first note a little ahead of its bar lands in the bar before, often the count-in.
+    /// Looking just past it keeps the rhythm from being read a whole bar off.
+    static func programAnchor(for hit: TimingHit, position: (Double) -> (bar: ProgramBar, beat: Double)?) -> TimingHit? {
+        guard let seconds = hit.hostSeconds, let place = position(seconds + earlySeconds) else { return nil }
+        let beats = Double(place.bar.bar * place.bar.beats) + place.beat
+        return TimingHit(beat: 0, msPerBeat: hit.msPerBeat, hostSeconds: seconds + earlySeconds - beats * hit.msPerBeat / 1000)
     }
 
     private func practiceResult() -> TimingResult? {
@@ -265,6 +377,13 @@ final class Listener {
         hitCount = 0
         takeTriplets = nil
         missingSince = nil
+        flamStrokes = []
+        lastFlam = nil
+        grouper = StrokeGrouper()
+        if let pattern, let ms = metronome.map({ 60_000 / Double($0.bpm) }) {
+            let gap = zip(pattern.notes, pattern.notes.dropFirst()).map { $1.start - $0.start }.min() ?? pattern.length
+            grouper.reach = min(StrokeGrouper.reach, gap * ms / 1000 * 0.6)
+        }
         initialSchedule = metronome?.scheduleCount ?? 0
         isListening = true
     }
@@ -312,6 +431,8 @@ final class Listener {
         // Ignore the first 300 ms of a restarted clock, even if the drummer
         // waits several beats before playing again.
         let skip = metronome.scheduleCount == initialSchedule ? 0.0 : 0.3
+        // Playing along with the count-in is not part of the take.
+        if metronome.isProgrammed, metronome.programPosition(atHostSeconds: seconds + Self.earlySeconds)?.bar.isCountIn != false { return }
         guard let pulse = metronome.pulse(atHostSeconds: seconds, ignoringFirst: skip) else { return }
         add(TimingHit(beat: pulse.beat, msPerBeat: pulse.msPerBeat, hostSeconds: seconds))
     }
@@ -337,7 +458,7 @@ final class Listener {
         if let anchor, anchor.msPerBeat != hit.msPerBeat { mixedTempo = true }
         if anchor?.msPerBeat != hit.msPerBeat || schedule != anchorSchedule {
             anchorSchedule = schedule
-            anchor = hit
+            anchor = programAnchor(for: hit) ?? hit
             nextNote = 0
             notes = nil
         }
@@ -356,15 +477,13 @@ final class Listener {
         if isCalibrating {
             // One hit to a click, so a long delay is not mistaken for the next sixteenth.
             result = Timing.analyse(hits, notesPerBeat: 1)
-            if hitCount >= Calibration.hitsNeeded { finishCalibration() }
+            if hitCount >= (isTouching ? Calibration.touchHitsNeeded : Calibration.hitsNeeded) { finishCalibration() }
             return
         }
         if hitCount.isMultiple(of: 4) || result == nil {
             result = practiceResult()
         }
-        if let pattern, hitCount.isMultiple(of: 8) {
-            notes = NoteTiming.analyse(hits, pattern: pattern, anchor: anchor, reliable: offsetIsReliable)
-        }
+        if pattern != nil, hitCount.isMultiple(of: 8) { notes = readNotes() }
         // Keep what has been measured even if the app is closed mid-take.
         if hitCount.isMultiple(of: 32), let result { report?(result, offsetIsReliable) }
         // Replot all visible marks when the grid or the wireless centre changes.
@@ -377,12 +496,14 @@ final class Listener {
     /// Starts a take that sets the zero for these headphones: the drummer plays on every
     /// click, and where those hits land becomes "on the click" from then on.
     func calibrate(
-        with metronome: Metronome, requestPermission: @MainActor () async -> Bool = Listener.requestPermission
+        with metronome: Metronome, touching: Bool = false,
+        requestPermission: (@MainActor () async -> Bool)? = nil
     ) async {
         guard !isListening, pendingStart == nil, !Task.isCancelled else { return }
+        isTouching = touching
         calibrationSucceeded = nil
         // Beyond half a beat, latency looks like an early hit on the following beat.
-        guard metronome.bpm <= Calibration.maximumBPM, metronome.trainer == nil else {
+        guard metronome.isProgrammed || metronome.bpm <= Calibration.maximumBPM, metronome.trainer == nil else {
             problem = .calibrationTempo
             return
         }
@@ -393,12 +514,44 @@ final class Listener {
         await start(with: metronome, requestPermission: requestPermission)
     }
 
+    /// Measures the headphones by themselves: held against the phone, it hears each click as
+    /// it leaves them, with no drummer in between. Plays a click of its own, so what the
+    /// drummer has set on the metronome is left alone.
+    func measureHeadphones(
+        with metronome: Metronome, within longest: Duration = .seconds(15),
+        requestPermission: (@MainActor () async -> Bool)? = nil
+    ) async {
+        guard !isListening, pendingStart == nil else { return }
+        metronome.stop()
+        let clicks = SteadyClick()
+        metronome.startProgram(clicks)
+        await calibrate(with: metronome, touching: true, requestPermission: requestPermission)
+        let limit = ContinuousClock.now + longest
+        while isCalibrating, metronome.isPlaying, ContinuousClock.now < limit {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        // Nothing heard in all that time, or not evenly.
+        if isCalibrating {
+            stop()
+            calibrationSucceeded = false
+        }
+        metronome.stop()
+        withExtendedLifetime(clicks) {}
+    }
+
     private func finishCalibration() {
-        if let result, let first = hits.first, Calibration.validBeats(hits),
-            let residual = Calibration.residual(result.offsetMs, previous: correctionMs, msPerBeat: first.msPerBeat) {
+        // A click has no hand in it: anything but a narrow spread is noise in the room.
+        if let measured = Timing.analyse(hits, notesPerBeat: 1, minimum: isTouching ? Calibration.touchHitsNeeded : Timing.minimumHits),
+            !isTouching || measured.spreadMs <= Calibration.touchSpreadMs,
+            let first = hits.first, Calibration.validBeats(hits),
+            let residual = Calibration.residual(measured.offsetMs, previous: correctionMs, msPerBeat: first.msPerBeat) {
             calibrationSucceeded = Calibration.store(
-                offsetMs: residual, spreadMs: result.spreadMs, hits: result.hits,
-                previous: correctionMs, route: route, in: defaults)
+                offsetMs: residual, spreadMs: measured.spreadMs, hits: measured.hits,
+                previous: correctionMs, route: route, needed: isTouching ? Calibration.touchHitsNeeded : Calibration.hitsNeeded,
+                in: defaults)
+            if calibrationSucceeded == true {
+                Calibration.remember(route: route, name: headphoneName ?? "Headphones", measured: isTouching, in: defaults)
+            }
         } else {
             calibrationSucceeded = false
         }
@@ -411,6 +564,27 @@ final class Listener {
         if let key = currentOutput.key { Calibration.clear(route: key, in: defaults) }
         calibrationSucceeded = nil
         refreshCalibration()
+    }
+
+    /// What the headphones in use call themselves.
+    var headphoneName: String? {
+        if isSimulated { return "Demo headphones" }
+        #if os(iOS)
+        return AVAudioSession.sharedInstance().currentRoute.outputs.first?.portName
+        #else
+        return nil
+        #endif
+    }
+
+    /// How long after it is scheduled the click reaches the drummer, so the page can move
+    /// with what is heard.
+    var heardDelay: Double {
+        #if os(iOS)
+        guard !isSimulated else { return 0 }
+        return AVAudioSession.sharedInstance().outputLatency + (calibrationMs ?? 0) / 1000
+        #else
+        return 0
+        #endif
     }
 
     private var currentOutput: Output {
@@ -459,6 +633,46 @@ final class Listener {
         #endif
     }
 
+    /// The steady drummer, following a guided session from exercise to exercise.
+    private func simulateProgram(_ metronome: Metronome) {
+        var random = SeededGenerator(seed: 11)
+        task = Task { [weak self] in
+            var last = -1.0
+            var at = (block: -1, bar: -1)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(12))
+                guard let self, !Task.isCancelled else { return }
+                guard metronome.isPlaying else { return self.stop() }
+                let now = AVAudioTime.seconds(forHostTime: mach_absolute_time())
+                guard let position = metronome.programPosition(atHostSeconds: now), !position.bar.isCountIn else { continue }
+                if at != (position.bar.block, position.bar.bar) { last = -0.001 }
+                at = (position.bar.block, position.bar.bar)
+                self.enterBlock(at: now)
+                guard let pattern = self.pattern else { continue }
+                let start = Double(position.bar.bar * position.bar.beats)
+                let ms = 60_000 / Double(position.bar.bpm)
+                for note in pattern.notes {
+                    // Every time this note comes round within the bar, once passed.
+                    var beat = note.start - start.truncatingRemainder(dividingBy: pattern.length)
+                    while beat < -0.0005 { beat += pattern.length }
+                    while beat < Double(position.bar.beats) - 0.0005 {
+                        if beat > last, beat <= position.beat {
+                            let late = Double.random(in: -8...7, using: &random) + (note.hand == .left ? 5 : 0)
+                            let time = now + (beat - position.beat) * ms / 1000 + late / 1000
+                            if note.graces == 1 {
+                                self.take(Stroke(time: time, graceMs: 27 + Double.random(in: -5...5, using: &random), graceLevel: 0.35))
+                            } else {
+                                self.record(atHostSeconds: time)
+                            }
+                        }
+                        beat += pattern.length
+                    }
+                }
+                last = position.beat
+            }
+        }
+    }
+
     private func simulate(_ metronome: Metronome) {
         var random = SeededGenerator(seed: 7)
         var step = 0
@@ -469,6 +683,7 @@ final class Listener {
         var schedule = metronome.scheduleCount
         // The written rhythm if there is one, or plain sixteenths.
         let calibrating = isCalibrating
+        let touching = isTouching
         let written = calibrating ? nil : pattern
         task = Task { [weak self] in
             while !Task.isCancelled {
@@ -485,8 +700,10 @@ final class Listener {
                 let length = calibrating ? 1 : note?.duration ?? 0.25
                 let msPerBeat = 60_000 / Double(tempo)
                 // A little ahead all round, with a left hand that trails the right.
-                let late = Double.random(in: -11...9, using: &random) + Double.random(in: -8...4, using: &random)
-                    + (note?.hand == .left ? 13 : 0) - self.correctionMs
+                let hand = Double.random(in: -11...9, using: &random) + Double.random(in: -8...4, using: &random)
+                    + (note?.hand == .left ? 13 : 0)
+                // The click itself, out of a pair of wireless headphones, has no hand in it.
+                let late = (calibrating && touching ? 142 + Double.random(in: -1.5...1.5, using: &random) : hand) - self.correctionMs
                 // Clock times too, so the take can be read against the written rhythm.
                 self.add(TimingHit(
                     beat: beats.truncatingRemainder(dividingBy: 4) + late / msPerBeat, msPerBeat: msPerBeat,
@@ -502,7 +719,7 @@ final class Listener {
     #if os(iOS)
     /// Runs on the audio thread, so it must not belong to the main actor.
     private nonisolated static func tap(
-        _ sampleRate: Double, _ continuation: AsyncStream<Double>.Continuation
+        _ sampleRate: Double, _ continuation: AsyncStream<Heard>.Continuation
     ) -> AVAudioNodeTapBlock {
         let detector = Detector(sampleRate: sampleRate)
         return { buffer, when in
@@ -512,7 +729,9 @@ final class Listener {
             let samples = UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength))
             // No list is built here: the audio thread should not allocate.
             detector.process(samples) { onset in
-                continuation.yield(start + Double(onset - before) / sampleRate)
+                continuation.yield(.hit(start + Double(onset - before) / sampleRate))
+            } attack: { attack in
+                continuation.yield(.attack(start + Double(attack.sample - before) / sampleRate, attack.strength))
             }
         }
     }
@@ -522,14 +741,17 @@ final class Listener {
 /// Holds the detector for the one audio thread that feeds it.
 private nonisolated final class Detector: @unchecked Sendable {
     private var detector: OnsetDetector
+    private var flams: FlamDetector
     private(set) var fed = 0
 
     init(sampleRate: Double) {
         detector = OnsetDetector(sampleRate: sampleRate)
+        flams = FlamDetector(sampleRate: sampleRate)
     }
 
-    func process(_ samples: UnsafeBufferPointer<Float>, onset: (Int) -> Void) {
+    func process(_ samples: UnsafeBufferPointer<Float>, onset: (Int) -> Void, attack: (Attack) -> Void) {
         detector.process(samples, onset: onset)
+        flams.process(samples, attack: attack)
         fed += samples.count
     }
 }

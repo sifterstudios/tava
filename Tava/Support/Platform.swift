@@ -8,6 +8,17 @@ import UIKit
 enum Demo {
     static let isOn = ProcessInfo.processInfo.arguments.contains("-demoData") || appearance != nil
 
+    /// Tests and the demo run without a sound, so they can run while someone uses the
+    /// computer. The clock and the bars are the same. `-demoSound` turns the demo's on.
+    static let isSilent = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        || isOn && !ProcessInfo.processInfo.arguments.contains("-demoSound")
+
+    /// An empty set of defaults of the demo's own.
+    static func freshDefaults() -> UserDefaults {
+        UserDefaults.standard.removePersistentDomain(forName: "tava.demo")
+        return UserDefaults(suiteName: "tava.demo") ?? .standard
+    }
+
     static var appearance: ColorScheme? {
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-demoDataDark") { return .dark }

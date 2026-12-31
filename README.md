@@ -1,13 +1,15 @@
 # Tava
 
-A practice journal and metronome for drummers on iPhone, iPad and Mac. Log what you
-practise and at what tempo, check in on how the day felt and what the weather was, and
+A practice coach for drummers on iPhone, iPad and Mac. It plans today's session and leads
+you through it with click, voice and notation. It logs what you practise and at what tempo.
+You can also check in on how the day felt and what the weather was, and
 see whether the hours add up to progress.
 
 Native SwiftUI and SwiftData on iOS, iPadOS and macOS 26.1 or later. The journal lives on
 the device and syncs through the owner's iCloud account. There is no server and no login.
 
-What the app should do, story by story, is in [docs/stories.md](docs/stories.md).
+What the app should do, story by story, is in [docs/stories.md](docs/stories.md). How it
+plans a session, and what that rests on, is in [docs/coaching.md](docs/coaching.md).
 
 ## Build and run
 
@@ -30,6 +32,7 @@ xcodebuild -project Tava.xcodeproj -scheme Tava \
 
 Launch with the argument `-demoData` to fill the app with 75 days of sample practice, kept in
 memory only. Use `-demoDataLight` or `-demoDataDark` to also choose the appearance.
+Tests and the demo are silent; add `-demoSound` to hear the demo.
 Add `-startTab journal`, `library` or `insights` to open on that tab.
 
 ## Release to TestFlight
@@ -48,7 +51,7 @@ number is the commit count, so it rises with every release.
 | Folder | Holds |
 | --- | --- |
 | `Tava/Models` | The SwiftData models and the fixed lists (categories, weather, moods) |
-| `Tava/Logic` | Session timing, statistics, metronome, weather, reminder and export. No views |
+| `Tava/Logic` | The session planner and player, the exercises, session timing, statistics, metronome, weather, reminder and export. No views |
 | `Tava/Features` | One file per screen |
 | `Tava/Support` | The design system (`DesignSystem.swift`), formatting, shared small views and the demo data |
 | `TavaWidgets` | The widget extension: the Lock Screen and Dynamic Island session timer, and the Today widget |

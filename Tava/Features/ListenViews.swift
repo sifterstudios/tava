@@ -65,7 +65,7 @@ struct ListenPanel: View {
                     }
                 }
                 Button {
-                    listener.pattern = Rudiments.pattern(named: entry.exerciseName)
+                    listener.pattern = Score.pattern(named: entry.exerciseName, notes: entry.exercise?.notes ?? "")
                     Task { await listener.start(with: metronome, report: save) }
                 } label: {
                     Label(entry.timingScore == nil ? "Listen to my timing" : "Listen again", systemImage: "ear")
@@ -163,12 +163,7 @@ struct ListenPanel: View {
     private var save: (TimingResult, Bool) -> Void {
         { [entry, context, listener] result, offsetIsReliable in
             guard entry.modelContext != nil, !entry.isDeleted else { return }
-            entry.noteTiming = listener.notes
-            entry.timingBPM = result.bpm
-            entry.timingScore = result.score
-            entry.timingSpreadMs = result.spreadMs
-            entry.timingOffsetMs = offsetIsReliable ? result.offsetMs : nil
-            entry.timingHits = result.hits
+            entry.record(result, notes: listener.notes, offsetIsReliable: offsetIsReliable)
             context.saveJournal()
         }
     }

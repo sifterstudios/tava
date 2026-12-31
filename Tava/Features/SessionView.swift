@@ -46,6 +46,7 @@ struct SessionView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(Metronome.self) private var metronome
+    @Environment(AppModel.self) private var app
     /// Inline, the session is a pane in a window instead of a screen of its own.
     var isInline = false
     let onFinish: (SessionSummary) -> Void
@@ -75,12 +76,18 @@ struct SessionView: View {
 
     var body: some View {
         Group {
-            if isInline { inline } else { stack }
+            if app.guide.isActive {
+                GuidedView(isInline: isInline) { if !isInline { dismiss() } }
+            } else if isInline {
+                inline
+            } else {
+                stack
+            }
         }
         .safeAreaInset(edge: .top) { SaveWarning() }
         .onGeometryChange(for: Bool.self) { $0.size.width >= 900 } action: { isLandscapeWide = $0 }
         // Inline, the window's own runner keeps the routine moving.
-        .modifier(RoutineRunner(session: isInline ? nil : session))
+        .modifier(RoutineRunner(session: isInline || app.guide.isActive ? nil : session))
         .onAppear {
             // Keep the screen on: the phone sits on a stand while both hands are busy.
             Platform.keepScreenAwake(true)
@@ -636,7 +643,7 @@ private struct SessionGuidance: View {
     let apply: (Int) -> Void
 
     var body: some View {
-        let pattern = Rudiments.pattern(named: entry.exerciseName)
+        let pattern = Score.pattern(named: entry.exerciseName, notes: entry.exercise?.notes ?? "")
         let guidance = entry.exercise?.guidance(for: pattern)
         if let pattern {
             if entry.bpm != nil { Rule() }

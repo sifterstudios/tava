@@ -48,6 +48,7 @@ struct TavaApp: App {
                     .environment(metronome)
                     .environment(weather)
                     .environment(sleep)
+                    .environment(listener)
             } else {
                 journalUnavailable.frame(width: 480, height: 440)
             }
@@ -140,6 +141,11 @@ final class AppModel {
         case today, journal, library, insights
     }
 
+    /// The session Tava leads, the plan for it, and what the coach was told.
+    let guide: GuidedSession
+    let memory: CoachMemory
+    let day = DayPlan()
+
     var tab: Tab = Demo.openExercise == nil ? .today : .library
     #if os(macOS)
     /// A past day opened from Today's pulse plot, shown over the desk.
@@ -150,6 +156,10 @@ final class AppModel {
     #endif
 
     init() {
+        // Sample journals leave no trace in the real coach's notes.
+        let defaults = Demo.isOn ? Demo.freshDefaults() : .standard
+        guide = GuidedSession(defaults: defaults)
+        memory = CoachMemory(defaults: defaults)
         // Lets screenshots and UI tests open on a given tab.
         switch UserDefaults.standard.string(forKey: "startTab") {
         case "journal": tab = .journal
@@ -176,14 +186,26 @@ final class AppModel {
     }
 
     /// Starts timing an exercise, opening a session if none is running, and shows it.
+    /// A guided session gives way: what it logged stays, and the session goes on by hand.
     func practise(_ exercise: Exercise, context: ModelContext) {
+        guide.leave()
         let session = PracticeStore.startSession(in: context)
         PracticeStore.startEntry(for: exercise, in: session, context: context)
         showSession()
     }
 
-    /// Starts a routine from its first step and shows the session.
-    func practise(_ routine: PracticeRoutine, context: ModelContext) {
+    /// Plays a planned session through, exercise by exercise.
+    func play(_ plan: SessionPlan, context: ModelContext, metronome: Metronome, listener: Listener) {
+        guard guide.start(plan, context: context, metronome: metronome, listener: listener, memory: memory) != nil else { return }
+        showSession()
+    }
+
+    /// Starts a routine and shows the session. One that moves on by itself is led by Tava;
+    /// the others wait for Next on every step.
+    func practise(_ routine: PracticeRoutine, context: ModelContext, metronome: Metronome, listener: Listener) {
+        if routine.autoAdvance {
+            return play(DayPlan.plan(for: routine, answers: memory.answers), context: context, metronome: metronome, listener: listener)
+        }
         guard PracticeStore.startRoutine(routine, context: context) != nil else { return }
         showSession()
     }
@@ -234,7 +256,10 @@ struct AppContainer {
         let configuration = ModelConfiguration(
             schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         // An in-memory store has no file to fail on.
-        return try! ModelContainer(for: schema, configurations: configuration)
+        let container = try! ModelContainer(for: schema, configurations: configuration)
+        // Nothing to save to, and the autosave timer can fire after a test let the store go.
+        container.mainContext.autosaveEnabled = false
+        return container
     }
 }
 

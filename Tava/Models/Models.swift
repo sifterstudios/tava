@@ -39,7 +39,7 @@ final class Exercise {
     /// A rename to a different rudiment or a ramp breaks a same-tempo streak.
     /// An older marked take must not reappear after a newer, shorter reading.
     @MainActor func guidance(for pattern: RhythmPattern?) -> (timing: NoteTiming?, advice: Advice?) {
-        let latest = recentEntries.prefix { Rudiments.pattern(named: $0.exerciseName) == pattern }
+        let latest = recentEntries.prefix { Score.pattern(named: $0.exerciseName, notes: notes) == pattern }
         let takes = latest.prefix { $0.measuredBPM != nil }.compactMap(\.take)
         let reading = takes.first?.notes ?? latest.first?.noteTiming
         return (reading, Coach.advice(takes, target: targetBPM, pattern: pattern))

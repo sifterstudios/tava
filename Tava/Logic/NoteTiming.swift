@@ -21,6 +21,8 @@ struct NoteTiming: Equatable, Sendable, Codable {
     var cycles: Int
     /// True when the marks compare notes with each other, without a trusted click.
     var isRelative: Bool?
+    /// How the flams were played, when the pattern has any.
+    var flams: FlamReading?
 
     func description(of ms: Double) -> String {
         guard isRelative == true else { return Timing.offsetText(ms) }
@@ -121,6 +123,8 @@ struct NoteTiming: Equatable, Sendable, Codable {
         }
         guard notes.contains(where: { $0.offsetMs != nil }) else { return nil }
         func hand(_ hand: Hand) -> Double? {
+            // A kit part does not say which hand plays what.
+            guard !pattern.isKit else { return nil }
             let offsets = zip(pattern.notes, notes).compactMap { $0.hand == hand ? $1.offsetMs : nil }
             return offsets.isEmpty ? nil : offsets.reduce(0, +) / Double(offsets.count)
         }
@@ -140,6 +144,9 @@ enum Calibration {
     /// Clicks to play before a calibration is trusted, and how tight they must be.
     static let hitsNeeded = 24
     static let maximumSpreadMs = 20.0
+    /// The same with the headphones held against the phone, where it hears the click itself.
+    static let touchHitsNeeded = 8
+    static let touchSpreadMs = 6.0
     /// Larger than this is not latency but a drummer on the wrong beat.
     static let limitMs = 250.0
 
@@ -177,15 +184,45 @@ enum Calibration {
     /// `offsetMs` from it, with the correction that was already in use.
     @discardableResult
     static func store(
-        offsetMs: Double, spreadMs: Double, hits: Int, previous: Double, route: String, in defaults: UserDefaults = .standard
+        offsetMs: Double, spreadMs: Double, hits: Int, previous: Double, route: String,
+        needed: Int = hitsNeeded, in defaults: UserDefaults = .standard
     ) -> Bool {
         let correction = previous + offsetMs
-        guard hits >= hitsNeeded, (0...maximumSpreadMs).contains(spreadMs), abs(correction) <= limitMs else { return false }
+        guard hits >= needed, (0...maximumSpreadMs).contains(spreadMs), abs(correction) <= limitMs else { return false }
         defaults.set(correction, forKey: key(route))
         return true
     }
 
     static func clear(route: String, in defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: key(route))
+        defaults.removeObject(forKey: noteKey(route))
+    }
+
+    // MARK: Known headphones
+
+    /// A pair of headphones Tava has learned.
+    struct Headphones: Identifiable, Equatable, Sendable {
+        var route: String
+        var name: String
+        var delayMs: Double
+        /// Measured from the click itself, not from playing along.
+        var isMeasured: Bool
+        var id: String { route }
+    }
+
+    private static func noteKey(_ route: String) -> String { "headphones." + route }
+
+    static func remember(route: String, name: String, measured: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(["name": name, "measured": measured ? "1" : "0"], forKey: noteKey(route))
+    }
+
+    /// Every pair with a correction, by name. Pairs from before names were kept show as such.
+    static func known(in defaults: UserDefaults = .standard) -> [Headphones] {
+        defaults.dictionaryRepresentation().compactMap { entry, value in
+            guard entry.hasPrefix("calibration."), let delay = value as? Double else { return nil }
+            let route = String(entry.dropFirst("calibration.".count))
+            let note = defaults.dictionary(forKey: noteKey(route)) as? [String: String]
+            return Headphones(route: route, name: note?["name"] ?? "Headphones", delayMs: delay, isMeasured: note?["measured"] == "1")
+        }.sorted { ($0.name, $0.route) < ($1.name, $1.route) }
     }
 }

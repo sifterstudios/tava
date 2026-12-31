@@ -6,6 +6,41 @@ enum Hand: String, Codable, Sendable {
     case left = "L"
 }
 
+/// A drum or cymbal of the kit, and where it sits on the staff.
+enum Drum: Character, CaseIterable, Sendable {
+    case crash = "c", hihat = "h", ride = "r", tom = "t", snare = "s", ghost = "g", floorTom = "f", kick = "k", pedal = "p"
+
+    /// Half-spaces down from the top line of the staff.
+    var position: Int {
+        switch self {
+        case .crash: -2
+        case .hihat: -1
+        case .ride: 0
+        case .tom: 1
+        case .snare, .ghost: 3
+        case .floorTom: 5
+        case .kick: 7
+        case .pedal: 9
+        }
+    }
+
+    var isCymbal: Bool { self == .crash || self == .hihat || self == .ride || self == .pedal }
+
+    var title: String {
+        switch self {
+        case .crash: "crash"
+        case .hihat: "hi-hat"
+        case .ride: "ride"
+        case .tom: "tom"
+        case .snare: "snare"
+        case .ghost: "ghost note"
+        case .floorTom: "floor tom"
+        case .kick: "kick"
+        case .pedal: "hi-hat foot"
+        }
+    }
+}
+
 /// One stroke of a written rhythm: when it starts in the pattern, how long it lasts, which
 /// hand plays it, and what is written on it.
 struct RhythmNote: Equatable, Sendable, Identifiable {
@@ -20,6 +55,8 @@ struct RhythmNote: Equatable, Sendable, Identifiable {
     var graces = 0
     /// A buzzed stroke of a multiple bounce roll.
     var isBuzz = false
+    /// What sounds together here. Rudiments are written on the snare alone.
+    var drums: [Drum] = [.snare]
 }
 
 /// A rhythm as it is written and played round and round: a rudiment, for now.
@@ -32,6 +69,8 @@ struct RhythmPattern: Equatable, Sendable {
 
     /// The ten and eleven stroke rolls finish with an eighth rest.
     var endsWithRest = false
+    /// Written on a full staff for the kit, without a hand for each note.
+    var isKit = false
     /// A sextuplet can be played and written as two groups of three.
     var tupletSize = 3
 
@@ -99,11 +138,106 @@ struct RhythmPattern: Equatable, Sendable {
         length = start
     }
 
+    /// A bar for the kit, one line per drum as in a drum tab: the drum's letter, then one
+    /// character per step. `-` is nothing, `>` an accent, anything else a stroke.
+    /// `["h x-x-x-x-", "s --o---o-", "k o---o---"]` with two steps to the beat is a rock beat.
+    init?(kit lines: [String], stepsPerBeat: Int) {
+        var steps: [Int: [Drum]] = [:]
+        var accents: Set<Int> = []
+        var count = 0
+        for line in lines {
+            let text = line.filter { !$0.isWhitespace && $0 != "|" }
+            guard let letter = text.first, let drum = Drum(rawValue: letter) else { return nil }
+            for (index, mark) in text.dropFirst().enumerated() where mark != "-" {
+                steps[index, default: []].append(drum)
+                if mark == ">" { accents.insert(index) }
+            }
+            guard count == 0 || count == text.count - 1 else { return nil }
+            count = text.count - 1
+        }
+        let starts = steps.keys.sorted()
+        // The first beat must sound: there is no sign here for a rest at the bar line.
+        guard stepsPerBeat > 0, count > 0, starts.first == 0 else { return nil }
+        length = Double(count) / Double(stepsPerBeat)
+        isKit = true
+        notes = starts.enumerated().map { index, step in
+            let next = index + 1 < starts.count ? starts[index + 1] : count
+            // A note is written up to the next one or the end of its beat, whichever is first.
+            let beatEnd = (step / stepsPerBeat + 1) * stepsPerBeat
+            return RhythmNote(
+                id: index, start: Double(step) / Double(stepsPerBeat),
+                duration: Double(min(next, beatEnd) - step) / Double(stepsPerBeat), hand: .right,
+                isAccent: accents.contains(step), drums: steps[step] ?? [])
+        }
+    }
+
+    /// The time signature's top number: the shortest usual bar this goes round evenly in.
+    var beatsPerBar: Int {
+        func fits(_ beats: Double) -> Bool {
+            let bars = beats / length, rounds = length / beats
+            return abs(bars - bars.rounded()) < 0.001 && bars >= 0.999 || abs(rounds - rounds.rounded()) < 0.001 && rounds >= 0.999
+        }
+        return [4, 3, 2, 5, 6, 7].first { fits(Double($0)) } ?? 4
+    }
+
+    /// Bars in one time through, at least one.
+    var bars: Int { max(1, Int((length / Double(beatsPerBar)).rounded())) }
+
+    /// The click that carries this rhythm best.
+    var clicks: Subdivision { timingGrid.isMultiple(of: 3) && !isKit ? .triplet : .quarter }
+
+    var hasFlams: Bool { notes.contains { $0.graces == 1 } }
+
+    /// The pattern cut into lines of at most `beats`, each with the place of its first note.
+    func rows(of beats: Double) -> [(pattern: RhythmPattern, first: Int, start: Double)] {
+        guard length > beats + 0.001 else { return [(self, 0, 0)] }
+        var rows: [(RhythmPattern, Int, Double)] = []
+        var start = 0.0
+        while start < length - 0.001 {
+            let own = notes.filter { $0.start >= start - 0.001 && $0.start < start + beats - 0.001 }
+            guard let first = own.first else { start += beats; continue }
+            var row = self
+            row.notes = own.enumerated().map { index, note in
+                var note = note
+                note.id = index
+                note.start -= start
+                return note
+            }
+            row.length = min(beats, length - start)
+            row.endsWithRest = endsWithRest && start + beats >= length - 0.001
+            rows.append((row, first.id, start))
+            start += beats
+        }
+        return rows
+    }
+
+    /// A sticking the drummer typed, such as `R L R R L R L L`. Threes are triplets and the
+    /// rest sixteenths. `>` before a hand is an accent. Nil when the text is anything else.
+    init?(typed text: String) {
+        let tokens = text.split(whereSeparator: \.isWhitespace)
+        guard (2...32).contains(tokens.count) else { return nil }
+        var accents: Set<Int> = [], strokes: [String] = []
+        for token in tokens {
+            var body = token[...]
+            let isAccent = body.first == ">"
+            if isAccent { body = body.dropFirst() }
+            let graces = body.prefix { $0 == "l" || $0 == "r" }
+            let hands = body.dropFirst(graces.count)
+            guard graces.count <= 2, hands == "R" || hands == "L" || hands == "Rz" || hands == "Lz" else { return nil }
+            if isAccent { accents.insert(strokes.count) }
+            strokes.append(String(body))
+        }
+        let value = tokens.count.isMultiple(of: 3) && !tokens.count.isMultiple(of: 4) || tokens.count == 12 ? 1.0 / 3 : 0.25
+        // A length no bar goes round in would drift against the click's accent.
+        guard [1.0, 2, 3, 4, 6, 8].contains(where: { abs($0 - Double(tokens.count) * value) < 0.001 }) else { return nil }
+        self.init(sticking: strokes.joined(separator: " "), values: Array(repeating: value, count: strokes.count), accents: accents)
+    }
+
     /// Note values written compactly: `s` a sixteenth, `e` an eighth, `q` a quarter,
-    /// `z` a thirty-second, `t` an eighth-note triplet, `x` a sixteenth-note triplet, or a
+    /// `d` a dotted eighth, `z` a thirty-second, `t` an eighth-note triplet, `x` a sixteenth-note triplet, or a
     /// number of beats. `s*8` is eight of them.
     static func values(_ text: String) -> [Double] {
-        let named: [String: Double] = ["z": 0.125, "s": 0.25, "e": 0.5, "q": 1, "t": 1.0 / 3, "x": 1.0 / 6]
+        let named: [String: Double] = ["z": 0.125, "s": 0.25, "e": 0.5, "q": 1, "d": 0.75, "t": 1.0 / 3, "x": 1.0 / 6]
         var values: [Double] = []
         for token in text.split(separator: " ") {
             let parts = token.split(separator: "*")

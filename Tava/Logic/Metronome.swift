@@ -2,6 +2,42 @@ import AVFoundation
 import Observation
 import SwiftData
 
+/// One bar of a guided session: its click, and anything said over it.
+nonisolated struct ProgramBar: Sendable {
+    /// A few words, starting on a beat of this bar. They may run on into the next.
+    struct Cue: Sendable {
+        var beat: Double
+        var clip: VoiceClip
+    }
+
+    /// Which exercise of the session this bar belongs to.
+    var block: Int
+    /// Counted from the exercise's first bar.
+    var bar: Int
+    var bpm: Int
+    var accents: [BeatAccent]
+    var subdivision = Subdivision.quarter
+    var cues: [Cue] = []
+    /// Clicks before the playing starts, or starts again.
+    var isCountIn = false
+    var beats: Int { accents.count }
+}
+
+/// Spoken words as samples, at the rate they were rendered.
+nonisolated struct VoiceClip: Sendable, Equatable {
+    var samples: [Float]
+    var sampleRate: Double
+    var seconds: Double { Double(samples.count) / sampleRate }
+}
+
+/// Where the click takes its bars from during a guided session.
+protocol ClickProgram: AnyObject {
+    /// The next bar to queue, or nil when the session ends.
+    func nextBar() -> ProgramBar?
+    /// The audio had to start again: carry on from this bar.
+    func rewind(to bar: ProgramBar)
+}
+
 /// A metronome that plays one pre-rendered bar in a loop, so the beat spacing is exact to
 /// the audio sample and does not depend on timers.
 @Observable
@@ -33,6 +69,17 @@ final class Metronome {
         var barFrames: AVAudioFramePosition
         var previousBars: Int
     }
+
+    /// The guided session being played. While it runs, the tempo and the meter are its own.
+    private(set) var isProgrammed = false
+    @ObservationIgnored private weak var program: ClickProgram?
+    @ObservationIgnored private var programBars: [(start: AVAudioFramePosition, frames: AVAudioFramePosition, framesPerBeat: Double, bar: ProgramBar)] = []
+    @ObservationIgnored private var programEnd: AVAudioFramePosition = 0
+    @ObservationIgnored private var programDone = false
+    @ObservationIgnored private var programTask: Task<Void, Never>?
+    @ObservationIgnored private var overlays: [(start: AVAudioFramePosition, samples: [Float])] = []
+    @ObservationIgnored private var barCache: [String: AVAudioPCMBuffer] = [:]
+    @ObservationIgnored private var bpmBeforeProgram: Int?
 
     @ObservationIgnored private let engine: AVAudioEngine
     @ObservationIgnored private let player = AVAudioPlayerNode()
@@ -74,6 +121,7 @@ final class Metronome {
     // MARK: Settings
 
     func followSessionTempo(_ tempo: Int?, entryID: UUID? = nil) {
+        guard !isProgrammed else { return }
         if let tempo {
             // An echo from this trainer must not end it. A new exercise at the same
             // tempo, or a standalone trainer, must not inherit the old target.
@@ -86,6 +134,7 @@ final class Metronome {
 
     /// Sets the tempo by hand. This ends a running tempo trainer.
     func setBPM(_ value: Int) {
+        guard !isProgrammed else { return }
         let clamped = Self.clamp(value)
         guard clamped != bpm || trainer != nil else { return }
         endTrainer()
@@ -95,6 +144,7 @@ final class Metronome {
     }
 
     func setBeatsPerBar(_ value: Int) {
+        guard !isProgrammed else { return }
         guard value != beatsPerBar, (1...12).contains(value) else { return }
         beatsPerBar = value
         defaults.set(value, forKey: "metronome.beats")
@@ -103,6 +153,7 @@ final class Metronome {
 
     /// Steps one beat through normal, accented and silent.
     func cycleAccent(beat: Int) {
+        guard !isProgrammed else { return }
         guard accents.indices.contains(beat) else { return }
         var changed = accents
         changed[beat] = changed[beat].next
@@ -121,6 +172,7 @@ final class Metronome {
     }
 
     func setSubdivision(_ value: Subdivision) {
+        guard !isProgrammed else { return }
         guard value != subdivision else { return }
         let changedGrid = (subdivision == .triplet) != (value == .triplet)
         subdivision = value
@@ -138,6 +190,7 @@ final class Metronome {
     /// click if needed. The whole ramp is scheduled as audio, so every change lands exactly
     /// on a bar line.
     func startTrainer(to target: Int, step: Int, bars: Int, entry: PracticeEntry? = nil) {
+        guard !isProgrammed else { return }
         let target = Self.clamp(target)
         guard target > bpm, step > 0, bars > 0 else { return }
         trainerContext = entry?.modelContext
@@ -236,6 +289,7 @@ final class Metronome {
         guard value != sound else { return }
         sound = value
         click = nil
+        barCache = [:]
         defaults.set(value.rawValue, forKey: "metronome.sound")
         restartIfPlaying()
     }
@@ -272,6 +326,7 @@ final class Metronome {
         // Changing category restarts playback. Keep the ramp, including full bars
         // already played at this tempo, and schedule it just once.
         let completedBars = isPlaying ? updateTrainer() : 0
+        if isPlaying { rewindProgram() }
         if isPlaying { stopPlayback() }
         do {
             #if os(iOS)
@@ -296,6 +351,8 @@ final class Metronome {
                 isWired = true
             }
             engine.connect(player, to: engine.mainMixerNode, format: click.format)
+            // A test that listens to the output renders it without a speaker.
+            if Demo.isSilent, !engine.isInManualRenderingMode { engine.mainMixerNode.outputVolume = 0 }
             if !engine.isRunning {
                 try engine.start()
             }
@@ -314,6 +371,7 @@ final class Metronome {
         // A route change may have stopped the engine before its notification arrived.
         guard engine.isRunning else { return stop() }
         let completedBars = updateTrainer()
+        rewindProgram()
         stopPlayback()
         do {
             #if os(iOS)
@@ -337,6 +395,7 @@ final class Metronome {
     func stop() {
         updateTrainer()
         endTrainer()
+        endProgram()
         // The listener must see the click as stopped so it won't reactivate audio.
         // Still shut down input before deactivating the shared session.
         isPlaying = false
@@ -345,6 +404,8 @@ final class Metronome {
     }
 
     private func stopPlayback() {
+        programTask?.cancel()
+        programTask = nil
         interruptionTask?.cancel()
         interruptionTask = nil
         configurationTask?.cancel()
@@ -363,6 +424,7 @@ final class Metronome {
 
     /// The beat sounding now, counted from zero, or nil when stopped.
     func currentBeat() -> Int? {
+        if isProgrammed { return programPosition().map { max(0, Int($0.beat)) } }
         guard let (segment, frame) = position(), segment.framesPerBeat > 0, segment.barFrames > 0
         else { return nil }
         let inBar = (frame - segment.start) % segment.barFrames
@@ -381,6 +443,11 @@ final class Metronome {
         else { return nil }
         let anchor = AVAudioTime.seconds(forHostTime: nodeTime.hostTime)
         let frame = Double(playerTime.sampleTime) + (seconds - anchor) * playerTime.sampleRate
+        if isProgrammed {
+            guard frame >= skip * playerTime.sampleRate,
+                let bar = programBars.last(where: { Double($0.start) <= frame }) else { return nil }
+            return ((frame - Double(bar.start)) / bar.framesPerBeat, 60_000 / Double(bar.bar.bpm))
+        }
         return Self.pulse(
             atFrame: frame, in: segments.map { ($0.start, $0.framesPerBeat, $0.barFrames, $0.bpm) },
             ignoringFirstFrames: skip * playerTime.sampleRate)
@@ -413,6 +480,161 @@ final class Metronome {
         return (segment, frame)
     }
 
+    // MARK: Guided session
+
+    /// Queued this far ahead: enough to ride out a busy moment, short enough that a
+    /// change to what comes next is heard next.
+    private static let programLead = 4.0
+
+    /// Plays the bars `program` hands out, one after the other without a gap. The click
+    /// starts if `start()` or a listener has not already done it.
+    func startProgram(_ program: ClickProgram) {
+        guard !isProgrammed else { return }
+        if isPlaying { stop() }
+        self.program = program
+        bpmBeforeProgram = bpm
+        programDone = false
+        isProgrammed = true
+    }
+
+    private func endProgram() {
+        guard isProgrammed else { return }
+        isProgrammed = false
+        program = nil
+        programBars = []
+        overlays = []
+        if let bpmBeforeProgram { bpm = bpmBeforeProgram }
+        bpmBeforeProgram = nil
+    }
+
+    private func rewindProgram() {
+        guard isProgrammed, let current = programPosition()?.bar ?? programBars.first?.bar else { return }
+        program?.rewind(to: current)
+    }
+
+    /// Drops what is queued and asks the program afresh. The caller has already moved it.
+    func requeueProgram() {
+        guard isProgrammed, isPlaying else { return }
+        do {
+            let click = try loadClick()
+            player.stop()
+            try scheduleProgram(click)
+            player.play()
+        } catch {
+            stop()
+        }
+    }
+
+    private func scheduleProgram(_ click: AVAudioPCMBuffer) throws {
+        programBars = []
+        overlays = []
+        programEnd = 0
+        programDone = false
+        scheduleCount += 1
+        try fillProgram(click, playedTo: 0)
+        programTask?.cancel()
+        programTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, !Task.isCancelled, self.isProgrammed else { return }
+                self.topUpProgram()
+            }
+        }
+    }
+
+    /// Keeps enough bars queued.
+    func topUpProgram() {
+        guard isProgrammed, isPlaying, let click = try? loadClick() else { return }
+        do { try fillProgram(click, playedTo: programFrame().map(AVAudioFramePosition.init) ?? 0) } catch { stop() }
+    }
+
+    private func fillProgram(_ click: AVAudioPCMBuffer, playedTo frame: AVAudioFramePosition) throws {
+        let rate = click.format.sampleRate
+        while !programDone, Double(programEnd - frame) < Self.programLead * rate {
+            guard let bar = program?.nextBar() else {
+                programDone = true
+                break
+            }
+            let framesPerBeat = rate * 60 / Double(bar.bpm)
+            for cue in bar.cues {
+                overlays.append((programEnd + AVAudioFramePosition(cue.beat * framesPerBeat), Self.resample(cue.clip, to: rate)))
+            }
+            let buffer = try programBuffer(click, bar: bar)
+            player.scheduleBuffer(buffer, at: nil, options: [])
+            programBars.append((programEnd, AVAudioFramePosition(buffer.frameLength), framesPerBeat, bar))
+            programEnd += AVAudioFramePosition(buffer.frameLength)
+            overlays.removeAll { $0.start + AVAudioFramePosition($0.samples.count) <= programEnd }
+        }
+        // Keep a couple of bars behind: a hit is reported after it was played.
+        while programBars.count > 3, programBars[2].start + programBars[2].frames < frame { programBars.removeFirst() }
+        if let now = programBars.last(where: { $0.start <= frame }), now.bar.bpm != bpm { bpm = now.bar.bpm }
+    }
+
+    private func programBuffer(_ click: AVAudioPCMBuffer, bar: ProgramBar) throws -> AVAudioPCMBuffer {
+        let key = "\(bar.bpm).\(bar.subdivision.rawValue)." + bar.accents.map { String($0.rawValue) }.joined()
+        let plain: AVAudioPCMBuffer
+        if let cached = barCache[key] {
+            plain = cached
+        } else {
+            guard let rendered = Self.renderBar(click: click, bpm: bar.bpm, accents: bar.accents, subdivision: bar.subdivision)
+            else { throw CocoaError(.fileReadCorruptFile) }
+            if barCache.count > 24 { barCache = [:] }
+            barCache[key] = rendered
+            plain = rendered
+        }
+        let end = programEnd + AVAudioFramePosition(plain.frameLength)
+        let spoken = overlays.filter { $0.start < end && $0.start + AVAudioFramePosition($0.samples.count) > programEnd }
+        guard !spoken.isEmpty else { return plain }
+        guard let copy = AVAudioPCMBuffer(pcmFormat: plain.format, frameCapacity: plain.frameLength),
+            let source = plain.floatChannelData, let target = copy.floatChannelData
+        else { throw CocoaError(.fileReadCorruptFile) }
+        copy.frameLength = plain.frameLength
+        for channel in 0..<Int(plain.format.channelCount) {
+            // The click stays, a little lower under the words.
+            for frame in 0..<Int(plain.frameLength) { target[channel][frame] = source[channel][frame] * 0.7 }
+            for words in spoken {
+                let from = max(programEnd, words.start), to = min(end, words.start + AVAudioFramePosition(words.samples.count))
+                for frame in from..<to {
+                    let index = Int(frame - programEnd)
+                    target[channel][index] = min(1, max(-1, target[channel][index] + words.samples[Int(frame - words.start)]))
+                }
+            }
+        }
+        return copy
+    }
+
+    /// Speech is rendered at its own rate. Straight lines between samples are plenty for it.
+    static func resample(_ clip: VoiceClip, to rate: Double) -> [Float] {
+        guard clip.sampleRate != rate, clip.samples.count > 1 else { return clip.samples }
+        let step = clip.sampleRate / rate
+        return (0..<Int(Double(clip.samples.count - 1) / step)).map { index in
+            let place = Double(index) * step, low = Int(place), part = Float(place - Double(low))
+            return clip.samples[low] * (1 - part) + clip.samples[low + 1] * part
+        }
+    }
+
+    /// The frame sounding now, or at a moment on the host clock.
+    private func programFrame(atHostSeconds seconds: Double? = nil) -> Double? {
+        guard isPlaying, let node = player.lastRenderTime, node.isSampleTimeValid,
+            let time = player.playerTime(forNodeTime: node) else { return nil }
+        guard node.isHostTimeValid else { return Double(max(0, time.sampleTime)) }
+        let now = seconds ?? AVAudioTime.seconds(forHostTime: mach_absolute_time())
+        return max(0, Double(time.sampleTime) + (now - AVAudioTime.seconds(forHostTime: node.hostTime)) * time.sampleRate)
+    }
+
+    /// The bar sounding now, or at a moment on the host clock, and the beat within it.
+    func programPosition(atHostSeconds seconds: Double? = nil) -> (bar: ProgramBar, beat: Double)? {
+        guard isProgrammed, let frame = programFrame(atHostSeconds: seconds),
+            let bar = programBars.last(where: { Double($0.start) <= frame }) else { return nil }
+        return (bar.bar, min(Double(bar.bar.beats), (frame - Double(bar.start)) / bar.framesPerBeat))
+    }
+
+    /// True once every bar has been played.
+    var isProgramOver: Bool {
+        guard isProgrammed, isPlaying, programDone, let frame = programFrame() else { return false }
+        return frame >= Double(programEnd)
+    }
+
     private func restartIfPlaying(resumingTrainer: Bool = true) {
         guard isPlaying else { return }
         // A route change can stop the engine before its notification reaches the main actor.
@@ -420,6 +642,7 @@ final class Metronome {
         do {
             let click = try loadClick()
             let completed = resumingTrainer ? updateTrainer() : 0
+            rewindProgram()
             player.stop()
             try schedule(click, completedBars: completed)
             player.play()
@@ -429,6 +652,7 @@ final class Metronome {
     }
 
     private func schedule(_ click: AVAudioPCMBuffer, completedBars: Int = 0) throws {
+        if isProgrammed { return try scheduleProgram(click) }
         // A meter change can make a previously affordable ramp too large.
         if let current = trainer {
             trainer?.step = Self.affordableStep(

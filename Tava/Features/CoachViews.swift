@@ -1,69 +1,6 @@
 import SwiftData
 import SwiftUI
 
-// MARK: What to practise next
-
-/// Up to three exercises worth playing next, each with the reason. One tap starts it.
-struct SuggestionsPanel: View {
-    @Environment(\.modelContext) private var context
-    @Environment(AppModel.self) private var app
-    @Query(sort: \Exercise.name) private var exercises: [Exercise]
-
-    let samples: [EntrySample]
-    let now: Date
-    var ruled = true
-
-    var body: some View {
-        // What is being played right now needs no suggesting.
-        let playing = PracticeStore.activeSession(in: context).flatMap(PracticeStore.currentEntry)?.exercise?.id
-        let suggestions = Coach.suggestions(
-            samples, exercises: exercises.map(\.info), now: now, calendar: .current
-        ).filter { $0.exerciseID != playing }
-        if !suggestions.isEmpty {
-            Panel(ruled: ruled) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Practise next")
-                        .sectionLabel()
-                        .padding(.bottom, Metric.small)
-                    ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, suggestion in
-                        Button {
-                            if let exercise = exercises.first(where: { $0.id == suggestion.exerciseID }) {
-                                app.practise(exercise, context: context)
-                            }
-                        } label: {
-                            row(suggestion, isLast: index == suggestions.count - 1)
-                        }
-                        .buttonStyle(.plain)
-                        .hoverPanelRow()
-                        .accessibilityHint("Starts timing this exercise")
-                    }
-                }
-            }
-        }
-    }
-
-    private func row(_ suggestion: Suggestion, isLast: Bool) -> some View {
-        LogRow(isLast: isLast, category: suggestion.category) {
-            HStack(spacing: Metric.medium) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(suggestion.name)
-                        .font(.body.weight(.medium))
-                        .lineLimit(1)
-                    Text(suggestion.reason)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.tavaSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "play.fill")
-                    .font(.caption)
-                    .foregroundStyle(Color.tavaInk)
-            }
-        }
-        .contentShape(.rect)
-    }
-}
-
 extension Exercise {
     var info: ExerciseInfo {
         ExerciseInfo(
@@ -181,7 +118,8 @@ struct SkillWheelChart: View {
     }
 
     private func angle(_ index: Int) -> Double {
-        -Double.pi / 2 + 2 * Double.pi * Double(index) / Double(max(areas.count, 1))
+        let share = Double(index) / Double(max(areas.count, 1))
+        return Double.pi * (2 * share - 0.5)
     }
 
     private func point(_ center: CGPoint, _ radius: Double, _ index: Int) -> CGPoint {

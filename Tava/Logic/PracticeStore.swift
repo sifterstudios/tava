@@ -49,20 +49,36 @@ enum PracticeStore {
 
     private static func beginEntry(
         for exercise: Exercise, in session: PracticeSession, plannedSeconds: TimeInterval? = nil,
-        context: ModelContext, now: Date
+        isRunning: Bool = true, context: ModelContext, now: Date
     ) -> PracticeEntry {
         if let current = currentEntry(of: session) {
             finish(current, now: now)
         }
         let entry = PracticeEntry(
             exercise: exercise, name: exercise.name, category: exercise.category, startedAt: now)
-        entry.resumedAt = now
+        entry.resumedAt = isRunning ? now : nil
         entry.plannedSeconds = plannedSeconds
         // A tempo is only logged once it has been played or chosen. The target is a goal,
         // so a first go at an exercise starts without one.
         entry.bpm = lastBPM(for: exercise)
         context.insert(entry)
         entry.session = session
+        context.saveJournal()
+        return entry
+    }
+
+    /// Starts the log of one exercise in a guided session. It carries its planned length and
+    /// this device as its keeper, so if the app is closed mid-session the entry ends where
+    /// the exercise would have, instead of counting on. Its clock stands still while the
+    /// exercise is counted in.
+    static func beginGuidedEntry(
+        for exercise: Exercise, in session: PracticeSession, seconds: TimeInterval, bpm: Int?,
+        isRunning: Bool, context: ModelContext, now: Date = .now
+    ) -> PracticeEntry {
+        session.routineStepIDs = []
+        session.routineRunnerID = runnerID
+        let entry = beginEntry(for: exercise, in: session, plannedSeconds: seconds, isRunning: isRunning, context: context, now: now)
+        entry.bpm = bpm
         context.saveJournal()
         return entry
     }
@@ -398,25 +414,10 @@ enum PracticeStore {
 
     // MARK: Starter library
 
-    static let starterExercises: [(String, ExerciseCategory, Int?)] = [
-        ("Single stroke roll", .rudiments, 180),
-        ("Double stroke roll", .rudiments, 160),
-        ("Paradiddle", .rudiments, 160),
-        ("Flam accent", .rudiments, 120),
-        ("Stick control, page 5", .technique, 120),
-        ("Moeller accents", .technique, 100),
-        ("Bass drum doubles", .technique, 110),
-        ("16th-note groove", .grooves, 100),
-        ("Shuffle", .grooves, 90),
-        ("Four-way coordination", .independence, 80),
-        ("Sight-reading", .reading, nil),
-        ("Free play", .improvisation, nil),
-    ]
-
+    /// Everything Tava can plan with, written out: its own exercises and the rudiments
+    /// worth a tempo.
     static func addStarterExercises(to context: ModelContext) {
-        for (name, category, bpm) in starterExercises {
-            context.insert(Exercise(name: name, category: category, targetBPM: bpm))
-        }
+        for known in Repertoire.rudiments + Repertoire.all { context.insert(known.made()) }
         context.saveJournal()
     }
 }

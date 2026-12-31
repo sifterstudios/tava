@@ -11,11 +11,6 @@ struct RootView: View {
     @AppStorage("autoSleep") private var autoSleep = false
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
 
-    #if os(iOS)
-    @State private var pendingSummary: SessionSummary?
-    @State private var summary: SessionSummary?
-    #endif
-
     var body: some View {
         @Bindable var app = app
         TabView(selection: $app.tab) {
@@ -53,15 +48,9 @@ struct RootView: View {
         .focusedSceneValue(\.hasActiveSession, !activeSessions.isEmpty)
         .modifier(WelcomeOnFirstRun())
         #if os(iOS)
-        .fullScreenCover(isPresented: $app.isSessionPresented, onDismiss: {
-            // Wait until the cover has released its presenter.
-            summary = pendingSummary
-            pendingSummary = nil
-        }) {
-            SessionView { pendingSummary = $0 }
-        }
-        .sheet(item: $summary) { summary in
-            SessionSummaryView(summary: summary)
+        // The one cover in the app: at the kit the session takes the whole screen.
+        .fullScreenCover(isPresented: $app.isSessionPresented) {
+            SessionView { _ in }
         }
         .modifier(SessionActivitySync())
         #endif
@@ -84,10 +73,11 @@ struct RootView: View {
 }
 
 private extension View {
-    /// A tab's lists are plain rows on the canvas. The sidebar keeps the system's look.
+    /// A tab's lists are plain rows on the ground. The sidebar keeps the system's look.
     func tabContent() -> some View {
         #if os(macOS)
         listStyle(.plain)
+            .tavaContentStyle()
         #else
         self
         #endif
@@ -104,24 +94,32 @@ struct SessionAccessory: View {
             app.showSession()
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "record.circle")
-                    .foregroundStyle(.red)
-                    .symbolEffect(.pulse)
-                Text(PracticeStore.currentEntry(of: session)?.exerciseName ?? "Practice in progress")
+                let entry = PracticeStore.currentEntry(of: session)
+                if entry?.isRunning == true {
+                    Image(systemName: "record.circle")
+                        .foregroundStyle(Color.tavaLive)
+                        .symbolEffect(.pulse)
+                        .accessibilityLabel("Running")
+                } else {
+                    Image(systemName: "pause.circle")
+                        .accessibilityLabel("Paused")
+                }
+                Text(entry?.exerciseName ?? "Practice in progress")
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 1)) { timeline in
                     Text(Format.clock(session.elapsed(at: timeline.date)))
                         .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Metric.large)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Opens the running session")
+        .tavaContentStyle()
+        .accessibilityHint("Opens the session")
     }
 }
 

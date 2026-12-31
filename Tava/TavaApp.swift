@@ -13,7 +13,7 @@ struct TavaApp: App {
     var body: some Scene {
         #if os(macOS)
         // All scenes share one session presenter. A second journal window would
-        // also open its sheet and run the same routine timer.
+        // also run the same routine timer.
         Window("Tava", id: "journal") { journalView }
             .defaultSize(width: 1360, height: 840)
             .windowResizability(.contentMinSize)
@@ -22,6 +22,7 @@ struct TavaApp: App {
         // A small window of its own, so the click can sit beside a score or a video.
         Window("Metronome", id: "metronome") {
             MetronomeView()
+                .tavaStyle()
                 .environment(metronome)
                 .frame(minWidth: 360, idealWidth: 420, minHeight: 600, idealHeight: 640)
         }
@@ -40,6 +41,7 @@ struct TavaApp: App {
         Settings {
             if let journal {
                 SettingsView()
+                    .tavaStyle()
                     .modelContainer(journal.store)
                     .environment(\.localJournalOnly, journal.localOnly)
                     .environment(app)
@@ -57,12 +59,14 @@ struct TavaApp: App {
     private var journalView: some View {
         if let journal {
             RootView()
+                .tavaStyle(sidebar: true)
+                .preferredColorScheme(Demo.appearance)
                 #if os(macOS)
                 // Today's three columns beside the sidebar need this much. Narrower, and
-                // the outer cards slide under the sidebar and past the window's edge.
+                // the outer columns slide under the sidebar and past the window's edge.
                 .frame(minWidth: 1280, minHeight: 700)
                 #else
-                // Set outside RootView so its covers and sheets get them too. On the Mac
+                // Set outside RootView so the session cover gets them too. On the Mac
                 // this would also flatten the sidebar, so each tab sets it for itself.
                 .listStyle(.plain)
                 #endif
@@ -138,7 +142,7 @@ final class AppModel {
 
     var tab: Tab = .today
     #if os(macOS)
-    /// A past day opened from Today's week strip, shown over the desk.
+    /// A past day opened from Today's pulse plot, shown over the desk.
     var shownDay: Date?
     var isSessionDeskVisible: Bool { tab == .today && shownDay == nil }
     #else
@@ -155,7 +159,7 @@ final class AppModel {
         }
     }
 
-    /// A day opened from the week strip can cover the desk even when Today is selected.
+    /// A day opened from the pulse plot can cover the desk even when Today is selected.
     func showSession() {
         #if os(macOS)
         shownDay = nil
@@ -196,7 +200,7 @@ struct AppContainer {
     static let schema = Schema(models)
 
     static func make() -> AppContainer? {
-        if ProcessInfo.processInfo.arguments.contains("-demoData") {
+        if Demo.isOn {
             let container = inMemory()
             DemoData.seed(into: container.mainContext, sleep: .shared)
             return AppContainer(store: container, localOnly: true)

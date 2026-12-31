@@ -62,7 +62,7 @@ enum FactorKind: String, CaseIterable, Sendable {
     var symbol: String {
         switch self {
         case .sleep: "bed.double.fill"
-        case .mood: "face.smiling"
+        case .mood: "heart"
         case .timeOfDay: "clock"
         case .rest: "calendar"
         case .weather: "cloud.sun.fill"
@@ -108,16 +108,6 @@ struct Suggestion: Identifiable, Equatable, Sendable {
     var category: ExerciseCategory
     var reason: String
     var id: UUID { exerciseID }
-
-    var symbol: String {
-        switch kind {
-        case .neglected: "circle.dashed"
-        case .nearTarget: "flag.checkered"
-        case .stalled: "arrow.down.right.and.arrow.up.right"
-        case .loose: "waveform.path"
-        case .forgotten: "clock.arrow.circlepath"
-        }
-    }
 }
 
 /// Turns the journal into advice: what is strong, what is thin, what helps, what to play next.

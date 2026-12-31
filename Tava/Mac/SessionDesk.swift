@@ -12,8 +12,11 @@ struct SessionDesk: View {
 
     var body: some View {
         Group {
-            if activeSessions.isEmpty {
-                ExercisePicker(isInline: true, title: "What are you practising?") { exercise in
+            if let summary, activeSessions.isEmpty {
+                // The desk shows what the session came to until it is put away.
+                SessionSummaryView(summary: summary) { self.summary = nil }
+            } else if activeSessions.isEmpty {
+                ExercisePicker(title: "What are you practising?") { exercise in
                     app.practise(exercise, context: context)
                 }
             } else {
@@ -21,14 +24,15 @@ struct SessionDesk: View {
                     .id(activeSessions.first?.id)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.tavaSurface, in: Tava.shape)
-        .clipShape(Tava.shape)
-        .overlay { Tava.shape.strokeBorder(Color.primary.opacity(0.06)) }
-        .shadow(color: .black.opacity(0.10), radius: 12, y: 6)
-        .sheet(item: $summary) { summary in
-            SessionSummaryView(summary: summary)
+        // Starting from the Library, a suggestion or a routine supersedes a previous
+        // summary, even if the desk was offscreen when the new session started.
+        .onChange(of: activeSessions.first?.id, initial: true) { _, id in
+            if id != nil { summary = nil }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The desk is the middle of three columns, ruled off from its neighbours.
+        .overlay(alignment: .leading) { Rectangle().fill(Color.tavaRule).frame(width: Metric.hair) }
+        .overlay(alignment: .trailing) { Rectangle().fill(Color.tavaRule).frame(width: Metric.hair) }
     }
 }
 #endif

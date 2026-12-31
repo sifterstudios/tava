@@ -11,7 +11,7 @@ struct WelcomeOnFirstRun: ViewModifier {
     @State private var waitingForImport = true
 
     func body(content: Content) -> some View {
-        if hasSeenWelcome || ProcessInfo.processInfo.arguments.contains("-demoData") {
+        if hasSeenWelcome || Demo.isOn {
             content
         } else {
             ZStack {
@@ -68,37 +68,47 @@ struct WelcomeView: View {
             actions
         }
         .frame(maxWidth: 520)
-        .padding(24)
+        .padding(Metric.section)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.tavaCanvas)
+        .background(Color.tavaGround)
+        .tavaContentStyle()
         #else
         ScrollView {
             intro
                 .padding(.top, 32)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, Metric.section)
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
             actions
-                .padding(.horizontal, 24)
-                .padding(.bottom, 8)
+                .padding(.horizontal, Metric.section)
+                .padding(.bottom, Metric.small)
         }
         #endif
     }
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: 28) {
-            VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: "music.note")
-                    .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Metric.small) {
+                // The mark: a few lines of a pulse plot.
+                VStack(spacing: 0) {
+                    ForEach(Array(Self.mark.enumerated()), id: \.offset) { index, values in
+                        PulseLine(values: values)
+                            .stroke(
+                                Color.tavaInk.opacity(0.4 + 0.15 * Double(index)),
+                                style: StrokeStyle(lineWidth: index == Self.mark.count - 1 ? Metric.liveLine : Metric.line, lineJoin: .round))
+                            .frame(height: 12)
+                    }
+                }
+                .frame(width: 132)
+                .padding(.bottom, Metric.medium)
+                .accessibilityHidden(true)
                 Text("Welcome to Tava")
-                    .font(.largeTitle.bold())
+                    .font(.largeTitle.weight(.semibold))
                 Text("A practice coach for drummers. It shows where your hours go, whether they are working, and what to play next.")
                     .font(.title3)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
             }
 
             VStack(alignment: .leading, spacing: 22) {
@@ -133,31 +143,39 @@ struct WelcomeView: View {
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 36)
             }
-            .buttonStyle(.raised)
+            .buttonStyle(.action)
 
             Button("Start with an empty library") { finish() }
+                .secondaryAction()
                 .font(.subheadline.weight(.semibold))
                 .frame(minHeight: Platform.height(44))
             Text("Twelve common exercises you can rename or delete. The 40 rudiments are in the Library’s Add menu. No account needed.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.tavaSecondary)
                 .multilineTextAlignment(.center)
         }
     }
 
+    /// Four bars of hits at different subdivisions, as on the app icon.
+    private static let mark: [[Double]] = [
+        [0, 0, 0, 1, 0, 0, 0, 0, 0, 0.6, 0, 0, 0],
+        [0, 1, 0, 0, 0.6, 0, 0, 1, 0, 0, 0.6, 0, 0],
+        [0, 1, 0.5, 0, 1, 0.5, 0, 1, 0.5, 0, 1, 0.5, 0],
+        [0, 1, 0, 0, 0.55, 0, 0, 0.55, 0, 0, 0.55, 0, 0],
+    ]
+
     private func point(_ symbol: String, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .top, spacing: Metric.large) {
             Image(systemName: symbol)
-                .font(.title2)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 36)
+                .font(.body.weight(.semibold))
+                .frame(width: 28)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Metric.tight) {
                 Text(title)
                     .font(.headline)
                 Text(text)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
             }
         }
         .accessibilityElement(children: .combine)

@@ -2,10 +2,9 @@ import SwiftUI
 
 struct MetronomeView: View {
     @Environment(Metronome.self) private var metronome
-    @Environment(\.dismiss) private var dismiss
 
+    /// A screen to go into and back out of on iPhone and iPad, a window on the Mac.
     var body: some View {
-        NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
                     BeatDots()
@@ -17,20 +16,20 @@ struct MetronomeView: View {
                         ),
                         in: Double(Metronome.bpmRange.lowerBound)...Double(Metronome.bpmRange.upperBound)
                     )
-                    .tint(.tavaViolet)
+                    .tint(.tavaInk)
                     .accessibilityLabel("Tempo")
                     .accessibilityValue("\(metronome.bpm) beats per minute")
 
                     SubdivisionPicker()
 
-                    HStack(spacing: 12) {
+                    HStack(spacing: Metric.medium) {
                         Button {
                             metronome.tapTempo()
                         } label: {
                             Label("Tap", systemImage: "hand.tap")
                                 .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                         }
-                        .buttonStyle(.raisedQuiet)
+                        .buttonStyle(.actionQuiet)
 
                         Menu {
                             Picker("Beats per bar", selection: Binding(
@@ -45,7 +44,7 @@ struct MetronomeView: View {
                             Label("\(metronome.beatsPerBar) per bar", systemImage: "square.grid.3x1.below.line.grid.1x2")
                                 .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                         }
-                        .buttonStyle(.raisedQuiet)
+                        .buttonStyle(.actionQuiet)
                     }
                     .font(.subheadline.weight(.semibold))
 
@@ -56,25 +55,17 @@ struct MetronomeView: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                     }
-                    .buttonStyle(.raised(tint: .tavaViolet))
+                    .buttonStyle(.action)
 
-                    TrainerCard(suggestedTarget: nil)
+                    TrainerPanel()
                 }
                 .padding(20)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
+            .background(Color.tavaGround)
             .navigationTitle("Metronome")
             .inlineTitle()
-            #if os(iOS)
-            // On the Mac the metronome is a window with its own close button.
-            .toolbar {
-                ToolbarItem(placement: .tavaDone) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            #endif
-        }
     }
 }
 
@@ -137,7 +128,7 @@ struct BeatDots: View {
 
     @ViewBuilder
     private func dot(_ accent: BeatAccent, isSounding: Bool) -> some View {
-        let color = isSounding ? Color.tavaViolet : Color.secondary
+        let color = isSounding ? Color.tavaInk : Color.tavaSecondary
         switch accent {
         case .accent:
             Circle().fill(color).frame(width: 18, height: 18)
@@ -146,7 +137,7 @@ struct BeatDots: View {
             Circle().fill(color).frame(width: 11, height: 11)
                 .scaleEffect(isSounding ? 1.25 : 1)
         case .mute:
-            Circle().strokeBorder(color, lineWidth: 1.5).frame(width: 11, height: 11)
+            Circle().strokeBorder(color, lineWidth: Metric.line).frame(width: 11, height: 11)
         }
     }
 }
@@ -164,42 +155,35 @@ struct TrainerStepNotice: View {
         if actual > step {
             Text("For this range and bar length, the step will be +\(actual) BPM.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.tavaSecondary)
         }
     }
 }
 
 /// Sets up and runs the tempo trainer: the click speeds up by itself towards a target.
-struct TrainerCard: View {
+struct TrainerPanel: View {
     @Environment(Metronome.self) private var metronome
-    @AppStorage("trainer.target") private var storedTarget = 140
+    @AppStorage("trainer.target") private var target = 140
     @AppStorage("trainer.step") private var step = 5
     @AppStorage("trainer.bars") private var bars = 4
 
-    /// The exercise's target tempo when shown in a session.
-    let suggestedTarget: Int?
-
-    private var target: Int { suggestedTarget ?? storedTarget }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Speed up gradually", systemImage: "chart.line.uptrend.xyaxis")
-                .font(.headline)
+        VStack(alignment: .leading, spacing: Metric.medium) {
+            Text("Speed up gradually")
+                .sectionLabel()
             if let trainer = metronome.trainer {
                 Text("Going up \(trainer.step) BPM every \(trainer.bars) \(trainer.bars == 1 ? "bar" : "bars") to \(trainer.target).")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                 ProgressView(
                     value: Double(min(metronome.bpm, trainer.target)),
                     total: Double(trainer.target))
-                    .tint(.tavaViolet)
+                    .tint(.tavaInk)
                 Button("Stay at this tempo") { metronome.holdTempo() }
                     .font(.subheadline.weight(.semibold))
             } else {
-                if suggestedTarget == nil {
-                    Stepper(value: $storedTarget, in: Metronome.bpmRange, step: 5) {
-                        LabeledContent("Up to", value: "\(storedTarget) BPM")
-                    }
+                FieldRow(label: "Up to") {
+                    ValueStepper(text: "\(target) BPM", value: $target, range: Metronome.bpmRange, step: 5, label: "Up to")
                 }
                 HStack {
                     Picker("Step", selection: $step) {
@@ -220,17 +204,17 @@ struct TrainerCard: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                 }
-                .buttonStyle(.raisedQuiet)
+                .buttonStyle(.actionQuiet)
                 .disabled(target <= metronome.bpm)
                 if target <= metronome.bpm {
                     Text("The tempo is already at or above \(target).")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                 }
             }
         }
-        .padding(16)
+        .padding(.top, Metric.large)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.tavaWell, in: Tava.shape)
+        .overlay(alignment: .top) { Rule() }
     }
 }

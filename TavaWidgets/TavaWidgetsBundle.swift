@@ -10,7 +10,9 @@ struct TavaWidgetsBundle: WidgetBundle {
 }
 
 extension Color {
-    /// Tava's teal. The extension has no asset catalog, so the brand colours live here.
-    static let tavaTeal = Color(red: 0.10, green: 0.59, blue: 0.61)
-    static let tavaViolet = Color(red: 0.55, green: 0.42, blue: 0.94)
+    /// On a widget the system supplies ink for the current appearance and rendering mode.
+    static let tavaInk = Color.primary
+    /// A Live Activity sits on a dark ground in both appearances.
+    static let activityGround = Color.black.opacity(0.8)
+    static let activityInk = Color.white
 }

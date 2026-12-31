@@ -71,16 +71,6 @@ enum WeatherKind: String, CaseIterable, Identifiable, Codable, Sendable {
 enum Mood {
     static let range = 1...5
 
-    static func emoji(_ value: Int) -> String {
-        switch value {
-        case 1: "😫"
-        case 2: "😕"
-        case 3: "😐"
-        case 4: "🙂"
-        default: "🤩"
-        }
-    }
-
     static func title(_ value: Int) -> String {
         switch value {
         case 1: "Rough"

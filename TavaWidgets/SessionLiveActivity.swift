@@ -8,15 +8,15 @@ struct SessionLiveActivity: Widget {
         ActivityConfiguration(for: SessionActivityAttributes.self) { context in
             LockScreenView(state: context.state)
                 .padding(16)
-                .activityBackgroundTint(Color.black.opacity(0.55))
-                .activitySystemActionForegroundColor(.white)
+                .activityBackgroundTint(Color.activityGround)
+                .activitySystemActionForegroundColor(Color.activityInk)
                 .widgetURL(URL(string: "tava://session"))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     Image(systemName: context.state.symbol)
                         .font(.title2)
-                        .foregroundStyle(Color.tavaTeal)
+                        .foregroundStyle(Color.activityInk)
                         .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
@@ -36,14 +36,14 @@ struct SessionLiveActivity: Widget {
                 }
             } compactLeading: {
                 Image(systemName: context.state.runningSince == nil ? "pause.fill" : context.state.symbol)
-                    .foregroundStyle(Color.tavaTeal)
+                    .foregroundStyle(Color.activityInk)
             } compactTrailing: {
                 ExerciseClock(state: context.state)
                     .font(.caption.monospacedDigit())
                     .frame(width: 52, alignment: .trailing)
             } minimal: {
                 Image(systemName: context.state.runningSince == nil ? "pause.fill" : "metronome.fill")
-                    .foregroundStyle(Color.tavaTeal)
+                    .foregroundStyle(Color.activityInk)
             }
             .widgetURL(URL(string: "tava://session"))
         }
@@ -57,9 +57,9 @@ private struct LockScreenView: View {
         HStack(spacing: 14) {
             Image(systemName: state.symbol)
                 .font(.title2)
-                .foregroundStyle(Color.tavaTeal)
+                .foregroundStyle(Color.activityInk)
                 .frame(width: 44, height: 44)
-                .background(Color.tavaTeal.opacity(0.2), in: .circle)
+                .background(Color.activityInk.opacity(0.15), in: .circle)
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.exerciseName)
                     .font(.headline)
@@ -71,10 +71,10 @@ private struct LockScreenView: View {
             }
             Spacer(minLength: 8)
             ExerciseClock(state: state)
-                .font(.system(.title, design: .default).weight(.bold).monospacedDigit())
+                .font(.system(.title, design: .monospaced).weight(.bold).monospacedDigit())
                 .frame(maxWidth: 104, alignment: .trailing)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.activityInk)
     }
 }
 
@@ -89,7 +89,7 @@ private struct ExerciseClock: View {
                     .multilineTextAlignment(.trailing)
             } else {
                 Text(SharedFormat.clock(state.pausedElapsed))
-                    .opacity(0.6)
+                    .opacity(0.75)
             }
         }
         .lineLimit(1)

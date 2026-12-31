@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 
 /// The routines on Today: one tap starts a whole planned session.
-struct TodayRoutinesCard: View {
+struct TodayRoutinesPanel: View {
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
     @Query(sort: \PracticeRoutine.createdAt) private var routines: [PracticeRoutine]
@@ -12,38 +12,42 @@ struct TodayRoutinesCard: View {
     var body: some View {
         let startable = routines.filter { !$0.sortedSteps.isEmpty }
         if !startable.isEmpty {
-            Card {
-                VStack(alignment: .leading, spacing: 4) {
+            Panel {
+                VStack(alignment: .leading, spacing: Metric.medium) {
                     Text("Routines")
-                        .font(.headline)
-                        .padding(.bottom, 6)
+                        .sectionLabel()
                     ForEach(startable) { routine in
                         Button {
                             app.practise(routine, context: context)
                         } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "play.fill")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.tint)
-                                    .iconTile(.accentColor)
-                                RoutineSummary(routine: routine)
-                                Spacer(minLength: 0)
+                            VStack(alignment: .leading, spacing: Metric.small) {
+                                HStack(spacing: Metric.medium) {
+                                    RoutineSummary(routine: routine)
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "play.fill")
+                                        .font(.caption)
+                                }
+                                // The routine in code: a block per exercise, as wide as its minutes.
+                                CodeStrip(parts: routine.sortedSteps.enumerated().map { index, step in
+                                    .init(
+                                        id: index, category: step.exercise?.category ?? .other,
+                                        weight: Double(step.minutes))
+                                })
                             }
-                            .padding(.vertical, 6)
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .disabled(!activeSessions.isEmpty)
+                        .hoverPanelRow()
                         .accessibilityHint("Starts the routine")
                         if routine.id != startable.last?.id {
-                            Divider()
+                            Rule()
                         }
                     }
                     if !activeSessions.isEmpty {
                         Text("Finish the running session to start a routine.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 4)
+                            .foregroundStyle(Color.tavaSecondary)
                     }
                 }
             }
@@ -57,11 +61,12 @@ struct RoutineSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(routine.name.isEmpty ? "Untitled routine" : routine.name)
+                .font(.body.weight(.medium))
                 .lineLimit(1)
             let count = routine.sortedSteps.count
             Text("\(count) \(count == 1 ? "exercise" : "exercises"), \(Format.duration(TimeInterval(routine.totalMinutes * 60)))")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.tavaSecondary)
         }
     }
 }
@@ -93,14 +98,14 @@ struct LibraryRoutinesSection: View {
             if let draft {
                 PaneLink(value: draft) {
                     Label("New routine", systemImage: "plus")
-                        .foregroundStyle(.tint)
+                        .foregroundStyle(Color.tavaInk)
                 }
             } else {
                 NavigationLink {
                     RoutineEditorView()
                 } label: {
                     Label("New routine", systemImage: "plus")
-                        .foregroundStyle(.tint)
+                        .foregroundStyle(Color.tavaInk)
                 }
             }
             #if os(macOS)
@@ -108,18 +113,19 @@ struct LibraryRoutinesSection: View {
             if routines.isEmpty {
                 Text(Self.hint)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             #endif
         } header: {
             Text("Routines")
+                .sectionLabel()
         } footer: {
             #if os(iOS)
             if routines.isEmpty {
                 Text(Self.hint)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
             }
             #endif
         }
@@ -136,8 +142,8 @@ struct RoutineEditorView: View {
     @State private var routine: PracticeRoutine
     @State private var isDraft: Bool
     @State private var isPickerPresented = false
-    @State private var isConfirmingDelete = false
     @FocusState private var isNameFocused: Bool
+    @State private var hasAppeared = false
 
     init(routine: PracticeRoutine? = nil, isDraft: Bool = false) {
         _routine = State(initialValue: routine ?? PracticeRoutine())
@@ -151,8 +157,30 @@ struct RoutineEditorView: View {
     }
 
     var body: some View {
+        // Adding a step swaps the editor for the exercise list, the way a session chooses
+        // its next exercise, and swaps back.
+        if isPickerPresented {
+            ExercisePicker(title: "Add to the routine", onCancel: { isPickerPresented = false }) { exercise in
+                isPickerPresented = false
+                if isDraft {
+                    context.insert(routine)
+                    isDraft = false
+                }
+                guard routine.modelContext != nil, !routine.isDeleted else { return }
+                PracticeStore.addStep(exercise, to: routine, context: context)
+            }
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+            .background(Color.tavaGround)
+        } else {
+            editor
+        }
+    }
+
+    @ViewBuilder
+    private var editor: some View {
         let steps = routine.sortedSteps
-        List {
+        PanelList {
             Section {
                 TextField("Name, for example Morning warm-up", text: name)
                     .focused($isNameFocused)
@@ -189,6 +217,7 @@ struct RoutineEditorView: View {
                     isNameFocused = false
                     isPickerPresented = true
                 }
+                .secondaryAction()
             } header: {
                 HStack {
                     Text("Exercises")
@@ -197,6 +226,7 @@ struct RoutineEditorView: View {
                         Text(Format.duration(TimeInterval(routine.totalMinutes * 60)))
                     }
                 }
+                .sectionLabel()
             }
 
             Section {
@@ -204,16 +234,22 @@ struct RoutineEditorView: View {
             } footer: {
                 Text("When an exercise's time is up, Tava plays a short signal and starts the next one. Turn it off to move on yourself with Next.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
             }
 
             if !isDraft {
                 Section {
-                    Button("Delete routine", role: .destructive) { isConfirmingDelete = true }
+                    ConfirmDeleteRow(title: "Delete routine", question: "Delete this routine?") {
+                        guard routine.modelContext != nil, !routine.isDeleted else { return }
+                        paneSelection?.wrappedValue = nil
+                        context.delete(routine)
+                        context.saveJournal()
+                        if paneSelection == nil { dismiss() }
+                    }
                 } footer: {
                     Text("Practice already logged stays in the journal.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                 }
             }
         }
@@ -236,37 +272,13 @@ struct RoutineEditorView: View {
                     .font(.headline)
                     .frame(maxWidth: Platform.actionWidth, minHeight: Platform.actionHeight)
             }
-            .buttonStyle(.raised)
+            .buttonStyle(.action)
             .disabled(steps.isEmpty || !activeSessions.isEmpty)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-            #if os(macOS)
-            .padding(.top, 8)
-            // A bar of its own, so the button never sits on top of the rows.
-            .frame(maxWidth: .infinity)
-            .background(Color.tavaCanvas)
-            .overlay(alignment: .top) { Divider() }
-            #endif
-        }
-        .sheet(isPresented: $isPickerPresented) {
-            ExercisePicker { exercise in
-                if isDraft {
-                    context.insert(routine)
-                    isDraft = false
-                }
-                guard routine.modelContext != nil, !routine.isDeleted else { return }
-                PracticeStore.addStep(exercise, to: routine, context: context)
-            }
-        }
-        .confirmationDialog("Delete this routine?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-            Button("Delete routine", role: .destructive) {
-                paneSelection?.wrappedValue = nil
-                context.delete(routine)
-                context.saveJournal()
-                if paneSelection == nil { dismiss() }
-            }
+            .pinnedAction()
         }
         .onAppear {
+            guard !hasAppeared else { return }
+            hasAppeared = true
             if routine.name.isEmpty { isNameFocused = true }
         }
         .onChange(of: routine.autoAdvance) {
@@ -277,28 +289,35 @@ struct RoutineEditorView: View {
 
 private struct StepRow: View {
     @Environment(\.modelContext) private var context
-    @Bindable var step: RoutineStep
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let step: RoutineStep
 
     var body: some View {
-        Stepper(value: $step.minutes, in: 1...180) {
-            HStack(spacing: 12) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metric.small))
+            : AnyLayout(HStackLayout(spacing: Metric.medium))
+        let name = step.exercise?.name ?? "Exercise"
+        layout {
+            HStack(spacing: Metric.medium) {
                 if let exercise = step.exercise {
-                    Image(systemName: exercise.category.symbol)
+                    SkillSymbol(category: exercise.category)
                         .font(.subheadline)
-                        .foregroundStyle(exercise.category.color)
-                        .frame(width: 28)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(exercise.name)
-                            .lineLimit(1)
-                        Text(Format.duration(TimeInterval(step.minutes * 60)))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
                 }
+                Text(name)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             }
+            .accessibilityHidden(true)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            ValueStepper(
+                text: Format.duration(TimeInterval(step.minutes * 60)),
+                value: Binding(get: { step.minutes }, set: { minutes in
+                    guard step.modelContext != nil, !step.isDeleted else { return }
+                    step.minutes = minutes
+                    context.saveJournal()
+                }),
+                range: 1...180, label: name,
+                spokenValue: step.minutes == 1 ? "1 minute" : "\(step.minutes) minutes")
         }
-        .onChange(of: step.minutes) { context.saveJournal() }
-        .accessibilityValue("\(step.minutes) minutes")
     }
 }
 

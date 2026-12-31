@@ -5,10 +5,24 @@ import SwiftUI
 struct JournalView: View {
     @Query(sort: \PracticeEntry.startedAt, order: .reverse) private var entries: [PracticeEntry]
     @Query(sort: \DayLog.day, order: .reverse) private var logs: [DayLog]
-    @State private var isLogging = false
+    @State private var pickedDay = Date.now
+    @State private var loggingDay: Date?
+    #if os(macOS)
+    @State private var selection: PaneID?
+    #endif
+    @State private var path: [Date] = []
 
-    @State private var isChoosingDay = false
-    @State private var selectedDay = Date.now
+    private func open(_ date: Date, logging: Bool = false) {
+        let day = Calendar.current.startOfDay(for: date)
+        pickedDay = day
+        loggingDay = logging ? day : nil
+        #if os(macOS)
+        selection = .day(day)
+        #else
+        // The toolbar and the day links share a single destination.
+        path = [day]
+        #endif
+    }
 
     private struct DaySummary: Identifiable {
         var day: Date
@@ -55,14 +69,14 @@ struct JournalView: View {
 
     var body: some View {
         #if os(macOS)
-        TwoPane(title: { selection in
+        TwoPane(selection: $selection, title: { selection in
             guard case .day(let day) = selection else { return nil }
             return day.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
         }) {
             list
         } detail: { selection in
             if case .day(let day) = selection {
-                DayDetailView(day: day)
+                DayDetailView(day: day, loggingDay: $loggingDay)
             } else {
                 PanePlaceholder(title: "Choose a day", symbol: "calendar")
             }
@@ -73,7 +87,7 @@ struct JournalView: View {
     }
 
     private var list: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             let months = months
             Group {
                 if months.isEmpty {
@@ -82,11 +96,11 @@ struct JournalView: View {
                     } description: {
                         Text("Days you practise or check in show up here.")
                     } actions: {
-                        Button("Log past practice") { isLogging = true }
-                            .buttonStyle(.raised)
+                        Button("Log past practice") { open(.now, logging: true) }
+                            .buttonStyle(.action)
                     }
                 } else {
-                    List {
+                    PanelList {
                         ForEach(months) { month in
                             Section {
                                 ForEach(month.days) { day in
@@ -100,6 +114,8 @@ struct JournalView: View {
                                     Spacer()
                                     Text(Format.duration(month.days.reduce(0) { $0 + $1.seconds }))
                                 }
+                                .sectionLabel()
+                                .background(Color.tavaGround)
                             }
                         }
                     }
@@ -107,76 +123,60 @@ struct JournalView: View {
                 }
             }
             .navigationTitle("Journal")
+            #if os(macOS)
+            // The date control shows the day that is open, however it was opened.
+            .onChange(of: selection) {
+                if case .day(let day) = selection { pickedDay = day }
+            }
+            #endif
             .toolbar {
                 ToolbarItem(placement: .tavaTrailing) {
-                    Button("Check in for a date", systemImage: "calendar.badge.plus") {
-                        selectedDay = .now
-                        isChoosingDay = true
-                    }
+                    // Any day can be opened, also one with nothing logged yet: that is how
+                    // a check-in or a practice is added for a date.
+                    DatePicker("Open a day", selection: Binding(
+                        get: { pickedDay },
+                        set: { open($0) }), in: ...Date.now, displayedComponents: .date)
+                        .datePickerStyle(.compact)
+                        .labelsHidden()
+                        .accessibilityLabel("Open a day")
                 }
                 ToolbarItem(placement: .tavaTrailing) {
-                    Button("Log past practice", systemImage: "plus") { isLogging = true }
+                    // A date picker need not send a change for its already-selected date.
+                    Button("Open selected day", systemImage: "arrow.right.circle") { open(pickedDay) }
+                        .accessibilityValue(pickedDay.formatted(date: .long, time: .omitted))
                 }
-            }
-            .sheet(isPresented: $isLogging) {
-                LogPastSheet(day: .now)
-            }
-            .sheet(isPresented: $isChoosingDay) {
-                NavigationStack {
-                    ScrollView {
-                        #if os(macOS)
-                        // A Mac's date field is the compact one; the month grid is tiny here.
-                        DatePicker("Day", selection: $selectedDay, in: ...Date.now, displayedComponents: .date)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 12)
-                        #else
-                        DatePicker("Day", selection: $selectedDay, in: ...Date.now, displayedComponents: .date)
-                            .datePickerStyle(.graphical)
-                        #endif
-                        CheckInCard(day: selectedDay)
-                            .id(Calendar.current.startOfDay(for: selectedDay))
-                    }
-                    .padding(.horizontal)
-                    .macSheetSize(height: 400)
-                    .navigationTitle("Check in")
-                    .inlineTitle()
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { isChoosingDay = false }
-                        }
-                    }
-                    .safeAreaInset(edge: .top) { SaveWarning() }
+                ToolbarItem(placement: .tavaTrailing) {
+                    Button("Log past practice", systemImage: "plus") { open(.now, logging: true) }
                 }
             }
             .navigationDestination(for: Date.self) { day in
-                DayDetailView(day: day)
+                DayDetailView(day: day, loggingDay: $loggingDay)
             }
         }
     }
 
     private func row(_ day: DaySummary) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Metric.medium) {
             VStack(spacing: 0) {
                 Text(day.day.formatted(.dateTime.weekday(.abbreviated)))
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                 Text(day.day.formatted(.dateTime.day()))
-                    .font(.title3.weight(.bold))
-                    .fontDesign(.rounded)
+                    .font(.system(.title3, design: .monospaced))
             }
             .frame(width: 40)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Metric.tight) {
                 Text(day.seconds > 0 ? Format.duration(day.seconds) : "No practice")
                     .font(.body.weight(.medium))
                     .foregroundStyle(day.seconds > 0 ? .primary : .secondary)
                 if !day.categories.isEmpty {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Metric.tight) {
                         ForEach(day.categories.prefix(6)) { category in
-                            Circle()
-                                .fill(category.color)
-                                .frame(width: 8, height: 8)
+                            SkillSymbol(category: category, size: 20)
+                                .font(.caption2)
                         }
                     }
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel(day.categories.map(\.title).formatted(.list(type: .and)))
                 }
             }
@@ -185,8 +185,8 @@ struct JournalView: View {
                 WeatherIcon(kind: weather)
             }
             if let mood = day.mood {
-                Text(Mood.emoji(mood))
-                    .font(.title3)
+                LevelGlyph(level: mood)
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Felt \(Mood.title(mood))")
             }
         }
@@ -195,15 +195,17 @@ struct JournalView: View {
 }
 
 struct DayDetailView: View {
-    @Environment(\.modelContext) private var context
     @Query private var entries: [PracticeEntry]
-    @State private var editing: PracticeEntry?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isLogging = false
+    private static let practiceID = "practice"
+    @Binding private var loggingDay: Date?
 
     let day: Date
 
-    init(day: Date) {
+    init(day: Date, loggingDay: Binding<Date?> = .constant(nil)) {
         self.day = day
+        _loggingDay = loggingDay
         let start = Calendar.current.startOfDay(for: day)
         let end = Calendar.current.dateInterval(of: .day, for: day)?.end ?? start
         _entries = Query(
@@ -213,235 +215,63 @@ struct DayDetailView: View {
 
     var body: some View {
         let now = Date.now
-        List {
-            Section {
-                CheckInCard(day: day)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-            }
-            Section {
-                ForEach(entries) { entry in
-                    Button {
-                        editing = entry
-                    } label: {
-                        EntryRow(entry: entry, now: now)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!entry.isFinished)
-                    .swipeActions {
-                        if entry.isFinished {
-                            Button("Delete", systemImage: "trash", role: .destructive) {
-                                PracticeStore.delete(entry, context: context)
+        ScrollViewReader { proxy in
+            PanelList {
+                Section {
+                    CheckInPanel(day: day, ruled: false)
+                        .listRowInsets(EdgeInsets(top: 0, leading: Metric.rowInset, bottom: 0, trailing: Metric.rowInset))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
+                Section {
+                    // List needs a row for each scroll target, including the logging controls.
+                    EntryRows(entries: entries, now: now)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 0, leading: Metric.rowInset, bottom: 0, trailing: Metric.rowInset))
+                    VStack(alignment: .leading, spacing: 0) {
+                        if !entries.isEmpty { Rule() }
+                        if isLogging {
+                            LogPracticeFields(day: day) {
+                                withAnimation(reduceMotion ? nil : .snappy) { isLogging = false }
                             }
+                        } else {
+                            Button("Add practice", systemImage: "plus") {
+                                withAnimation(reduceMotion ? nil : .snappy) { isLogging = true }
+                            }
+                            .secondaryAction()
+                            .padding(.vertical, Metric.medium)
                         }
                     }
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: Metric.rowInset, bottom: 0, trailing: Metric.rowInset))
+                    .id(Self.practiceID)
+                } header: {
+                    HStack {
+                        Text("Practice")
+                        Spacer()
+                        Text(Format.duration(entries.reduce(0) { $0 + $1.elapsed(at: now) }))
+                    }
+                    .sectionLabel()
                 }
-                Button("Add practice", systemImage: "plus") { isLogging = true }
-            } header: {
-                HStack {
-                    Text("Practice")
-                    Spacer()
-                    Text(Format.duration(entries.reduce(0) { $0 + $1.elapsed(at: now) }))
+            }
+            .environment(\.entryScrollProxy, proxy)
+            .task(id: isLogging) {
+                guard isLogging else { return }
+                if !reduceMotion { try? await Task.sleep(for: .milliseconds(250)) }
+                guard !Task.isCancelled else { return }
+                withAnimation(reduceMotion ? nil : .default) {
+                    proxy.scrollTo(Self.practiceID, anchor: .bottom)
                 }
             }
         }
         .readableWidth()
+        // Consume each request once, even when the Mac pane already shows today.
+        .onChange(of: loggingDay, initial: true) {
+            guard loggingDay == day else { return }
+            isLogging = true
+            loggingDay = nil
+        }
         .navigationTitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
         .inlineTitle()
-        .sheet(item: $editing) { entry in
-            EntryEditor(entry: entry)
-        }
-        .sheet(isPresented: $isLogging) {
-            LogPastSheet(day: day)
-        }
-    }
-}
-
-/// Changes a finished entry: how long, the tempo, the rating and a note.
-struct EntryEditor: View {
-    @Environment(\.modelContext) private var context
-    @Environment(\.dismiss) private var dismiss
-    @State private var minutes: Int
-    @State private var hasTempo: Bool
-    @State private var bpm: Int
-    @State private var rating: Int?
-    @State private var note: String
-
-    let entry: PracticeEntry
-    private let originalMinutes: Int
-
-    init(entry: PracticeEntry) {
-        self.entry = entry
-        originalMinutes = Format.entryMinutes(entry.accumulated)
-        _minutes = State(initialValue: originalMinutes)
-        _hasTempo = State(initialValue: entry.bpm != nil)
-        _bpm = State(initialValue: entry.bpm ?? PracticeStore.startingTempo(target: entry.exercise?.targetBPM) ?? 100)
-        _rating = State(initialValue: entry.rating)
-        _note = State(initialValue: entry.note)
-    }
-
-    var body: some View {
-        NavigationStack {
-            EditorForm(height: 540) {
-                Section {
-                    LabeledContent("Exercise", value: entry.exerciseName)
-                    LabeledContent("When", value: entry.startedAt.formatted(date: .abbreviated, time: .shortened))
-                    // Zero on the stepper represents the original sub-minute duration.
-                    Stepper(value: $minutes, in: min(1, originalMinutes)...600) {
-                        let seconds = minutes == originalMinutes ? entry.accumulated : TimeInterval(minutes * 60)
-                        LabeledContent("Time", value: Format.duration(seconds))
-                    }
-                }
-                TempoSection(hasTempo: $hasTempo, bpm: $bpm)
-                if let score = entry.timingScore, let spread = entry.timingSpreadMs {
-                    Section {
-                        LabeledContent("Tightness", value: "\(score) of 100")
-                        LabeledContent("Scatter", value: "±\(Int(spread.rounded())) ms")
-                        if let offset = entry.timingOffsetMs {
-                            LabeledContent("Against the click", value: Timing.offsetText(offset))
-                        }
-                    } header: {
-                        Text("Timing")
-                    } footer: {
-                        Text("Measured by listening to \(entry.timingHits ?? 0) hits against the click.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Section("How did it go?") {
-                    RatingPicker(rating: $rating)
-                        .frame(maxWidth: .infinity)
-                }
-                Section("Note") {
-                    // The hint is a prompt, not the field's label: a Mac form shows labels beside the field.
-                    TextField("Note", text: $note, prompt: Text("What worked, what to fix next time"), axis: .vertical)
-                        .labelsHidden()
-                        .lineLimit(2...6)
-                }
-                Section {
-                    Button("Delete entry", role: .destructive) {
-                        PracticeStore.delete(entry, context: context)
-                        dismiss()
-                    }
-                }
-            }
-            .navigationTitle("Edit practice")
-            .inlineTitle()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                }
-            }
-        }
-    }
-
-    private func save() {
-        // Leave the exact time alone unless the minutes were changed.
-        if minutes > 0, minutes != originalMinutes {
-            entry.accumulated = TimeInterval(minutes * 60)
-        }
-        entry.bpm = hasTempo ? bpm : nil
-        entry.rating = rating
-        entry.note = note
-        context.saveJournal()
-        dismiss()
-    }
-}
-
-struct TempoSection: View {
-    @Binding var hasTempo: Bool
-    @Binding var bpm: Int
-
-    var body: some View {
-        Section {
-            Toggle("Tempo", isOn: $hasTempo.animation())
-            if hasTempo {
-                Stepper(value: $bpm, in: Metronome.bpmRange) {
-                    Text("\(bpm) BPM")
-                        .monospacedDigit()
-                }
-            }
-        }
-    }
-}
-
-/// Logs practice after the fact, for sessions done away from the phone.
-struct LogPastSheet: View {
-    @Environment(\.modelContext) private var context
-    @Environment(\.dismiss) private var dismiss
-    @Query(filter: #Predicate<Exercise> { !$0.isArchived }, sort: \Exercise.name) private var exercises: [Exercise]
-    @State private var exercise: Exercise?
-    @State private var start: Date
-    @State private var minutes = 20
-    @State private var hasTempo = false
-    @State private var bpm = 100
-    @State private var rating: Int?
-    @State private var isCreating = false
-
-    init(day: Date) {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(day) {
-            _start = State(initialValue: .now)
-        } else {
-            _start = State(initialValue: calendar.date(bySettingHour: 17, minute: 0, second: 0, of: day) ?? day)
-        }
-    }
-
-    var body: some View {
-        NavigationStack {
-            EditorForm {
-                Section {
-                    if exercises.isEmpty {
-                        Button("New exercise", systemImage: "plus") { isCreating = true }
-                    } else {
-                        Picker("Exercise", selection: $exercise) {
-                            Text("Choose").tag(Exercise?.none)
-                            ForEach(exercises) { exercise in
-                                Text(exercise.name).tag(Exercise?.some(exercise))
-                            }
-                        }
-                    }
-                    DatePicker("When", selection: $start, in: ...Date.now)
-                    Stepper(value: $minutes, in: 1...600, step: 5) {
-                        LabeledContent("Time", value: Format.duration(TimeInterval(minutes * 60)))
-                    }
-                }
-                TempoSection(hasTempo: $hasTempo, bpm: $bpm)
-                Section("How did it go?") {
-                    RatingPicker(rating: $rating)
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            .navigationTitle("Log practice")
-            .inlineTitle()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                        .disabled(exercise == nil)
-                }
-            }
-            .sheet(isPresented: $isCreating) {
-                ExerciseEditor(exercise: nil) { exercise = $0 }
-            }
-            .onChange(of: exercise) { _, newValue in
-                guard let exercise = newValue else { return }
-                bpm = PracticeStore.lastBPM(for: exercise)
-                    ?? PracticeStore.startingTempo(target: exercise.targetBPM) ?? 100
-            }
-        }
-    }
-
-    private func save() {
-        guard let exercise else { return }
-        PracticeStore.logPast(
-            exercise: exercise, start: start, minutes: minutes, bpm: hasTempo ? bpm : nil,
-            rating: rating, context: context)
-        dismiss()
     }
 }

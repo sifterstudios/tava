@@ -4,7 +4,6 @@ import WeatherKit
 
 struct SettingsView: View {
     @Environment(\.modelContext) private var context
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.localJournalOnly) private var localOnly
     @Environment(Metronome.self) private var metronome
     @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
@@ -20,28 +19,22 @@ struct SettingsView: View {
 
     var body: some View {
         #if os(macOS)
-        // The Settings window: the system's grouped form, as tall as what it holds.
+        // The Settings window: the system's column form, as tall as what it holds.
         form
         #else
-        NavigationStack {
-            form
-                .navigationTitle("Settings")
-                .inlineTitle()
-                .toolbar {
-                    ToolbarItem(placement: .tavaTrailing) {
-                        Button("Done") { dismiss() }
-                    }
-                }
-        }
+        // A screen pushed from Today: back takes you out, nothing needs confirming.
+        form
+            .navigationTitle("Settings")
+            .inlineTitle()
         #endif
     }
 
     private var form: some View {
-            EditorForm(width: 480) {
+            SettingsForm {
                 Section {
-                    Stepper(value: $goalMinutes, in: 5...600, step: 5) {
-                        LabeledContent("Daily goal", value: Format.duration(TimeInterval(goalMinutes * 60)))
-                    }
+                    StepperField(
+                        title: "Daily goal", text: Format.duration(TimeInterval(goalMinutes * 60)),
+                        value: $goalMinutes, range: 5...600, step: 5)
                 }
 
                 Section {
@@ -53,11 +46,11 @@ struct SettingsView: View {
                     if reminderDenied {
                         Text("Notifications are turned off for Tava. Allow them in the Settings app to get the reminder.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                     }
                 }
 
-                Section("Metronome") {
+                TitledSection("Metronome") {
                     Picker("Sound", selection: Binding(get: { metronome.sound }, set: { metronome.setSound($0) })) {
                         ForEach(ClickSound.allCases) { Text($0.title).tag($0) }
                     }
@@ -67,6 +60,7 @@ struct SettingsView: View {
                     Toggle("Fill in the weather automatically", isOn: $autoWeather)
                 } header: {
                     Text("Weather")
+                        .formHeading()
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Uses your location once a day, when you open Tava, to add the weather to your check-in. Your location is not stored.")
@@ -76,11 +70,11 @@ struct SettingsView: View {
                             #endif
                         if let weatherLegalURL {
                             Link("Weather data from \u{F8FF} Weather. Data sources", destination: weatherLegalURL)
-                                .foregroundStyle(.tint)
+                                .foregroundStyle(Color.tavaInk)
                         }
                     }
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                 }
 
                 if SleepProvider.isAvailable {
@@ -92,23 +86,26 @@ struct SettingsView: View {
                             }
                     } header: {
                         Text("Sleep")
+                            .formHeading()
                     } footer: {
                         Text("Adds how long you slept to each day, so Insights can show whether sleep changes how you play. Tava reads nothing else from Health and writes nothing to it. Your sleep stays on this device and is not synced to iCloud.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                     }
                 }
 
                 Section {
                     if let exportURL {
                         ShareLink("Share export", item: exportURL)
-                            .foregroundStyle(.tint)
+                            .foregroundStyle(Color.tavaInk)
                     } else {
                         Button("Export all data") { export() }
-                            .foregroundStyle(.tint)
+                            .secondaryAction()
+                            .foregroundStyle(Color.tavaInk)
                     }
                 } header: {
                     Text("Your data")
+                        .formHeading()
                 } footer: {
                     Group {
                         if exportFailed {
@@ -120,7 +117,7 @@ struct SettingsView: View {
                         }
                     }
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                 }
 
                 Section {

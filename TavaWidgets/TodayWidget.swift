@@ -90,26 +90,26 @@ struct TodayWidgetView: View {
             VStack(alignment: .leading, spacing: 3) {
                 ZStack {
                     Circle()
-                        .stroke(Color.tavaTeal.opacity(0.2), lineWidth: 9)
+                        .stroke(Color.tavaInk.opacity(0.15), lineWidth: 9)
                     Circle()
                         .trim(from: 0, to: snapshot.progress)
-                        .stroke(Color.tavaTeal, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                        .stroke(Color.tavaInk, style: StrokeStyle(lineWidth: 9, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     Image(systemName: snapshot.progress >= 1 ? "checkmark" : "music.note")
                         .font(.headline)
-                        .foregroundStyle(Color.tavaTeal)
+                        .foregroundStyle(Color.tavaInk)
                 }
                 .frame(width: 48, height: 48)
                 Spacer(minLength: 0)
                 Text(duration)
-                    .font(.system(.title, design: .default).weight(.bold))
+                    .font(.system(.title, design: .monospaced).weight(.bold))
                 Text("of \(goal) today")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if snapshot.streak > 0 {
                     Label(streak, systemImage: "flame.fill")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.tavaInk)
                 }
             }
             .lineLimit(1)

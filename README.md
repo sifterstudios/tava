@@ -1,11 +1,11 @@
 # Tava
 
-A practice journal and metronome for drummers, for iPhone. Log what you practise and at what
-tempo, check in on how the day felt and what the weather was, and see whether the hours add
-up to progress.
+A practice journal and metronome for drummers on iPhone, iPad and Mac. Log what you
+practise and at what tempo, check in on how the day felt and what the weather was, and
+see whether the hours add up to progress.
 
-Native SwiftUI and SwiftData, iOS 26.1 or later. The journal lives on the phone and syncs
-through the owner's iCloud account. There is no server and no login.
+Native SwiftUI and SwiftData on iOS, iPadOS and macOS 26.1 or later. The journal lives on
+the device and syncs through the owner's iCloud account. There is no server and no login.
 
 What the app should do, story by story, is in [docs/stories.md](docs/stories.md).
 
@@ -29,7 +29,8 @@ xcodebuild -project Tava.xcodeproj -scheme Tava \
 ```
 
 Launch with the argument `-demoData` to fill the app with 75 days of sample practice, kept in
-memory only. Add `-startTab journal`, `library` or `insights` to open on that tab.
+memory only. Use `-demoDataLight` or `-demoDataDark` to also choose the appearance.
+Add `-startTab journal`, `library` or `insights` to open on that tab.
 
 ## Release to TestFlight
 
@@ -49,7 +50,7 @@ number is the commit count, so it rises with every release.
 | `Tava/Models` | The SwiftData models and the fixed lists (categories, weather, moods) |
 | `Tava/Logic` | Session timing, statistics, metronome, weather, reminder and export. No views |
 | `Tava/Features` | One file per screen |
-| `Tava/Support` | Colours, formatting, shared small views and the demo data |
+| `Tava/Support` | The design system (`DesignSystem.swift`), formatting, shared small views and the demo data |
 | `TavaWidgets` | The widget extension: the Lock Screen and Dynamic Island session timer, and the Today widget |
 | `Shared` | Types compiled into both the app and the widget extension |
 | `TavaTests` | Unit tests for the logic |

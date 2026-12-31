@@ -64,6 +64,60 @@ struct StatsTests {
         #expect(Stats.longestStreak(practicedDays: days, calendar: chile) == 3)
     }
 
+    @Test func pulseSplitsAtBucketEdgesAndSaturates() {
+        // 20-minute buckets from 06:00. The two takes share the middle bucket.
+        let first = EntrySample(start: date(1, hour: 6).addingTimeInterval(600), seconds: 1800, category: .fills, name: "x")
+        let second = EntrySample(start: date(1, hour: 6).addingTimeInterval(1800), seconds: 900, category: .fills, name: "y")
+        let pulse = Stats.dayPulse([first, second], day: date(1), calendar: calendar)
+        #expect(pulse.count == 54)
+        #expect(Array(pulse.prefix(3)) == [0.5, 1, 0.25])
+        #expect(pulse.dropFirst(3).allSatisfy { $0 == 0 })
+    }
+
+    @Test func pulseFoldsEarlyPracticeWithoutShiftingIt() {
+        let early = EntrySample(start: date(1, hour: 4), seconds: 600, category: .fills, name: "x")
+        let crossing = EntrySample(start: date(1, hour: 5), seconds: 5100, category: .fills, name: "y")
+        let pulse = Stats.dayPulse([early], day: date(1), calendar: calendar)
+        #expect(pulse.first == 0.5)
+        let combined = Stats.dayPulse([early, crossing], day: date(1), calendar: calendar)
+        #expect(Array(combined.prefix(2)) == [1, 0.25])
+        #expect(combined.dropFirst(2).allSatisfy { $0 == 0 })
+    }
+
+    @Test func pulseStopsAtMidnightAndIgnoresEmptyTakes() {
+        let late = EntrySample(start: date(2, hour: 0).addingTimeInterval(-600), seconds: 1800, category: .fills, name: "x")
+        let entries = [late, sample(day: 1, minutes: 0), sample(day: 1, minutes: -10)]
+        let pulse = Stats.dayPulse(entries, day: date(1), calendar: calendar)
+        #expect(pulse.last == 0.5)
+        #expect(pulse.dropLast().allSatisfy { $0 == 0 })
+        #expect(Stats.dayPulse(entries, day: date(2), calendar: calendar).allSatisfy { $0 == 0 })
+        #expect(Stats.dayPulse(entries, day: date(1), calendar: calendar, buckets: 0).isEmpty)
+    }
+
+    @Test func pulseUsesLocalHoursAcrossBothClockChanges() {
+        for six in [date(29, hour: 6), date(25, hour: 6, month: 10)] {
+            let take = EntrySample(start: six, seconds: 3600, category: .fills, name: "x")
+            let pulse = Stats.dayPulse([take], day: six, calendar: calendar)
+            #expect(Array(pulse.prefix(3)) == [1, 1, 1])
+            #expect(pulse.dropFirst(3).allSatisfy { $0 == 0 })
+            // A full 23- or 25-hour day divided into 54 fractional buckets.
+            let fullDay = Stats.dayPulse([take], day: six, calendar: calendar, fromHour: 0)
+            let hours = six == date(29, hour: 6) ? 23.0 : 25.0
+            #expect(abs(fullDay.reduce(0, +) - 54 / hours) < 0.0001)
+        }
+    }
+
+    @Test func pulseEndsAtLocalMidnightAfterASkippedMidnight() throws {
+        var chile = Calendar(identifier: .gregorian)
+        chile.timeZone = try #require(TimeZone(identifier: "America/Santiago"))
+        let day = try #require(chile.date(from: DateComponents(year: 2024, month: 9, day: 8, hour: 23)))
+        let late = EntrySample(start: day, seconds: 7200, category: .fills, name: "x")
+        let following = EntrySample(start: day.addingTimeInterval(3600), seconds: 900, category: .fills, name: "y")
+        let pulse = Stats.dayPulse([late, following], day: day, calendar: chile)
+        #expect(Array(pulse.suffix(3)) == [1, 1, 1])
+        #expect(pulse.dropLast(3).allSatisfy { $0 == 0 })
+    }
+
     @Test func dailyTotalsFillEmptyDaysWithZero() {
         let totals = Stats.dailyTotals(
             [sample(day: 1, minutes: 30), sample(day: 1, minutes: 15), sample(day: 3, minutes: 20)],
@@ -314,6 +368,70 @@ struct PracticeStoreTests {
         #expect(entry.elapsed(at: start.addingTimeInterval(9999)) == 160)
     }
 
+    @Test func choosingTheNextExerciseDoesNotLogTheGap() throws {
+        let session = PracticeStore.startSession(in: context, now: start)
+        let first = PracticeStore.startEntry(for: exercise("A"), in: session, context: context, now: start)
+        let choice = try #require(FreePracticeChoice(
+            entry: first, in: session, context: context, now: start.addingTimeInterval(14)))
+        let picked = start.addingTimeInterval(19)
+        #expect(session.elapsed(at: picked) == 14)
+        let activity = try #require(SessionActivity.state(for: session, now: picked))
+        #expect(activity.runningSince == nil)
+        #expect(activity.pausedElapsed == 14)
+        let second = PracticeStore.startEntry(for: exercise("B"), in: session, context: context, now: picked)
+        #expect(first.isFinished && first.accumulated == 14)
+        #expect(!choice.isCurrent(in: session))
+        PracticeStore.pauseCurrent(in: session, context: context, now: start.addingTimeInterval(29))
+        choice.cancel(in: session, now: start.addingTimeInterval(30))
+        #expect(!second.isRunning)
+        #expect(session.elapsed(at: start.addingTimeInterval(35)) == 24)
+        #expect(PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(35)))
+        let summary = SessionSummary(session: session)
+        #expect(summary.seconds == 24)
+        #expect(summary.lines.map(\.seconds) == [14, 10])
+    }
+
+    @Test func cancellingNextResumesOnlyTheClockThatNextPaused() throws {
+        let session = PracticeStore.startSession(in: context, now: start)
+        let entry = PracticeStore.startEntry(for: exercise(), in: session, context: context, now: start)
+        let choice = try #require(FreePracticeChoice(
+            entry: entry, in: session, context: context, now: start.addingTimeInterval(14)))
+        choice.cancel(in: session, now: start.addingTimeInterval(19))
+        #expect(entry.isRunning)
+        #expect(!context.hasChanges)
+        let later = start.addingTimeInterval(30)
+        #expect(entry.elapsed(at: later) == 25)
+        #expect(SessionActivity.state(for: session, now: later)?.runningSince == start.addingTimeInterval(5))
+
+        PracticeStore.pauseCurrent(in: session, context: context, now: later)
+        // A resume and subsequent pause elsewhere invalidates the original choice.
+        #expect(!choice.isCurrent(in: session))
+        choice.cancel(in: session, now: start.addingTimeInterval(31))
+        #expect(!entry.isRunning)
+        let alreadyPaused = try #require(FreePracticeChoice(
+            entry: entry, in: session, context: context, now: start.addingTimeInterval(32)))
+        alreadyPaused.cancel(in: session, now: start.addingTimeInterval(40))
+        #expect(!entry.isRunning)
+        #expect(entry.accumulated == 25)
+    }
+
+    @Test func finishingFromTheChooserAfterReopeningKeepsOnlyPlayedTime() throws {
+        let session = PracticeStore.startSession(in: context, now: start)
+        let entry = PracticeStore.startEntry(for: exercise(), in: session, context: context, now: start)
+        _ = try #require(FreePracticeChoice(
+            entry: entry, in: session, context: context, now: start.addingTimeInterval(14)))
+        let reopened = ModelContext(container)
+        let saved = try #require(PracticeStore.activeSession(in: reopened))
+        let later = start.addingTimeInterval(3600)
+        #expect(saved.elapsed(at: later) == 14)
+        #expect(PracticeStore.currentEntry(of: saved)?.isRunning == false)
+        #expect(PracticeStore.finishSession(saved, context: reopened, now: later))
+        let summary = SessionSummary(session: saved)
+        #expect(summary.seconds == 14)
+        #expect(summary.lines.first?.seconds == 14)
+        #expect(SessionActivity.state(for: saved, now: later) == nil)
+    }
+
     @Test func pausingTwiceDoesNotCountTimeTwice() {
         let session = PracticeStore.startSession(in: context, now: start)
         let entry = PracticeStore.startEntry(for: exercise(), in: session, context: context, now: start)
@@ -381,6 +499,94 @@ struct PracticeStoreTests {
         #expect(!repeated)
         #expect(!kept)
         #expect(try context.fetch(FetchDescriptor<PracticeSession>()).isEmpty)
+    }
+
+    @Test func editingTimeKeepsExactSecondsAndFollowsSyncedChanges() {
+        let entry = PracticeStore.logPast(
+            exercise: exercise(), start: start, minutes: 1, bpm: nil, rating: nil, context: context)
+        entry.accumulated = 23.5
+        var time = EntryTimeEdit()
+        time.set(0, on: entry)
+        #expect(entry.accumulated == 23.5)
+        time.set(1, on: entry)
+        #expect(entry.accumulated == 60)
+        #expect(time.minimum(for: entry.accumulated) == 0)
+        time.set(0, on: entry)
+        #expect(entry.accumulated == 23.5)
+        entry.accumulated = 152.75
+        #expect(time.minimum(for: entry.accumulated) == 1)
+        time.set(3, on: entry)
+        #expect(entry.accumulated == 180)
+        time.set(2, on: entry)
+        #expect(entry.accumulated == 152.75)
+    }
+
+    @Test func entryBindingsIgnoreRunningAndDeletedEntries() throws {
+        let session = PracticeStore.startSession(in: context, now: start)
+        let entry = PracticeStore.startEntry(for: exercise(), in: session, context: context, now: start)
+        let rating = entry.edit(\.rating, fallback: nil)
+        rating.wrappedValue = 2
+        #expect(entry.rating == nil)
+        try #require(PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(30)))
+        let summary = SessionSummary(session: session)
+        #expect(summary.lines.first?.id == entry.id)
+        rating.wrappedValue = 4
+        #expect(entry.rating == 4)
+        #expect(!context.hasChanges)
+        rating.wrappedValue = nil
+        #expect(entry.rating == nil)
+        let note = entry.edit(\.note, fallback: "")
+        note.wrappedValue = "Looser grip"
+        #expect(entry.note == "Looser grip")
+        #expect(entry.accumulated == 30)
+        PracticeStore.delete(entry, context: context)
+        rating.wrappedValue = 5
+        note.wrappedValue = "stale"
+        #expect(rating.wrappedValue == nil)
+        #expect(note.wrappedValue.isEmpty)
+        #expect(try context.fetch(FetchDescriptor<PracticeEntry>()).isEmpty)
+    }
+
+    @Test func editingAnExercisePreservesItsNameAndHistory() {
+        let item = exercise()
+        let entry = PracticeStore.logPast(
+            exercise: item, start: start, minutes: 1, bpm: nil, rating: nil, context: context)
+        var name = ExerciseNameEdit()
+        name.set("P", on: item)
+        name.set("   ", on: item)
+        #expect(item.name == "Paradiddle")
+        #expect(name.text(for: item.name) == "   ")
+        name.set("  Singles  ", on: item)
+        #expect(item.name == "Singles")
+        item.category = .technique
+        #expect(item.categoryRaw == ExerciseCategory.technique.rawValue)
+        #expect(entry.category == .rudiments)
+        #expect(entry.exerciseName == "Paradiddle")
+        item.name = "Synced"
+        #expect(name.text(for: item.name) == "Synced")
+        name.set("", on: item)
+        #expect(item.name == "Synced")
+    }
+
+    @Test func practiceTimesStayInsideTheSelectedLocalDay() throws {
+        let now = date(3, hour: 0)
+        let today = try #require(PracticeDay(day: now, now: now, calendar: calendar))
+        #expect(today.initial == now)
+        #expect(today.bounds == now...now)
+        #expect(PracticeDay(day: date(4), now: now, calendar: calendar) == nil)
+        for day in [date(29), date(25, month: 10)] {
+            let next = try #require(calendar.dateInterval(of: .day, for: day)?.end)
+            let window = try #require(PracticeDay(day: day, now: next, calendar: calendar))
+            #expect(calendar.component(.hour, from: window.initial) == 17)
+            #expect(window.bounds.lowerBound == calendar.startOfDay(for: day))
+            #expect(window.bounds.upperBound == next.addingTimeInterval(-1))
+            #expect(!window.bounds.contains(next))
+        }
+    }
+
+    @Test func ratingsAndMoodUseDifferentWordsOnTheSameScale() {
+        #expect(Mood.range.map(Rating.title) == ["Rough", "Shaky", "Okay", "Solid", "Tight"])
+        #expect(Mood.range.map(Mood.title) == ["Rough", "Low", "Okay", "Good", "Great"])
     }
 
     @Test func loggingPastPracticeCreatesAFinishedSession() throws {
@@ -844,6 +1050,28 @@ struct MetronomeTests {
         #expect(m.bpm == 120 + step)
     }
 
+    @Test func nextHoldsTheLastPlayedTempoWhileChoosing() throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        let container = AppContainer.inMemory()
+        let context = container.mainContext
+        let exercise = Exercise(name: "Roll", category: .rudiments)
+        context.insert(exercise)
+        let session = PracticeStore.startSession(in: context)
+        let entry = PracticeStore.startEntry(for: exercise, in: session, context: context)
+        entry.bpm = 120
+        m.startTrainer(to: 140, step: 5, bars: 1, entry: entry)
+        try click.render(44100 + 100)
+        _ = try #require(FreePracticeChoice(entry: entry, in: session, context: context, metronome: m))
+        #expect(entry.bpm == 125)
+        #expect(m.isPlaying && m.trainer == nil)
+        try click.render(44100 * 3)
+        m.updateTrainer()
+        #expect(entry.bpm == 125)
+        #expect(!entry.isRunning)
+    }
+
     @Test func advancingToAnUnplayedExerciseStopsTheClickAndTrainer() throws {
         let click = try OfflineClick()
         let m = click.metronome
@@ -1120,6 +1348,27 @@ struct RoutineTests {
         #expect(entry.plannedSeconds == 300)
         #expect(entry.bpm == nil)
         #expect(PracticeStore.nextRoutineStep(of: session)?.exercise?.name == "E1")
+    }
+
+    @Test func sessionStripKeepsThePlanAndSkipsRemovedSteps() throws {
+        let plan = routine([1, 2, 3, 4], autoAdvance: false)
+        let steps = plan.sortedSteps
+        steps[0].exercise?.category = .warmup
+        steps[2].exercise?.category = .fills
+        let session = try #require(PracticeStore.startRoutine(plan, context: context, now: start))
+        steps[0].minutes = 10
+        steps[0].exercise?.category = .other
+        steps[1].exercise = nil
+        steps[2].order = 5
+        let strip = CodeStrip.parts(for: session, now: start)
+        #expect(strip.map(\.category) == [.warmup, .fills, .rudiments])
+        #expect(strip.map(\.weight) == [60, 180, 240])
+        #expect(strip.map(\.isAhead) == [false, true, true])
+        let next = start.addingTimeInterval(30)
+        _ = try #require(PracticeStore.advanceRoutine(session, context: context, now: next))
+        let advanced = CodeStrip.parts(for: session, now: next)
+        #expect(advanced.map(\.weight) == [60, 180, 240])
+        #expect(advanced.map(\.isAhead) == [false, false, true])
     }
 
     @Test func anEmptyRoutineDoesNotStartASession() {
@@ -1779,6 +2028,30 @@ struct SessionSummaryTests {
         #expect(summary.bests == 1)
     }
 
+    @Test func summaryRatingsOnlyResolveSurvivingTakesFromThisSession() throws {
+        let item = Exercise(name: "Doubles", category: .rudiments)
+        context.insert(item)
+        let session = PracticeStore.startSession(in: context, now: start)
+        let first = PracticeStore.startEntry(for: item, in: session, context: context, now: start)
+        let second = PracticeStore.startEntry(for: item, in: session, context: context, now: start.addingTimeInterval(60))
+        try #require(PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(120)))
+        let summary = SessionSummary(session: session)
+        let query = FetchDescriptor<PracticeEntry>(predicate: summary.entryFilter)
+        let unrelated = PracticeStore.logPast(
+            exercise: item, start: date(19), minutes: 3, bpm: nil, rating: 1, context: context)
+        #expect(try context.fetch(query).count == 2)
+        PracticeStore.delete(first, context: context)
+        let remaining = try context.fetch(query)
+        #expect(remaining.count == 1)
+        let surviving = try #require(remaining.first)
+        surviving.edit(\.rating, fallback: nil).wrappedValue = 5
+        #expect(second.rating == 5)
+        #expect(unrelated.rating == 1)
+        PracticeStore.delete(second, context: context)
+        #expect(try context.fetch(query).isEmpty)
+        #expect(summary.lines.count == 2)
+    }
+
     @Test func summaryUsesPreSessionHistoryAndSurvivesDeletion() throws {
         let exercise = Exercise(name: "Flam", category: .rudiments)
         context.insert(exercise)
@@ -1944,12 +2217,12 @@ struct CoachTests {
         #expect(sleep.isClear)
         #expect(sleep.groups.map(\.label) == ["after 7 h of sleep or more", "after less than 7 h of sleep"])
         #expect(sleep.groups.map(\.days) == [4, 4])
-        #expect(FactorsCard.verdict(sleep) == "You play best after 7 h of sleep or more.")
+        #expect(FactorsPanel.verdict(sleep) == "You play best after 7 h of sleep or more.")
         // Every one of these days follows a day off, so there is nothing to compare.
         let rest = try #require(effects.first { $0.kind == .rest })
         #expect(!rest.canCompare)
-        #expect(FactorsCard.verdict(rest) == "Not enough days to compare yet.")
-        #expect(FactorsCard.verdict(try #require(effects.first { $0.kind == .mood })) == "Tap how the day feels on Today, and this fills in.")
+        #expect(FactorsPanel.verdict(rest) == "Not enough days to compare yet.")
+        #expect(FactorsPanel.verdict(try #require(effects.first { $0.kind == .mood })) == "Tap how the day feels on Today, and this fills in.")
     }
 
     @Test func aSmallDifferenceIsNotCalledADifference() throws {
@@ -1957,7 +2230,7 @@ struct CoachTests {
         let sleep = try #require(Coach.factors(entries, days: days, calendar: calendar).first { $0.kind == .sleep })
         #expect(sleep.canCompare)
         #expect(!sleep.isClear)
-        #expect(FactorsCard.verdict(sleep) == "No clear difference so far.")
+        #expect(FactorsPanel.verdict(sleep) == "No clear difference so far.")
     }
 
     @Test func threeDaysOnOneSideIsTooFew() throws {
@@ -1978,8 +2251,8 @@ struct CoachTests {
         let mood = try #require(effects.first { $0.kind == .mood })
         let weather = try #require(effects.first { $0.kind == .weather })
         #expect(mood.groups.map(\.days) == [4, 4])
-        #expect(FactorsCard.verdict(mood) == "You play best on days you feel good.")
-        #expect(FactorsCard.verdict(weather) == "You play best in grey or wet weather.")
+        #expect(FactorsPanel.verdict(mood) == "You play best on days you feel good.")
+        #expect(FactorsPanel.verdict(weather) == "You play best in grey or wet weather.")
     }
 
     @Test func equallyGoodTimesOfDayAreBothNamed() throws {
@@ -1990,7 +2263,7 @@ struct CoachTests {
         }
         let time = try #require(Coach.factors(entries, days: [], calendar: calendar).first { $0.kind == .timeOfDay })
         #expect(time.days == 4)
-        #expect(FactorsCard.verdict(time) == "You play best in the afternoon and in the morning.")
+        #expect(FactorsPanel.verdict(time) == "You play best in the afternoon and in the morning.")
     }
 
     @Test func timeOfDayAndDaysOffAreReadFromThePracticeItself() throws {

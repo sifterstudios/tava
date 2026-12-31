@@ -42,6 +42,37 @@ struct BPMPoint: Identifiable, Equatable, Sendable {
 }
 
 enum Stats {
+    /// Like the Journal and daily totals, attribute a take to its start day. Stop its
+    /// line at midnight and fold any time before the first visible hour into the first
+    /// bucket, without moving the rest of the take later in the day.
+    static func dayPulse(
+        _ samples: [EntrySample], day: Date, calendar: Calendar, buckets: Int = 54, fromHour: Int = 6
+    ) -> [Double] {
+        guard buckets > 0 else { return [] }
+        var values = [Double](repeating: 0, count: buckets)
+        guard let interval = calendar.dateInterval(of: .day, for: day),
+            (0..<24).contains(fromHour),
+            let from = calendar.date(bySettingHour: fromHour, minute: 0, second: 0, of: interval.start),
+            from < interval.end
+        else { return values }
+        let span = interval.end.timeIntervalSince(from)
+        let width = span / Double(buckets)
+        for sample in samples where sample.start >= interval.start && sample.start < interval.end && sample.seconds > 0 {
+            let start = sample.start.timeIntervalSince(from)
+            let end = min(span, start + sample.seconds)
+            // Step by integer index. With fractional widths, dividing a boundary by
+            // the width can round back into the preceding bucket and stall a cursor.
+            for index in values.indices {
+                let lower = index == 0 ? start : Double(index) * width
+                if lower >= end { break }
+                let upper = Double(index + 1) * width
+                let overlap = min(upper, end) - max(lower, start)
+                if overlap > 0 { values[index] = min(1, values[index] + overlap / width) }
+            }
+        }
+        return values
+    }
+
     static func secondsByDay(_ entries: [EntrySample], calendar: Calendar) -> [Date: TimeInterval] {
         var totals: [Date: TimeInterval] = [:]
         for entry in entries {
@@ -117,7 +148,7 @@ enum Stats {
         Set(entries.filter { $0.seconds > 0 }.map { calendar.startOfDay(for: $0.start) })
     }
 
-    /// Use the same date window as the time and day-count tiles in Insights.
+    /// Use the same date window as the time and day-count figures in Insights.
     static func streaks(in totals: [DayTotal], calendar: Calendar) -> (current: Int, best: Int) {
         guard let today = totals.last?.day else { return (0, 0) }
         let days = Set(totals.filter { $0.seconds > 0 }.map(\.day))

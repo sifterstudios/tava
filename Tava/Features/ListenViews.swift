@@ -2,7 +2,7 @@ import Charts
 import SwiftData
 import SwiftUI
 
-/// The part of the tempo card that listens: a button to start, then each hit as a dot
+/// The part of the tempo panel that listens: a button to start, then each hit as a tick
 /// either side of the click, and the take's tightness.
 struct ListenPanel: View {
     @Environment(\.modelContext) private var context
@@ -23,7 +23,7 @@ struct ListenPanel: View {
                 } else {
                     Text(listener.hitCount == 0 ? "Listening. Play along with the click." : "\(listener.hitCount) hits. Keep going.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                 }
                 Button {
                     listener.stop()
@@ -31,7 +31,7 @@ struct ListenPanel: View {
                     Label("Stop listening", systemImage: "stop.fill")
                         .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                 }
-                .buttonStyle(.raisedQuiet)
+                .buttonStyle(.actionQuiet)
                 .font(.subheadline.weight(.semibold))
             } else {
                 if let score = entry.timingScore, let spread = entry.timingSpreadMs {
@@ -43,12 +43,12 @@ struct ListenPanel: View {
                     Label(entry.timingScore == nil ? "Listen to my timing" : "Listen again", systemImage: "ear")
                         .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                 }
-                .buttonStyle(.raisedQuiet)
+                .buttonStyle(.actionQuiet)
                 .font(.subheadline.weight(.semibold))
                 if let problem = listener.problem {
                     Text(Self.explanation(problem))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -65,13 +65,12 @@ struct ListenPanel: View {
     private func reading(score: Int, spread: Double, offset: Double?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("\(score)")
-                .font(.system(size: 34, weight: .bold))
-                .monospacedDigit()
+                .font(.figure(34))
                 .contentTransition(.numericText(value: Double(score)))
             VStack(alignment: .leading, spacing: 1) {
                 Text("Tightness, of 100")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                 Text(([("±\(Int(spread.rounded())) ms")] + (offset.map { [Timing.offsetText($0)] } ?? [])).joined(separator: " · "))
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
@@ -124,22 +123,22 @@ struct TimingLane: View {
                 Rectangle().fill(Color.tavaWell)
                 // The band a tight player stays inside.
                 Rectangle()
-                    .fill(Color.accentColor.opacity(0.14))
+                    .fill(Color.tavaInk.opacity(0.14))
                     .frame(width: width * 10 / range)
                 Rectangle()
-                    .fill(Color.primary.opacity(0.5))
+                    .fill(Color.tavaInk.opacity(0.5))
                     .frame(width: 2)
                 ForEach(Array(deviations.enumerated()), id: \.offset) { index, deviation in
                     let clamped = min(range, max(-range, deviation))
-                    let age = Double(deviations.count - 1 - index)
+                    // Shorten older ticks instead of fading them into the lane.
+                    let age = CGFloat(deviations.count - 1 - index) / CGFloat(max(1, deviations.count - 1))
                     Rectangle()
-                        .fill(abs(deviation) <= 10 ? Color.accentColor : Color.orange)
-                        .frame(width: 4, height: geometry.size.height * 0.6)
-                        .opacity(max(0.12, 1 - age / 24))
+                        .fill(abs(deviation) <= 10 ? Color.tavaInk : Color.tavaLive)
+                        .frame(width: 4, height: geometry.size.height * (0.6 - 0.4 * age))
                         .position(x: middle + clamped / range * (middle - 2), y: geometry.size.height / 2)
                 }
             }
-            .clipShape(Tava.shape)
+            .clipShape(Surface.well)
             .overlay(alignment: .bottomLeading) { if showDirection { edge("ahead") } }
             .overlay(alignment: .bottomTrailing) { if showDirection { edge("behind") } }
         }
@@ -149,7 +148,7 @@ struct TimingLane: View {
     private func edge(_ text: String) -> some View {
         Text(text)
             .font(.caption2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.tavaSecondary)
             .padding(.horizontal, 6)
             .padding(.bottom, 2)
     }
@@ -164,7 +163,7 @@ struct TimingLabel: View {
             Image(systemName: "waveform.path")
             Text("\(score)")
         }
-        .foregroundStyle(.tint)
+        .foregroundStyle(Color.tavaInk)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Tightness \(score) of 100")
     }
@@ -183,12 +182,12 @@ struct TimingChart: View {
         Chart(series) { point in
             LineMark(x: .value("Day", point.day, unit: .day), y: .value("Tightness", point.bpm))
                 .interpolationMethod(.monotone)
-                .foregroundStyle(.tint)
-                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .foregroundStyle(Color.tavaInk)
+                .lineStyle(StrokeStyle(lineWidth: Metric.liveLine, lineCap: .round))
             if series.count <= 40 {
                 PointMark(x: .value("Day", point.day, unit: .day), y: .value("Tightness", point.bpm))
                     .symbolSize(28)
-                    .foregroundStyle(.tint)
+                    .foregroundStyle(Color.tavaInk)
             }
         }
         .chartYScale(domain: 0...100)

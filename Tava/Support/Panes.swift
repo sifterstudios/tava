@@ -58,7 +58,7 @@ struct PaneLink<Value: PaneItem & Hashable, Label: View>: View {
 #if os(macOS)
 /// A list beside the thing selected in it, the way a desktop app shows a collection.
 struct TwoPane<Master: View, Detail: View>: View {
-    @State private var selection: PaneID?
+    @Binding var selection: PaneID?
     var masterWidth: CGFloat = 360
     /// The heading above the detail, since a pane has no navigation bar to carry one.
     var title: (PaneID?) -> String? = { _ in nil }
@@ -69,18 +69,21 @@ struct TwoPane<Master: View, Detail: View>: View {
         HStack(spacing: 0) {
             master
                 .frame(width: masterWidth)
-            Divider()
+            Rectangle()
+                .fill(Color.tavaRule)
+                .frame(width: Metric.hair)
+                .accessibilityHidden(true)
             NavigationStack {
                 VStack(alignment: .leading, spacing: 0) {
                     if let title = title(selection) {
                         Text(title)
                             .font(.title2.bold())
                             // Lined up with the readable column the detail's list sits in.
-                            .padding(.horizontal, 8)
+                            .padding(.horizontal, Metric.small)
                             .frame(maxWidth: 720, alignment: .leading)
                             .frame(maxWidth: .infinity)
-                            .padding(.top, 16)
-                            .padding(.bottom, 8)
+                            .padding(.top, Metric.large)
+                            .padding(.bottom, Metric.small)
                     }
                     detail(selection)
                 }
@@ -90,7 +93,7 @@ struct TwoPane<Master: View, Detail: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .environment(\.paneSelection, $selection)
-        .background(Color.tavaCanvas)
+        .background(Color.tavaGround)
     }
 }
 
@@ -101,7 +104,7 @@ struct PanePlaceholder: View {
     var body: some View {
         ContentUnavailableView(title, systemImage: symbol)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.tavaCanvas)
+            .background(Color.tavaGround)
     }
 }
 #endif

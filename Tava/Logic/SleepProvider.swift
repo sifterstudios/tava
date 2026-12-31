@@ -29,7 +29,7 @@ final class SleepProvider {
     #endif
 
     /// The app's own store. With demo data it lives in memory and starts empty.
-    private static let isDemo = ProcessInfo.processInfo.arguments.contains("-demoData")
+    private static let isDemo = Demo.isOn
     static let shared = SleepProvider(url: isDemo ? nil : URL.applicationSupportDirectory.appending(path: "sleep.json"))
 
     static var isAvailable: Bool {

@@ -3,7 +3,20 @@ import SwiftUI
 import UIKit
 #endif
 
-/// The few places where iPhone/iPad and Mac need different calls. Everything else is shared.
+/// Launch arguments for screenshots and tests. `-demoData` fills an in-memory journal;
+/// `-demoDataDark` and `-demoDataLight` do the same and force that appearance.
+enum Demo {
+    static let isOn = ProcessInfo.processInfo.arguments.contains("-demoData") || appearance != nil
+
+    static var appearance: ColorScheme? {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-demoDataDark") { return .dark }
+        if arguments.contains("-demoDataLight") { return .light }
+        return nil
+    }
+}
+
+/// The few places where iPhone/iPad and Mac need different calls.
 enum Platform {
     /// Keeps the display on during a session. A Mac at a desk does not need it.
     static func keepScreenAwake(_ on: Bool) {
@@ -21,7 +34,7 @@ enum Platform {
         #endif
     }
 
-    /// Vertical padding inside a raised button. Mac buttons are flatter.
+    /// Vertical padding inside an action button. Mac buttons are flatter.
     static var buttonPadding: CGFloat {
         #if os(iOS)
         10
@@ -81,15 +94,6 @@ extension ToolbarItemPlacement {
         #endif
     }
 
-    /// The Mac sheet needs a confirmation action to show Done.
-    static var tavaDone: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarTrailing
-        #else
-        .confirmationAction
-        #endif
-    }
-
     static var tavaTrailing: ToolbarItemPlacement {
         #if os(iOS)
         .topBarTrailing
@@ -124,15 +128,6 @@ extension View {
         #endif
     }
 
-    /// Gives a sheet without a list a size on the Mac, where sheets do not size themselves.
-    func macSheetSize(width: CGFloat = 460, height: CGFloat = 520) -> some View {
-        #if os(macOS)
-        frame(minWidth: width, minHeight: height)
-        #else
-        self
-        #endif
-    }
-
     /// The running session's bar: above the tab bar on iOS, along the bottom of the window on Mac.
     @ViewBuilder
     func sessionBar(_ session: PracticeSession?) -> some View {
@@ -146,10 +141,10 @@ extension View {
         VStack(spacing: 0) {
             self
             if let session {
-                Divider()
+                Rule()
                 SessionAccessory(session: session)
                     .frame(maxWidth: .infinity, minHeight: 36)
-                    .background(Color.tavaSurface)
+                    .background(Color.tavaGround)
             }
         }
         #endif

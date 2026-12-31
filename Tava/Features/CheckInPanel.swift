@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The daily check-in: one tap for how the day felt, the weather and last night's sleep,
 /// which fill in by themselves when allowed, and an optional line of text. Used on Today and on each day in the journal.
-struct CheckInCard: View {
+struct CheckInPanel: View {
     @Environment(\.modelContext) private var context
     @Environment(WeatherProvider.self) private var weatherProvider
     @Environment(SleepProvider.self) private var sleepProvider
@@ -13,9 +13,12 @@ struct CheckInCard: View {
     @FocusState private var isNoteFocused: Bool
 
     let day: Date
+    /// False where the panel is the first thing under a bar.
+    let ruled: Bool
 
-    init(day: Date) {
+    init(day: Date, ruled: Bool = true) {
         self.day = day
+        self.ruled = ruled
         let start = Calendar.current.startOfDay(for: day)
         let end = Calendar.current.dateInterval(of: .day, for: day)?.end ?? start
         _logs = Query(
@@ -27,26 +30,27 @@ struct CheckInCard: View {
     private var isToday: Bool { Calendar.current.isDateInToday(day) }
 
     var body: some View {
-        Card {
+        Panel(ruled: ruled) {
             VStack(alignment: .leading, spacing: 14) {
                 Text(isToday ? "How is today?" : "How was the day?")
-                    .font(.headline)
+                    .sectionLabel()
                 moodRow
-                Divider()
+                Rule()
                 weatherRow
-                Divider()
+                Rule()
                 sleepRow
                 if sleepProvider.storageFailed {
                     Text("Sleep storage is unavailable. Changes may be lost when Tava closes.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.tavaSecondary)
                 }
-                Divider()
-                TextField("A line about the day (optional)", text: Binding(
+                Rule()
+                TextField("A line about the day", text: Binding(
                     get: { log?.note ?? "" },
                     set: { value in edit { $0.note = value } }
-                ), axis: .vertical)
+                ), prompt: Text("A line about the day (optional)").foregroundStyle(Color.tavaSecondary), axis: .vertical)
                 .lineLimit(1...4)
+                .textFieldStyle(.plain)
                 .focused($isNoteFocused)
                 #if os(iOS)
                 .toolbar {
@@ -63,32 +67,9 @@ struct CheckInCard: View {
     }
 
     private var moodRow: some View {
-        HStack(spacing: 0) {
-            ForEach(Mood.range, id: \.self) { value in
-                let isSelected = log?.mood == value
-                Button {
-                    edit { $0.mood = isSelected ? nil : value }
-                } label: {
-                    VStack(spacing: 4) {
-                        Text(Mood.emoji(value))
-                            .font(.system(size: 34))
-                            .scaleEffect(isSelected ? 1.2 : 1)
-                            .saturation(log?.mood == nil || isSelected ? 1 : 0.15)
-                            .opacity(log?.mood == nil || isSelected ? 1 : 0.6)
-                        Text(Mood.title(value))
-                            .font(.caption2.weight(isSelected ? .bold : .regular))
-                            .foregroundStyle(isSelected ? .primary : .secondary)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 64)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Mood.title(value))
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
-            }
-        }
-        .animation(.snappy, value: log?.mood)
-        .tavaFeedback(.selection, trigger: log?.mood)
+        LevelPicker(
+            level: Binding(get: { log?.mood }, set: { value in edit { $0.mood = value } }),
+            title: Mood.title, label: "Mood")
     }
 
     private var weatherRow: some View {
@@ -119,7 +100,7 @@ struct CheckInCard: View {
                     }
                 }
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: Metric.small) {
                     if let weather = log?.weather {
                         WeatherIcon(kind: weather)
                             .accessibilityHidden(true)
@@ -131,7 +112,7 @@ struct CheckInCard: View {
                     }
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Color.tavaMark)
                 }
                 .font(.subheadline.weight(.medium))
                 .frame(minHeight: 44)
@@ -143,7 +124,7 @@ struct CheckInCard: View {
             } else if isToday, autoWeather, let failure = weatherProvider.failure, log?.weather == nil {
                 Text(failure == .locationDenied ? "Location is off. Pick one instead." : "Couldn't get the weather. Pick one instead.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                     .multilineTextAlignment(.trailing)
             }
         }
@@ -173,9 +154,8 @@ struct CheckInCard: View {
                     }
                 }
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: Metric.small) {
                     Image(systemName: "bed.double.fill")
-                        .foregroundStyle(slept == nil ? Color.accentColor : Color.indigo)
                         .accessibilityHidden(true)
                     if let hours = slept {
                         Text("Slept \(Format.sleep(hours))")
@@ -185,7 +165,7 @@ struct CheckInCard: View {
                     }
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Color.tavaMark)
                 }
                 .font(.subheadline.weight(.medium))
                 .frame(minHeight: 44)
@@ -197,7 +177,7 @@ struct CheckInCard: View {
             } else if isToday, autoSleep, slept == nil, sleepProvider.foundNothing || sleepProvider.failed {
                 Text(sleepProvider.failed ? "Couldn't read Health. Pick the hours instead." : "No sleep in Health. Pick the hours instead.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.tavaSecondary)
                     .multilineTextAlignment(.trailing)
             }
         }

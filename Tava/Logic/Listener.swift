@@ -43,7 +43,7 @@ final class Listener {
     /// Screenshots and UI tests get a steady, slightly early drummer instead of a microphone.
     private let isSimulated: Bool
 
-    init(simulated: Bool = ProcessInfo.processInfo.arguments.contains("-demoData")) {
+    init(simulated: Bool = Demo.isOn) {
         isSimulated = simulated
     }
 

@@ -1,0 +1,937 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-31T15:08:51Z",
+  "title": "Design System: Tava",
+  "extensions": {
+    "colorMeta": {
+      "ground-light": {
+        "role": "neutral",
+        "displayName": "Matte Ground (light)",
+        "canonical": "#F3F2EE",
+        "appearance": "light",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#252523",
+          "#434240",
+          "#62615E",
+          "#83827F",
+          "#A6A5A2",
+          "#CAC9C6",
+          "#EFEEEC"
+        ]
+      },
+      "ground-dark": {
+        "role": "neutral",
+        "displayName": "Matte Ground (dark)",
+        "canonical": "#0B0B0C",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#252526",
+          "#424243",
+          "#616162",
+          "#828283",
+          "#A5A5A6",
+          "#C9C9CA",
+          "#EEEEF0"
+        ]
+      },
+      "well-light": {
+        "role": "neutral",
+        "displayName": "Well (light)",
+        "canonical": "#E6E5E0",
+        "appearance": "light",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#252523",
+          "#43423F",
+          "#62615D",
+          "#83827E",
+          "#A6A5A1",
+          "#CAC9C5",
+          "#EFEEEB"
+        ]
+      },
+      "well-dark": {
+        "role": "neutral",
+        "displayName": "Well (dark)",
+        "canonical": "#1A1A1B",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#252526",
+          "#424243",
+          "#616162",
+          "#828283",
+          "#A5A5A6",
+          "#C9C9CA",
+          "#EEEEF0"
+        ]
+      },
+      "ink-light": {
+        "role": "primary",
+        "displayName": "Ink (light)",
+        "canonical": "#121212",
+        "appearance": "light",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#A5A5A5",
+          "#C9C9C9",
+          "#EEEEEE"
+        ]
+      },
+      "ink-dark": {
+        "role": "primary",
+        "displayName": "Ink (dark)",
+        "canonical": "#EDEDEA",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#0B0B09",
+          "#252523",
+          "#424240",
+          "#61615F",
+          "#828280",
+          "#A5A5A2",
+          "#C9C9C6",
+          "#EFEFEC"
+        ]
+      },
+      "on-ink-light": {
+        "role": "primary",
+        "displayName": "Ground Through Ink (light)",
+        "canonical": "#F3F2EE",
+        "appearance": "light",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#252523",
+          "#434240",
+          "#62615E",
+          "#83827F",
+          "#A6A5A2",
+          "#CAC9C6",
+          "#EFEEEC"
+        ]
+      },
+      "on-ink-dark": {
+        "role": "primary",
+        "displayName": "Ground Through Ink (dark)",
+        "canonical": "#0B0B0C",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#252526",
+          "#424243",
+          "#616162",
+          "#828283",
+          "#A5A5A6",
+          "#C9C9CA",
+          "#EEEEF0"
+        ]
+      },
+      "mark-light": {
+        "role": "neutral",
+        "displayName": "Mark (ink at 52%) (light)",
+        "canonical": "rgba(18, 18, 18, 0.52)",
+        "appearance": "light",
+        "compositeOnGround": "#7E7E7C",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#252523",
+          "#424240",
+          "#61615F",
+          "#828280",
+          "#A5A5A3",
+          "#C9C9C7",
+          "#EFEFEC"
+        ]
+      },
+      "mark-dark": {
+        "role": "neutral",
+        "displayName": "Mark (ink at 52%) (dark)",
+        "canonical": "rgba(237, 237, 234, 0.52)",
+        "appearance": "dark",
+        "compositeOnGround": "#81817F",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#252523",
+          "#424240",
+          "#61615F",
+          "#828280",
+          "#A5A5A3",
+          "#C9C9C7",
+          "#EEEFEC"
+        ]
+      },
+      "secondary-light": {
+        "role": "neutral",
+        "displayName": "Supporting Text (light)",
+        "canonical": "#5E5E5B",
+        "appearance": "light",
+        "tonalRamp": [
+          "#0B0B09",
+          "#252523",
+          "#42423F",
+          "#61615E",
+          "#82827F",
+          "#A5A5A2",
+          "#C9C9C6",
+          "#EFEFEB"
+        ]
+      },
+      "secondary-dark": {
+        "role": "neutral",
+        "displayName": "Supporting Text (dark)",
+        "canonical": "#A6A6A2",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#252523",
+          "#424240",
+          "#61615E",
+          "#83837F",
+          "#A5A5A2",
+          "#C9C9C6",
+          "#EFEFEC"
+        ]
+      },
+      "rule-light": {
+        "role": "neutral",
+        "displayName": "Hairline Rule (light)",
+        "canonical": "#C6C5BE",
+        "appearance": "light",
+        "tonalRamp": [
+          "#0B0B09",
+          "#262522",
+          "#43423E",
+          "#62615C",
+          "#83837C",
+          "#A6A59F",
+          "#CAC9C4",
+          "#EFEFEA"
+        ]
+      },
+      "rule-dark": {
+        "role": "neutral",
+        "displayName": "Hairline Rule (dark)",
+        "canonical": "#3A3A3C",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#0B0B0D",
+          "#252527",
+          "#424244",
+          "#616163",
+          "#828284",
+          "#A5A5A7",
+          "#C9C9CB",
+          "#EEEEF1"
+        ]
+      },
+      "live-light": {
+        "role": "secondary",
+        "displayName": "Live Red-Orange (light)",
+        "canonical": "#D8431F",
+        "appearance": "light",
+        "tonalRamp": [
+          "#200000",
+          "#490900",
+          "#7A1800",
+          "#AC2C08",
+          "#DC4826",
+          "#FB785A",
+          "#FFB4A1",
+          "#FEE9E4"
+        ]
+      },
+      "live-dark": {
+        "role": "secondary",
+        "displayName": "Live Red-Orange (dark)",
+        "canonical": "#FF5A36",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#200000",
+          "#4A0800",
+          "#781B06",
+          "#AE2A07",
+          "#E23F19",
+          "#FD7759",
+          "#FDB5A4",
+          "#FEE9E4"
+        ]
+      },
+      "gain-light": {
+        "role": "secondary",
+        "displayName": "Gain Green (light)",
+        "canonical": "#207936",
+        "appearance": "light",
+        "tonalRamp": [
+          "#001001",
+          "#012E0D",
+          "#105020",
+          "#287338",
+          "#439753",
+          "#71B97B",
+          "#9EDBA5",
+          "#CCFED1"
+        ]
+      },
+      "gain-dark": {
+        "role": "secondary",
+        "displayName": "Gain Green (dark)",
+        "canonical": "#5FD38A",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#001004",
+          "#002E15",
+          "#045029",
+          "#03753E",
+          "#189B56",
+          "#5BBC7E",
+          "#8EDEA8",
+          "#C7FFD7"
+        ]
+      },
+      "code-warmup-light": {
+        "role": "tertiary",
+        "displayName": "Warm-up code (light)",
+        "canonical": "#D9480F",
+        "appearance": "light",
+        "tonalRamp": [
+          "#1E0100",
+          "#451001",
+          "#742204",
+          "#A83404",
+          "#DB4B16",
+          "#FA7A52",
+          "#FEB59E",
+          "#FFE9E2"
+        ]
+      },
+      "code-warmup-dark": {
+        "role": "tertiary",
+        "displayName": "Warm-up code (dark)",
+        "canonical": "#FF9F5A",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#190500",
+          "#3D1A00",
+          "#673100",
+          "#934B08",
+          "#C1671A",
+          "#E08F54",
+          "#FFB786",
+          "#FFEADC"
+        ]
+      },
+      "code-rudiments-light": {
+        "role": "tertiary",
+        "displayName": "Rudiments code (light)",
+        "canonical": "#1098AD",
+        "appearance": "light",
+        "tonalRamp": [
+          "#000E12",
+          "#012B32",
+          "#074B55",
+          "#0A6D7D",
+          "#0192A7",
+          "#56B5C7",
+          "#8AD7E7",
+          "#D0F6FF"
+        ]
+      },
+      "code-rudiments-dark": {
+        "role": "tertiary",
+        "displayName": "Rudiments code (dark)",
+        "canonical": "#5AC8C8",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#000F0F",
+          "#002C2C",
+          "#044C4C",
+          "#027070",
+          "#169595",
+          "#5AB6B6",
+          "#8ED9D8",
+          "#C1FCFB"
+        ]
+      },
+      "code-technique-light": {
+        "role": "tertiary",
+        "displayName": "Technique code (light)",
+        "canonical": "#5F3DC4",
+        "appearance": "light",
+        "tonalRamp": [
+          "#0D002C",
+          "#26115B",
+          "#422B8B",
+          "#6147BD",
+          "#8166EF",
+          "#A293FE",
+          "#C6C1FD",
+          "#EDECFF"
+        ]
+      },
+      "code-technique-dark": {
+        "role": "tertiary",
+        "displayName": "Technique code (dark)",
+        "canonical": "#8F8CFF",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#090428",
+          "#201953",
+          "#3B3481",
+          "#5751B1",
+          "#7671E0",
+          "#9898FC",
+          "#C1C3FC",
+          "#ECEDFE"
+        ]
+      },
+      "code-grooves-light": {
+        "role": "tertiary",
+        "displayName": "Grooves code (light)",
+        "canonical": "#E03131",
+        "appearance": "light",
+        "tonalRamp": [
+          "#200000",
+          "#4D0004",
+          "#7F050E",
+          "#B3181E",
+          "#E53836",
+          "#FF7369",
+          "#FEB3AA",
+          "#FFE9E6"
+        ]
+      },
+      "code-grooves-dark": {
+        "role": "tertiary",
+        "displayName": "Grooves code (dark)",
+        "canonical": "#FF6B6B",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#200001",
+          "#4C020A",
+          "#7B121C",
+          "#AA2D33",
+          "#D9494D",
+          "#F87876",
+          "#FDB3AF",
+          "#FFE9E7"
+        ]
+      },
+      "code-fills-light": {
+        "role": "tertiary",
+        "displayName": "Fills code (light)",
+        "canonical": "#C2255C",
+        "appearance": "light",
+        "tonalRamp": [
+          "#1F0007",
+          "#4A011D",
+          "#7B0735",
+          "#AA2451",
+          "#DA4070",
+          "#F97294",
+          "#FEB0BF",
+          "#FFE8EC"
+        ]
+      },
+      "code-fills-dark": {
+        "role": "tertiary",
+        "displayName": "Fills code (dark)",
+        "canonical": "#FF7EB6",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#1E000D",
+          "#470428",
+          "#711B46",
+          "#9D3466",
+          "#CA5088",
+          "#EA7BAA",
+          "#FFADCD",
+          "#FEE7EF"
+        ]
+      },
+      "code-independence-light": {
+        "role": "tertiary",
+        "displayName": "Independence code (light)",
+        "canonical": "#2F9E44",
+        "appearance": "light",
+        "tonalRamp": [
+          "#001001",
+          "#022E0B",
+          "#08501A",
+          "#0B7628",
+          "#2C9B42",
+          "#63BC6E",
+          "#94DE9A",
+          "#CAFFCD"
+        ]
+      },
+      "code-independence-dark": {
+        "role": "tertiary",
+        "displayName": "Independence code (dark)",
+        "canonical": "#6BD68A",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#001003",
+          "#002E12",
+          "#055025",
+          "#047538",
+          "#289A53",
+          "#62BC7B",
+          "#93DEA5",
+          "#C7FFD3"
+        ]
+      },
+      "code-reading-light": {
+        "role": "tertiary",
+        "displayName": "Reading code (light)",
+        "canonical": "#8D6E4A",
+        "appearance": "light",
+        "tonalRamp": [
+          "#130901",
+          "#31220E",
+          "#533D24",
+          "#765C3D",
+          "#9B7C58",
+          "#BC9F7F",
+          "#DEC4A8",
+          "#FFEBD5"
+        ]
+      },
+      "code-reading-dark": {
+        "role": "tertiary",
+        "displayName": "Reading code (dark)",
+        "canonical": "#C9A27A",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#140801",
+          "#33210C",
+          "#553C21",
+          "#7A5A39",
+          "#9F7A54",
+          "#C09E7C",
+          "#E1C3A5",
+          "#FEEBD8"
+        ]
+      },
+      "code-repertoire-light": {
+        "role": "tertiary",
+        "displayName": "Songs code (light)",
+        "canonical": "#1C5FD6",
+        "appearance": "light",
+        "tonalRamp": [
+          "#00052E",
+          "#001E5D",
+          "#0B3B8F",
+          "#205AC1",
+          "#397BF4",
+          "#71A4FD",
+          "#ADCAFD",
+          "#E6EFFF"
+        ]
+      },
+      "code-repertoire-dark": {
+        "role": "tertiary",
+        "displayName": "Songs code (dark)",
+        "canonical": "#6FA8FF",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#000924",
+          "#06234E",
+          "#1A407A",
+          "#3160A7",
+          "#4B82D5",
+          "#75A6F1",
+          "#A9CBFF",
+          "#E5EFFE"
+        ]
+      },
+      "code-improvisation-light": {
+        "role": "tertiary",
+        "displayName": "Improvisation code (light)",
+        "canonical": "#B38109",
+        "appearance": "light",
+        "tonalRamp": [
+          "#130900",
+          "#332200",
+          "#573D02",
+          "#7F5A00",
+          "#A77912",
+          "#C99D4B",
+          "#EAC380",
+          "#FFECCC"
+        ]
+      },
+      "code-improvisation-dark": {
+        "role": "tertiary",
+        "displayName": "Improvisation code (dark)",
+        "canonical": "#F2C94C",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#110A00",
+          "#2F2300",
+          "#514001",
+          "#765E0E",
+          "#9E7E0E",
+          "#C4A136",
+          "#E4C773",
+          "#FFEEBE"
+        ]
+      },
+      "code-other-light": {
+        "role": "tertiary",
+        "displayName": "Other code (light)",
+        "canonical": "#6F6F6A",
+        "appearance": "light",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#252523",
+          "#42423F",
+          "#61615D",
+          "#83837E",
+          "#A5A5A1",
+          "#C9C9C5",
+          "#EFEFEB"
+        ]
+      },
+      "code-other-dark": {
+        "role": "tertiary",
+        "displayName": "Other code (dark)",
+        "canonical": "#9A9A95",
+        "appearance": "dark",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#252523",
+          "#42423F",
+          "#61615D",
+          "#83837E",
+          "#A5A5A1",
+          "#C9C9C5",
+          "#EFEFEB"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "The number a screen is about, via Font.figure(size). Fixed sizes in use: 84 clock, 72 session total, 64 tempo, 56 streak, 34 tightness, 28 today's time."
+      },
+      "figure-inline": {
+        "displayName": "Inline figure",
+        "purpose": "A figure among others: StatFigure value, Journal day number. Monospaced title3, regular."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Exercise name in a session (title), Mac pane heading (title2 bold), picker heading and prompts (title3)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Label of a main action, point headings."
+      },
+      "row-title": {
+        "displayName": "Row title",
+        "purpose": "The name in a log row, routine row or suggestion. Body, medium."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Field labels and plain rows."
+      },
+      "supporting": {
+        "displayName": "Supporting",
+        "purpose": "Reasons, empty notes and captions in the secondary token (subheadline, caption)."
+      },
+      "footnote": {
+        "displayName": "Footnote",
+        "purpose": "Section footers and explanations in the secondary token."
+      },
+      "section-label": {
+        "displayName": "Section label",
+        "purpose": "sectionLabel(): monospaced caption, medium, uppercase, tracking 1, secondary token, header trait."
+      },
+      "caption-mono": {
+        "displayName": "Monospaced caption",
+        "purpose": "The facts line under a log row, the weekday and time beside a pulse line."
+      },
+      "step-word": {
+        "displayName": "Step word",
+        "purpose": "The word under each step of the five-step bar and the hour axis. Monospaced caption2, bold when chosen."
+      }
+    },
+    "shadows": [],
+    "strokes": [
+      {
+        "name": "hair",
+        "value": "1pt",
+        "purpose": "Metric.hair: a rule, a button outline, the outline of a step not yet played, a dashed target line."
+      },
+      {
+        "name": "line",
+        "value": "1.5pt",
+        "purpose": "Metric.line: a data line."
+      },
+      {
+        "name": "liveLine",
+        "value": "2.5pt",
+        "purpose": "Metric.liveLine: the data line that is now (today in the pulse plot) and a chart's series line."
+      }
+    ],
+    "motion": [
+      {
+        "name": "press",
+        "value": "ease-out 0.12s, opacity 1 to 0.7",
+        "purpose": "ActionButtonStyle pressed state; hover on the Mac is opacity 0.86 with the same curve."
+      },
+      {
+        "name": "unfold",
+        "value": "SwiftUI .snappy, nil under Reduce Motion",
+        "purpose": "An editor opening or closing under its row; the five-step bar changing."
+      },
+      {
+        "name": "meter",
+        "value": "SwiftUI .smooth, nil under Reduce Motion",
+        "purpose": "LineMeter filling."
+      },
+      {
+        "name": "numeric",
+        "value": "contentTransition(.numericText)",
+        "purpose": "A figure whose value changed: the streak, today's time, the tempo, the tightness score."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "dashboard-wide",
+        "value": "720pt and regular size class",
+        "purpose": "DashboardScrollView goes to two columns; scales with text size."
+      },
+      {
+        "name": "readable",
+        "value": "720pt",
+        "purpose": "Maximum width of a list, detail column or full-screen exercise chooser."
+      },
+      {
+        "name": "dashboard-max",
+        "value": "1100pt",
+        "purpose": "Maximum content width of a dashboard and of a wide session."
+      },
+      {
+        "name": "session",
+        "value": "640pt",
+        "purpose": "Maximum width of a session or summary column."
+      },
+      {
+        "name": "mac-window-min",
+        "value": "1280x700pt",
+        "purpose": "Minimum size of the main Mac window."
+      }
+    ],
+    "controlSizes": [
+      {
+        "name": "minimumTarget",
+        "ios": "44",
+        "mac": "30"
+      },
+      {
+        "name": "buttonPadding",
+        "ios": "10",
+        "mac": "2"
+      },
+      {
+        "name": "actionWidth",
+        "ios": "full width",
+        "mac": "220"
+      },
+      {
+        "name": "actionHeight",
+        "ios": "36",
+        "mac": "26"
+      },
+      {
+        "name": "rowInset",
+        "ios": "16",
+        "mac": "8"
+      }
+    ],
+    "appearance": "Every colour token is a light/dark pair in one Swift token (Color(light:dark:)). Frontmatter keys end in -light and -dark; component tokens reference the -light values."
+  },
+  "components": [
+    {
+      "name": "Main action",
+      "kind": "button",
+      "description": "ActionButtonStyle rank .main: the one solid ink button on a screen.",
+      "html": "<button class=\"ds-btn-main\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" aria-hidden=\"true\"><path d=\"M2 1l9 5-9 5z\" fill=\"currentColor\"/></svg><span>Start practice</span></button>",
+      "css": ".ds-btn-main{--ground:#F3F2EE;--well:#E6E5E0;--ink:#121212;--mark:rgba(18,18,18,.52);--sec:#5E5E5B;--rule:#C6C5BE;--live:#D8431F;--gain:#207936;--c1:#1098AD;--c2:#E03131;--c3:#C2255C;--c4:#2F9E44} @media (prefers-color-scheme:dark){.ds-btn-main{--ground:#0B0B0C;--well:#1A1A1B;--ink:#EDEDEA;--mark:rgba(237,237,234,.52);--sec:#A6A6A2;--rule:#3A3A3C;--live:#FF5A36;--gain:#5FD38A;--c1:#5AC8C8;--c2:#FF6B6B;--c3:#FF7EB6;--c4:#6BD68A}} .ds-btn-main{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 16px;border:0;border-radius:4px;background:var(--ink);color:var(--ground);font-family:-apple-system,system-ui,sans-serif;font-size:17px;font-weight:600;transition:opacity .12s ease-out} .ds-btn-main:hover{opacity:.86} .ds-btn-main:active{opacity:.7} .ds-btn-main:disabled{opacity:.35} .ds-btn-main:focus-visible{outline:2px solid var(--ink);outline-offset:2px}",
+      "refersTo": "button-main"
+    },
+    {
+      "name": "Quiet action",
+      "kind": "button",
+      "description": "ActionButtonStyle rank .quiet: a supporting action as a hairline outline in the mark token.",
+      "html": "<button class=\"ds-btn-quiet\">Add tempo</button>",
+      "css": ".ds-btn-quiet{--ground:#F3F2EE;--well:#E6E5E0;--ink:#121212;--mark:rgba(18,18,18,.52);--sec:#5E5E5B;--rule:#C6C5BE;--live:#D8431F;--gain:#207936;--c1:#1098AD;--c2:#E03131;--c3:#C2255C;--c4:#2F9E44} @media (prefers-color-scheme:dark){.ds-btn-quiet{--ground:#0B0B0C;--well:#1A1A1B;--ink:#EDEDEA;--mark:rgba(237,237,234,.52);--sec:#A6A6A2;--rule:#3A3A3C;--live:#FF5A36;--gain:#5FD38A;--c1:#5AC8C8;--c2:#FF6B6B;--c3:#FF7EB6;--c4:#6BD68A}} .ds-btn-quiet{min-height:44px;padding:10px 16px;border:1px solid var(--mark);border-radius:4px;background:transparent;color:var(--ink);font-family:-apple-system,system-ui,sans-serif;font-size:15px;font-weight:600;transition:opacity .12s ease-out} .ds-btn-quiet:hover{opacity:.86} .ds-btn-quiet:active{opacity:.7} .ds-btn-quiet:disabled{opacity:.35} .ds-btn-quiet:focus-visible{outline:2px solid var(--ink);outline-offset:2px}",
+      "refersTo": "button-quiet"
+    },
+    {
+      "name": "Value stepper",
+      "kind": "input",
+      "description": "ValueStepper inside a FieldRow: minus, the value in monospaced body, plus. Icon-rank buttons, 44 by 36 under a finger.",
+      "html": "<div class=\"ds-stepper\"><span class=\"ds-stepper-label\">Tempo</span><span class=\"ds-stepper-ctl\"><button aria-label=\"Less\">&minus;</button><span class=\"ds-stepper-val\">112 BPM</span><button aria-label=\"More\">+</button></span></div>",
+      "css": ".ds-stepper{--ground:#F3F2EE;--well:#E6E5E0;--ink:#121212;--mark:rgba(18,18,18,.52);--sec:#5E5E5B;--rule:#C6C5BE;--live:#D8431F;--gain:#207936;--c1:#1098AD;--c2:#E03131;--c3:#C2255C;--c4:#2F9E44} @media (prefers-color-scheme:dark){.ds-stepper{--ground:#0B0B0C;--well:#1A1A1B;--ink:#EDEDEA;--mark:rgba(237,237,234,.52);--sec:#A6A6A2;--rule:#3A3A3C;--live:#FF5A36;--gain:#5FD38A;--c1:#5AC8C8;--c2:#FF6B6B;--c3:#FF7EB6;--c4:#6BD68A}} .ds-stepper{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;min-width:300px;color:var(--ink);font-family:-apple-system,system-ui,sans-serif;font-size:17px} .ds-stepper-ctl{display:flex;align-items:center;gap:8px} .ds-stepper-val{min-width:64px;text-align:center;font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:17px} .ds-stepper button{width:44px;height:36px;border:1px solid var(--mark);border-radius:4px;background:transparent;color:var(--ink);font-size:17px;font-weight:600;transition:opacity .12s ease-out} .ds-stepper button:hover{opacity:.86} .ds-stepper button:active{opacity:.7} .ds-stepper button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}",
+      "refersTo": "button-icon"
+    },
+    {
+      "name": "Field well",
+      "kind": "input",
+      "description": "A free-text field in an in-place editor: plain field, 8 pt padding, on the well token with the 4 pt corner.",
+      "html": "<input class=\"ds-field\" placeholder=\"What worked, what to fix next time\">",
+      "css": ".ds-field{--ground:#F3F2EE;--well:#E6E5E0;--ink:#121212;--mark:rgba(18,18,18,.52);--sec:#5E5E5B;--rule:#C6C5BE;--live:#D8431F;--gain:#207936;--c1:#1098AD;--c2:#E03131;--c3:#C2255C;--c4:#2F9E44} @media (prefers-color-scheme:dark){.ds-field{--ground:#0B0B0C;--well:#1A1A1B;--ink:#EDEDEA;--mark:rgba(237,237,234,.52);--sec:#A6A6A2;--rule:#3A3A3C;--live:#FF5A36;--gain:#5FD38A;--c1:#5AC8C8;--c2:#FF6B6B;--c3:#FF7EB6;--c4:#6BD68A}} .ds-field{width:300px;padding:8px;border:0;border-radius:4px;background:var(--well);color:var(--ink);font-family:-apple-system,system-ui,sans-serif;font-size:17px} .ds-field::placeholder{color:var(--sec)} .ds-field:focus-visible{outline:2px solid var(--ink);outline-offset:1px}",
+      "refersTo": "field-well"
+    },
+    {
+      "name": "Log row with skill code",
+      "kind": "custom",
+      "description": "LogRow with SkillSymbol and EntryRow content, inside a Panel with its section label and rule. The symbol here is a stand-in for the area's SF Symbol.",
+      "html": "<section class=\"ds-log\"><h4>Practised today</h4><div class=\"ds-log-row\"><span class=\"ds-log-sym\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" aria-hidden=\"true\"><path d=\"M2 10h3l2-6 3 12 3-9 2 3h3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linejoin=\"round\"/></svg><i></i></span><span class=\"ds-log-text\"><b>Paradiddle-diddle</b><small>12m &nbsp;112 BPM &nbsp;84</small></span></div><div class=\"ds-log-row ds-log-last\"><span class=\"ds-log-sym\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" aria-hidden=\"true\"><path d=\"M2 10h3l2-6 3 12 3-9 2 3h3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linejoin=\"round\"/></svg><i style=\"background:var(--c2)\"></i></span><span class=\"ds-log-text\"><b>Half-time shuffle</b><small>20m &nbsp;88 BPM</small></span></div></section>",
+      "css": ".ds-log{--ground:#F3F2EE;--well:#E6E5E0;--ink:#121212;--mark:rgba(18,18,18,.52);--sec:#5E5E5B;--rule:#C6C5BE;--live:#D8431F;--gain:#207936;--c1:#1098AD;--c2:#E03131;--c3:#C2255C;--c4:#2F9E44} @media (prefers-color-scheme:dark){.ds-log{--ground:#0B0B0C;--well:#1A1A1B;--ink:#EDEDEA;--mark:rgba(237,237,234,.52);--sec:#A6A6A2;--rule:#3A3A3C;--live:#FF5A36;--gain:#5FD38A;--c1:#5AC8C8;--c2:#FF6B6B;--c3:#FF7EB6;--c4:#6BD68A}} .ds-log{min-width:300px;padding:16px 0;border-top:1px solid var(--rule);color:var(--ink);font-family:-apple-system,system-ui,sans-serif;} .ds-log h4{margin:0 0 8px;font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:12px;font-weight:500;letter-spacing:1px;text-transform:uppercase;color:var(--sec)} .ds-log-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--rule)} .ds-log-last{border-bottom:0} .ds-log-row:hover{background:color-mix(in srgb,var(--ink) 10%,transparent)} .ds-log-sym{display:flex;flex-direction:column;align-items:center;width:28px} .ds-log-sym i{width:14px;height:6px;background:var(--c1)} .ds-log-text{display:flex;flex-direction:column;gap:2px} .ds-log-text b{font-size:17px;font-weight:500} .ds-log-text small{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:12px;color:var(--sec)}",
+      "refersTo": "code-block"
+    },
+    {
+      "name": "Code strip",
+      "kind": "custom",
+      "description": "CodeStrip: a routine or session in order, 6 pt high, each part as wide as its share of the time; a part not yet played is an outline.",
+      "html": "<div class=\"ds-strip\"><i style=\"flex:10;background:var(--c1)\"></i><i style=\"flex:20;background:var(--c2)\"></i><i style=\"flex:15;border:1px solid var(--c3)\"></i><i style=\"flex:10;border:1px solid var(--c4)\"></i></div>",
+      "css": ".ds-strip{--ground:#F3F2EE;--well:#E6E5E0;--ink:#121212;--mark:rgba(18,18,18,.52);--sec:#5E5E5B;--rule:#C6C5BE;--live:#D8431F;--gain:#207936;--c1:#1098AD;--c2:#E03131;--c3:#C2255C;--c4:#2F9E44} @media (prefers-color-scheme:dark){.ds-strip{--ground:#0B0B0C;--well:#1A1A1B;--ink:#EDEDEA;--mark:rgba(237,237,234,.52);--sec:#A6A6A2;--rule:#3A3A3C;--live:#FF5A36;--gain:#5FD38A;--c1:#5AC8C8;--c2:#FF6B6B;--c3:#FF7EB6;--c4:#6BD68A}} .ds-strip{display:flex;gap:3px;height:6px;width:300px} .ds-strip i{box-sizing:border-box}",
+      "refersTo": "code-strip"
+    },
+    {
+      "name": "Five-step bar",
+      "kind": "custom",
+      "description": "LevelPicker: the only rating and mood control. Filled in ink up to the chosen step, mark beyond; the chosen step is taller and its word bold.",
+      "html": "<div class=\"ds-level\"><button><i class=\"ds-on\"></i><span>Rough</span></button><button><i class=\"ds-on\"></i><span>Shaky</span></button><button><i class=\"ds-on\"></i><span>Okay</span></button><button class=\"ds-sel\"><i class=\"ds-on\"></i><span>Solid</span></button><button><i></i><span>Tight</span></button></div>",
+      "css": ".ds-level{--ground:#F3F2EE;--well:#E6E5E0;--ink:#121212;--mark:rgba(18,18,18,.52);--sec:#5E5E5B;--rule:#C6C5BE;--live:#D8431F;--gain:#207936;--c1:#1098AD;--c2:#E03131;--c3:#C2255C;--c4:#2F9E44} @media (prefers-color-scheme:dark){.ds-level{--ground:#0B0B0C;--well:#1A1A1B;--ink:#EDEDEA;--mark:rgba(237,237,234,.52);--sec:#A6A6A2;--rule:#3A3A3C;--live:#FF5A36;--gain:#5FD38A;--c1:#5AC8C8;--c2:#FF6B6B;--c3:#FF7EB6;--c4:#6BD68A}} .ds-level{display:flex;width:300px} .ds-level button{flex:1;min-height:56px;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:0 1.5px;border:0;background:transparent;color:var(--sec);font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:11px} .ds-level i{display:block;height:6px;margin-top:4px;background:var(--mark)} .ds-level i.ds-on{background:var(--ink)} .ds-level .ds-sel{color:var(--ink);font-weight:700} .ds-level .ds-sel i{height:10px;margin-top:0} .ds-level button:hover span{color:var(--ink)} .ds-level button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}",
+      "refersTo": "level-step"
+    },
+    {
+      "name": "Pulse plot",
+      "kind": "custom",
+      "description": "The signature: one line per day from Stats.dayPulse (54 buckets, 06:00 to midnight), flat where nothing happened; today heavier; weekday left, time right; hour axis under.",
+      "html": "<div class=\"ds-pulse\"><div class=\"ds-pulse-row\"><span>MON</span><svg viewBox=\"0 0 200 22\" preserveAspectRatio=\"none\"><path d=\"M0 21H118L122 1L129 1L133 21H200\" /></svg><em>35m</em></div><div class=\"ds-pulse-row\"><span>TUE</span><svg viewBox=\"0 0 200 22\" preserveAspectRatio=\"none\"><path d=\"M0 21H200\" /></svg><em>&ndash;</em></div><div class=\"ds-pulse-row ds-pulse-today\"><span>WED</span><svg viewBox=\"0 0 200 22\" preserveAspectRatio=\"none\"><path d=\"M0 21H30L33 9L37 21H140L144 1L159 1L163 12L166 21H200\" /></svg><em>1h 5m</em></div><div class=\"ds-pulse-axis\"><span>06</span><span>12</span><span>18</span><span>24</span></div></div>",
+      "css": ".ds-pulse{--ground:#F3F2EE;--well:#E6E5E0;--ink:#121212;--mark:rgba(18,18,18,.52);--sec:#5E5E5B;--rule:#C6C5BE;--live:#D8431F;--gain:#207936;--c1:#1098AD;--c2:#E03131;--c3:#C2255C;--c4:#2F9E44} @media (prefers-color-scheme:dark){.ds-pulse{--ground:#0B0B0C;--well:#1A1A1B;--ink:#EDEDEA;--mark:rgba(237,237,234,.52);--sec:#A6A6A2;--rule:#3A3A3C;--live:#FF5A36;--gain:#5FD38A;--c1:#5AC8C8;--c2:#FF6B6B;--c3:#FF7EB6;--c4:#6BD68A}} .ds-pulse{width:320px;color:var(--sec);font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:12px} .ds-pulse-row{display:flex;align-items:flex-end;gap:12px;min-height:44px} .ds-pulse-row span{width:36px} .ds-pulse-row em{width:76px;text-align:right;font-style:normal} .ds-pulse-row svg{flex:1;height:22px;overflow:visible} .ds-pulse-row path{fill:none;stroke:var(--ink);stroke-opacity:.6;stroke-width:1.5;stroke-linejoin:round;vector-effect:non-scaling-stroke} .ds-pulse-today{color:var(--ink)} .ds-pulse-today span{font-weight:700} .ds-pulse-today path{stroke-opacity:1;stroke-width:2.5} .ds-pulse-row:hover{background:color-mix(in srgb,var(--ink) 10%,transparent)} .ds-pulse-axis{display:flex;justify-content:space-between;margin:4px 88px 0 48px;font-size:11px}"
+    },
+    {
+      "name": "Line meter",
+      "kind": "custom",
+      "description": "LineMeter: a 3 pt track, filled in ink or a skill colour, the rest in the rule token with a 1 pt sliver of ground between.",
+      "html": "<div class=\"ds-meter\"><i style=\"width:62%\"></i><b></b></div>",
+      "css": ".ds-meter{--ground:#F3F2EE;--well:#E6E5E0;--ink:#121212;--mark:rgba(18,18,18,.52);--sec:#5E5E5B;--rule:#C6C5BE;--live:#D8431F;--gain:#207936;--c1:#1098AD;--c2:#E03131;--c3:#C2255C;--c4:#2F9E44} @media (prefers-color-scheme:dark){.ds-meter{--ground:#0B0B0C;--well:#1A1A1B;--ink:#EDEDEA;--mark:rgba(237,237,234,.52);--sec:#A6A6A2;--rule:#3A3A3C;--live:#FF5A36;--gain:#5FD38A;--c1:#5AC8C8;--c2:#FF6B6B;--c3:#FF7EB6;--c4:#6BD68A}} .ds-meter{display:flex;gap:1px;height:3px;width:300px} .ds-meter i{background:var(--ink)} .ds-meter b{flex:1;background:var(--rule)}",
+      "refersTo": "line-meter"
+    }
+  ],
+  "narrative": {
+    "northStar": "A record sleeve that is nothing but its data",
+    "overview": "The style is called Pulse. The header of `DesignSystem.swift` states it: a matte ground, thin lines of ink, light monospaced figures, and colour only as the small code of a skill area. The ground is matte black at night and uncoated paper by day. Ink is the opposite of the ground and does all the work: text, data lines and the one main action.\n\nThere are no cards. A page is divided by hairline rules, and a group of content is a `Panel`: padding and one rule above it. Density follows where the drummer is. At the kit there is one glance and one large target: the exercise, its clock and its tempo are the largest things, and the way onwards is the one solid button. Away from the kit the same parts sit closer: ruled logs, charts and a three-column desk on the Mac.\n\nNavigation and controls are the platform's own: tab bar or sidebar, lists, switches, menus, pickers, date pickers. Pulse lends type, colour, density and the pulse plot. It does not redraw what Apple already draws.",
+    "keyCharacteristics": [
+      "One ground, one ink, per appearance. No cards, no shadows, no gradients.",
+      "Hairline rules are the only containers.",
+      "Figures are light and monospaced. Section headings are small monospaced capitals.",
+      "Colour means a skill area. Two signals besides: live and gain.",
+      "One corner radius (4 pt). One solid button per screen.",
+      "The pulse plot is the signature: one line per day, flat where nothing happened.",
+      "Editing happens where the thing is. Nothing opens in a sheet.",
+      "iPhone, iPad and Mac share one language and get their own layouts."
+    ],
+    "rules": [
+      {
+        "name": "The Code Rule",
+        "body": "Colour appears only as the code of a skill area: a block beside a row, a strip for a routine or a session, a meter in that area's row. The only other colour is live and gain, and each has one meaning. If a new element wants a colour and is neither a skill area, live nor gain, it is ink.",
+        "section": "colors"
+      },
+      {
+        "name": "The Marks Not Text Rule",
+        "body": "A skill code never colours text, and it never appears without its symbol or name beside it. In the light appearance several codes are near 3:1 on the ground (computed from the token values), which is enough for a mark and not for words.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ground Through Ink Rule",
+        "body": "Solid ink is reserved for the main action. Its label is the ground value. Nothing else is filled with ink except data: a bar, a meter, a step.",
+        "section": "colors"
+      },
+      {
+        "name": "The Measurement Rule",
+        "body": "A number that was measured or counted is monospaced. The number a screen is about uses `Font.figure`; a line of facts uses the monospaced design of a text style. A running number inside a sans sentence (a clock in a bar, a percentage, \"form 72 · 9 days\") keeps the sans face with `.monospacedDigit()`.",
+        "section": "typography"
+      },
+      {
+        "name": "The Legend Rule",
+        "body": "A section heading is `sectionLabel()` and nothing else: no bold sans heading, no icon tile, no coloured heading. It is the only uppercase text in the app besides the weekday beside a pulse line.",
+        "section": "typography"
+      },
+      {
+        "name": "The Sticking Rule",
+        "body": "An exercise's notes are monospaced (`.body.monospaced()`, `.callout.monospaced()` in a session), so the small l of a grace note cannot be read as a capital I.",
+        "section": "typography"
+      },
+      {
+        "name": "The Rule Is The Container Rule",
+        "body": "A group of content is closed off from the one above by a hairline and nothing else. No card, no fill behind a group, no shadow, no border around it.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Clean Cut Rule",
+        "body": "Anything pinned over scrolling rows (a section heading, the pinned action) carries the ground behind it, so rows are cut at an edge and never show through.",
+        "section": "elevation"
+      },
+      {
+        "name": "The One Solid Rule",
+        "body": "One solid ink button per screen: Start practice on Today, Next in a session, Done on the summary, Practise now on an exercise, Log it in the logging row, Start on the metronome. Everything else is an outline or plain. In a session the click's Start and Stop are outlines for this reason.",
+        "section": "components"
+      },
+      {
+        "name": "The Five Steps Rule",
+        "body": "`LevelPicker` is the only rating and mood control. How the day felt uses `Mood.title` (Rough, Low, Okay, Good, Great); how an exercise went uses `Rating.title` (Rough, Shaky, Okay, Solid, Tight). There are no stars for rating, no faces and no sliders.",
+        "section": "components"
+      },
+      {
+        "name": "The In Place Rule",
+        "body": "Nothing opens in a sheet, a popover or an alert. An editor unfolds under its row. A new exercise is named at the top of its list. The exercise chooser replaces the session controls or routine editor until a choice or Cancel brings them back. Editors confirm deletion in the row. The one cover in the app is the running session on iPhone and iPad, because at the kit it should be the only thing there. On the Mac the session and its summary take the middle of the Today window. The system's own menus, pickers and date pickers are left as they are.",
+        "section": "components"
+      },
+      {
+        "name": "The Measured Peak Rule",
+        "body": "Every rise in a pulse line comes from logged practice. `Stats.dayPulse` is the only source of values; a day with no practice is a flat line and a future day gets no values. Do not smooth, animate in, or pad a line to make it look fuller.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do take every colour from `Color.tava…` or `ExerciseCategory.color`, every gap from `Metric`, and every finger-or-pointer size from `Platform`.",
+      "Do start a new group with `Panel` and a `sectionLabel()`, and a new list with `PanelList`, `TitledSection` and `.readableWidth()`.",
+      "Do show a skill area with `SkillSymbol`, or a `CodeBlock` next to the area's symbol and name.",
+      "Do set the number a screen is about with `Font.figure`, and a line of facts in the monospaced design of a text style.",
+      "Do give a screen one `.action` button and make the rest `.actionQuiet`, `.actionIcon` or `secondaryAction()`.",
+      "Do pin a phone screen's main action with `pinnedAction()` inside a bottom safe-area inset.",
+      "Do edit in place: `FieldRow` lines under the row, `ValueStepper` for a number, `LevelPicker` for how it went, a well for free text, and save on each change.",
+      "Do stack side-by-side rows at accessibility text sizes and pass `nil` for animations under Reduce Motion.",
+      "Do add `hoverRow()` or `hoverPanelRow()` to a row that can be clicked on the Mac.",
+      "Do leave navigation, lists, menus, pickers, switches and the Mac sidebar as the platform draws them."
+    ],
+    "donts": [
+      "Don't draw a card: no fill, border or shadow around a group. The rule is the only container.",
+      "Don't use colour for anything but a skill code, live or gain. No accent colour, no tinted icon tiles, no coloured headings.",
+      "Don't colour text with a skill code, or show a code without its symbol or name.",
+      "Don't round anything more than 4 pt. No capsules, no pills, no circular containers.",
+      "Don't open a sheet, a popover, an alert or a confirmation dialog. The running session on iPhone and iPad is the one cover.",
+      "Don't add a second solid button to a screen.",
+      "Don't rate with stars, faces or a slider. Stars mark favourites only. Don't show letter grades or anything that reads like a game rank.",
+      "Don't draw a `CodeStrip` of one part: it would be a bar of colour.",
+      "Don't put a peak in a pulse line that was not measured.",
+      "Don't force ink onto the Mac sidebar: the selected item's label vanishes into its highlight.",
+      "Don't fade old data into its track; shorten it, as the timing lane does.",
+      "Don't let rows show through a pinned heading or action: give it the ground.",
+      "Don't animate for decoration. Today's line grows because the session runs; a number rolls because it changed.",
+      "Don't redraw a control the platform already has."
+    ]
+  }
+}

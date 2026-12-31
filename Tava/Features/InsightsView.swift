@@ -37,7 +37,7 @@ struct InsightsView: View {
                         description: Text("Once you've practised, your time, your tempo and what helps your playing show up here."))
                     #if os(macOS)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.tavaCanvas)
+                    .background(Color.tavaGround)
                     #endif
                 } else {
                     content
@@ -59,46 +59,47 @@ struct InsightsView: View {
         let streaks = Stats.streaks(in: totals, calendar: calendar)
 
         return DashboardScrollView { wide in
-            VStack(spacing: 16) {
+            VStack(spacing: Metric.large) {
                 Picker("Period", selection: $period) {
                     ForEach(Period.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .labelsHidden()
 
-                let tiles = [
-                    StatTile(title: "Total", value: Format.duration(totalSeconds)),
-                    StatTile(title: "Per day", value: Format.duration(totalSeconds / Double(period.days))),
-                    StatTile(title: "Days practised", value: "\(totals.filter { $0.seconds > 0 }.count) of \(period.days)"),
-                    StatTile(
+                let figures = [
+                    StatFigure(title: "Total", value: Format.duration(totalSeconds)),
+                    StatFigure(title: "Per day", value: Format.duration(totalSeconds / Double(period.days))),
+                    StatFigure(title: "Days practised", value: "\(totals.filter { $0.seconds > 0 }.count) of \(period.days)"),
+                    StatFigure(
                         title: "Streak (best \(streaks.best))",
                         value: streaks.current == 1 ? "1 day" : "\(streaks.current) days"),
                 ]
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: wide ? 4 : 2), spacing: 10) {
-                    ForEach(tiles.indices, id: \.self) { tiles[$0] }
+                    ForEach(figures.indices, id: \.self) { figures[$0] }
                 }
 
-                timeCard(totals)
-                let wheel = SkillWheelCard(wheel: Coach.wheel(samples, exercises: exercises.map(\.info)))
+                timePanel(totals)
+                let wheel = SkillWheelPanel(wheel: Coach.wheel(samples, exercises: exercises.map(\.info)))
                 // Every logged day counts here: a month is too few days to compare.
-                let factors = FactorsCard(effects: Coach.factors(
+                let factors = FactorsPanel(effects: Coach.factors(
                     all,
                     days: sleep.samples(merging: PracticeStore.latestLogs(logs, calendar: calendar).map(\.sample), calendar: calendar),
                     calendar: calendar))
                 if wide {
-                    HStack(alignment: .top, spacing: 16) {
+                    HStack(alignment: .top, spacing: Metric.large) {
                         // Paired so the two columns end at about the same height.
-                        VStack(spacing: 16) {
+                        VStack(spacing: Metric.large) {
                             wheel
-                            tempoCard(all: all, from: from)
+                            tempoPanel(all: all, from: from)
                         }
                         factors
                     }
-                    categoryCard(Stats.categoryTotals(samples), total: totalSeconds)
+                    categoryPanel(Stats.categoryTotals(samples), total: totalSeconds)
                 } else {
                     wheel
                     factors
-                    tempoCard(all: all, from: from)
-                    categoryCard(Stats.categoryTotals(samples), total: totalSeconds)
+                    tempoPanel(all: all, from: from)
+                    categoryPanel(Stats.categoryTotals(samples), total: totalSeconds)
                 }
             }
         }
@@ -106,16 +107,15 @@ struct InsightsView: View {
 
     // MARK: Time
 
-    private func timeCard(_ totals: [DayTotal]) -> some View {
+    private func timePanel(_ totals: [DayTotal]) -> some View {
         let unit: Calendar.Component = period == .year ? .weekOfYear : .day
-        return Card {
-            VStack(alignment: .leading, spacing: 12) {
+        return Panel {
+            VStack(alignment: .leading, spacing: Metric.medium) {
                 Text(period == .year ? "Time per week" : "Time per day")
-                    .font(.headline)
+                    .sectionLabel()
                 Chart(totals) { day in
                     BarMark(x: .value("Day", day.day, unit: unit), y: .value("Hours", day.seconds / 3600))
-                        .foregroundStyle(.tint)
-                        .clipShape(.rect(cornerRadius: 1))
+                        .foregroundStyle(Color.tavaInk)
                 }
                 .chartYAxis {
                     AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
@@ -135,31 +135,26 @@ struct InsightsView: View {
 
     // MARK: Categories
 
-    private func categoryCard(_ categories: [CategoryTotal], total: TimeInterval) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
+    private func categoryPanel(_ categories: [CategoryTotal], total: TimeInterval) -> some View {
+        Panel {
+            VStack(alignment: .leading, spacing: Metric.medium) {
                 Text("Where the time went")
-                    .font(.headline)
+                    .sectionLabel()
                 if categories.isEmpty {
                     emptyNote("No practice in this period.")
                 } else {
                     let largest = categories.first?.seconds ?? 1
                     ForEach(categories) { item in
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: Metric.tight) {
                             HStack {
                                 Label(item.category.title, systemImage: item.category.symbol)
                                     .font(.subheadline.weight(.medium))
                                 Spacer()
                                 Text("\(Format.duration(item.seconds)) · \(Int((item.seconds / max(total, 1) * 100).rounded()))%")
                                     .font(.subheadline.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.tavaSecondary)
                             }
-                            GeometryReader { geometry in
-                                Rectangle()
-                                    .fill(item.category.color)
-                                    .frame(width: max(6, geometry.size.width * item.seconds / largest))
-                            }
-                            .frame(height: 8)
+                            LineMeter(value: item.seconds / largest, color: item.category.color)
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -170,18 +165,18 @@ struct InsightsView: View {
 
     // MARK: Tempo
 
-    private func tempoCard(all: [EntrySample], from: Date) -> some View {
+    private func tempoPanel(all: [EntrySample], from: Date) -> some View {
         let withTempo = Set(all.filter { $0.bpm != nil }.compactMap(\.exerciseID))
         let options = exercises.filter { withTempo.contains($0.id) }
         // Default to the exercise most recently practised with a tempo.
         let latest = all.last { $0.bpm != nil && $0.exerciseID != nil }?.exerciseID
         let chosen = options.first { $0.id == chosenExerciseID } ?? options.first { $0.id == latest } ?? options.first
 
-        return Card {
-            VStack(alignment: .leading, spacing: 12) {
+        return Panel {
+            VStack(alignment: .leading, spacing: Metric.medium) {
                 HStack {
                     Text("Tempo")
-                        .font(.headline)
+                        .sectionLabel()
                     Spacer()
                     if let chosen {
                         Menu {
@@ -192,7 +187,7 @@ struct InsightsView: View {
                                 ForEach(options) { Text($0.name).tag($0.id) }
                             }
                         } label: {
-                            HStack(spacing: 4) {
+                            HStack(spacing: Metric.tight) {
                                 Text(chosen.name)
                                     .lineLimit(1)
                                 Image(systemName: "chevron.up.chevron.down")
@@ -213,7 +208,7 @@ struct InsightsView: View {
                             let change = last.bpm - first.bpm
                             Text("\(first.bpm) → \(last.bpm) BPM (\(change >= 0 ? "+" : "")\(change))")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(change >= 0 ? Color.green : Color.secondary)
+                                .foregroundStyle(change >= 0 ? Color.tavaGain : Color.tavaSecondary)
                         }
                         BPMChart(series: series, target: chosen.targetBPM)
                             .frame(height: 190)
@@ -228,6 +223,6 @@ struct InsightsView: View {
     private func emptyNote(_ text: String) -> some View {
         Text(text)
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.tavaSecondary)
     }
 }

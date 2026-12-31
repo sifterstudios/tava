@@ -1,6 +1,46 @@
 import SwiftData
 import SwiftUI
 
+/// A free-practice chooser belongs to one pause. A later exercise or a resume on
+/// another device supersedes it, even if the same session is still on screen.
+struct FreePracticeChoice {
+    private let sessionID: UUID
+    private let entryID: UUID
+    private let elapsed: TimeInterval
+    private let resumeOnCancel: Bool
+
+    init?(
+        entry: PracticeEntry, in session: PracticeSession, context: ModelContext,
+        metronome: Metronome? = nil, now: Date = .now
+    ) {
+        guard session.modelContext != nil, !session.isDeleted, session.endedAt == nil,
+            PracticeStore.currentEntry(of: session) === entry, entry.plannedSeconds == nil
+        else { return nil }
+        sessionID = session.id
+        entryID = entry.id
+        resumeOnCancel = entry.isRunning
+        if resumeOnCancel { PracticeStore.pauseCurrent(in: session, context: context, now: now) }
+        elapsed = entry.accumulated
+        // Leave the click playing, but stop raising the recorded tempo while choosing.
+        if let metronome, metronome.trainer?.entryID == entryID { metronome.holdTempo() }
+    }
+
+    func isCurrent(in session: PracticeSession?) -> Bool {
+        guard let session, session.modelContext != nil, !session.isDeleted, session.endedAt == nil,
+            session.id == sessionID, let entry = PracticeStore.currentEntry(of: session)
+        else { return false }
+        return entry.id == entryID && !entry.isRunning && entry.plannedSeconds == nil && entry.accumulated == elapsed
+    }
+
+    func cancel(in session: PracticeSession?, now: Date = .now) {
+        guard resumeOnCancel, let session, isCurrent(in: session),
+            let entry = PracticeStore.currentEntry(of: session), let context = session.modelContext
+        else { return }
+        PracticeStore.resume(entry, now: now)
+        context.saveJournal()
+    }
+}
+
 /// The running practice session: pick an exercise, watch the clock, set the tempo.
 struct SessionView: View {
     @Environment(\.modelContext) private var context
@@ -10,10 +50,18 @@ struct SessionView: View {
     var isInline = false
     let onFinish: (SessionSummary) -> Void
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var verticalClass
+    @State private var isLandscapeWide = false
     @State private var isPickerPresented = false
+    @State private var freeChoice: FreePracticeChoice?
+    @State private var summary: SessionSummary?
     @State private var finishedCount = 0
 
     private var session: PracticeSession? { activeSessions.first }
+
+    /// The session as its own screen on a tablet in landscape. The Mac's desk is a column.
+    private var isWide: Bool { !isInline && sizeClass == .regular && verticalClass == .regular && isLandscapeWide }
 
     private struct SessionTempo: Equatable {
         let id: UUID
@@ -30,18 +78,19 @@ struct SessionView: View {
             if isInline { inline } else { stack }
         }
         .safeAreaInset(edge: .top) { SaveWarning() }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 900 } action: { isLandscapeWide = $0 }
         // Inline, the window's own runner keeps the routine moving.
         .modifier(RoutineRunner(session: isInline ? nil : session))
         .onAppear {
             // Keep the screen on: the phone sits on a stand while both hands are busy.
             Platform.keepScreenAwake(true)
-            if !isInline, let session, session.sortedEntries.isEmpty {
-                isPickerPresented = true
-            }
         }
         // Also covers Practise now from the Library and returning from the standalone click.
         .onChange(of: sessionTempo, initial: true) { _, tempo in
             metronome.followSessionTempo(tempo?.bpm, entryID: tempo?.id)
+        }
+        .onChange(of: freeChoice?.isCurrent(in: session)) { _, current in
+            if current == false { closeChooser() }
         }
         .onDisappear {
             Platform.keepScreenAwake(false)
@@ -52,15 +101,45 @@ struct SessionView: View {
     private var stack: some View {
         NavigationStack {
             Group {
-                if let session {
-                    sessionBody(session)
+                if let summary {
+                    // The session screen turns into its own summary. Done leaves it.
+                    SessionSummaryView(summary: summary) { dismiss() }
+                } else if let session {
+                    if session.sortedEntries.isEmpty || isPickerPresented {
+                        // Choosing happens here, in the session, with its clock still in the bar.
+                        let isFirst = session.sortedEntries.isEmpty
+                        ExercisePicker(
+                            title: isFirst ? "What are you practising?" : "What's next?",
+                            onCancel: isFirst ? nil : { cancelChoosing() }
+                        ) { exercise in
+                            start(exercise)
+                        }
+                        // A column on a tablet, not a list as wide as the screen.
+                        .frame(maxWidth: 720)
+                        .frame(maxWidth: .infinity)
+                        .background(Color.tavaGround)
+                    } else {
+                        sessionBody(session)
+                    }
                 } else {
                     ContentUnavailableView("No session running", systemImage: "music.note")
                 }
             }
+            #if os(iOS)
+            .toolbar(summary == nil ? .automatic : .hidden, for: .navigationBar)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .tavaLeading) {
-                    Button("Minimise", systemImage: "chevron.down") { dismiss() }
+                    if let session, session.sortedEntries.isEmpty {
+                        Button("Cancel", systemImage: "xmark") {
+                            // The first picker has no running exercise to minimise.
+                            guard session.modelContext != nil, !session.isDeleted, session.sortedEntries.isEmpty else { return }
+                            PracticeStore.finishSession(session, context: context)
+                            dismiss()
+                        }
+                    } else {
+                        Button("Minimise", systemImage: "chevron.down") { dismiss() }
+                    }
                 }
                 ToolbarItem(placement: .principal) {
                     if let session {
@@ -78,11 +157,6 @@ struct SessionView: View {
                 }
             }
             .inlineTitle()
-            .sheet(isPresented: $isPickerPresented) {
-                ExercisePicker { exercise in
-                    start(exercise)
-                }
-            }
         }
     }
 
@@ -93,8 +167,8 @@ struct SessionView: View {
             if let session {
                 let isFirst = session.sortedEntries.isEmpty
                 if !isFirst {
-                    // Stays up while choosing what's next: the session is still running.
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    // The clock stays visible while choosing and shows only played time.
+                    HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
                         TimelineView(.periodic(from: .now, by: 1)) { timeline in
                             Text(Format.clock(session.elapsed(at: timeline.date)))
                                 .font(.title2.weight(.semibold).monospacedDigit())
@@ -102,24 +176,22 @@ struct SessionView: View {
                         }
                         Text("this session")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                         Spacer()
                         Button("Finish session") { finishSession() }
-                            .buttonStyle(.raisedQuiet)
+                            .buttonStyle(.actionQuiet)
                             .disabled(PracticeStore.hasRemoteTimer(session))
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    Divider()
+                    .padding(.horizontal, Metric.large)
+                    .padding(.vertical, Metric.medium)
+                    Rule()
                 }
                 if isFirst || isPickerPresented {
                     ExercisePicker(
-                        isInline: true,
                         title: isFirst ? "What are you practising?" : "What's next?",
-                        onCancel: { isFirst ? finishSession() : (isPickerPresented = false) }
+                        onCancel: { isFirst ? finishSession() : cancelChoosing() }
                     ) { exercise in
                         start(exercise)
-                        isPickerPresented = false
                     }
                 } else {
                     sessionBody(session)
@@ -130,7 +202,7 @@ struct SessionView: View {
             // Practise now in Library can make the choice while this picker is offscreen.
             // Leave it open when an automatic routine simply advances to its next step.
             if let session, let current = PracticeStore.currentEntry(of: session), current.plannedSeconds == nil {
-                isPickerPresented = false
+                closeChooser()
             }
         }
     }
@@ -139,36 +211,50 @@ struct SessionView: View {
         let current = PracticeStore.currentEntry(of: session)
         let finished = session.sortedEntries.filter(\.isFinished).reversed()
         return ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: Metric.large) {
+                // One exercise alone is not a sequence: a strip of one would be a bar of colour.
+                let parts = CodeStrip.parts(for: session, now: .now)
+                if parts.count > 1 {
+                    // Only free practice changes its proportions as the clock runs.
+                    let growing = current?.isRunning == true && current?.plannedSeconds == nil && !finished.isEmpty
+                    if growing {
+                        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                            CodeStrip(parts: CodeStrip.parts(for: session, now: timeline.date))
+                        }
+                    } else {
+                        CodeStrip(parts: parts)
+                    }
+                }
                 if let current {
                     if current.plannedSeconds != nil, session.advancesAutomatically,
                         session.routineRunnerID != PracticeStore.runnerID
                     {
-                        Card {
-                            VStack(spacing: 8) {
+                        Panel {
+                            VStack(spacing: Metric.small) {
                                 Text("To control this routine here, first stop using the timer on your other device.")
                                     .font(.subheadline)
                                 Button("Run timer on this device") {
                                     PracticeStore.takeOverRoutine(session, context: context)
                                 }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(.action)
                             }
                         }
                     }
-                    CurrentEntryCard(
+                    CurrentEntryPanel(
                         entry: current,
                         stepLabel: routineStep(of: session, for: current),
                         nextName: PracticeStore.nextRoutineStep(of: session)?.exercise?.name,
                         onNext: { next(from: current, in: session) },
-                        onChoose: { isPickerPresented = true }
+                        onChoose: { isPickerPresented = true },
+                        isWide: isWide
                     )
                     .disabled(PracticeStore.hasRemoteTimer(session))
                 } else {
-                    Card {
+                    Panel {
                         VStack(spacing: 14) {
                             Image(systemName: "music.note.list")
                                 .font(.largeTitle)
-                                .foregroundStyle(.tint)
+                                .foregroundStyle(Color.tavaInk)
                             Text(prompt(for: session, hasFinished: !finished.isEmpty))
                                 .font(.title3.weight(.semibold))
                             Button {
@@ -178,31 +264,34 @@ struct SessionView: View {
                                     .font(.headline)
                                     .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                             }
-                            .buttonStyle(.raised)
+                            .buttonStyle(.action)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
+                        .padding(.vertical, Metric.medium)
                     }
                 }
 
                 if !finished.isEmpty {
-                    Card {
-                        VStack(alignment: .leading, spacing: 4) {
+                    Panel {
+                        VStack(alignment: .leading, spacing: 0) {
                             Text("Done this session")
-                                .font(.headline)
-                                .padding(.bottom, 6)
-                            ForEach(Array(finished)) { entry in
-                                EntryRow(entry: entry, now: .now, showsChevron: false)
+                                .sectionLabel()
+                                .padding(.bottom, Metric.small)
+                            let done = Array(finished)
+                            ForEach(Array(done.enumerated()), id: \.element.id) { index, entry in
+                                EntryRow(
+                                    entry: entry, now: .now, showsChevron: false,
+                                    isLast: index == done.count - 1)
                             }
                         }
                     }
                 }
             }
-            .padding(16)
-            .frame(maxWidth: 640)
+            .padding(Metric.large)
+            .frame(maxWidth: isWide ? 1100 : 640)
             .frame(maxWidth: .infinity)
         }
-        .background(Color.tavaCanvas)
+        .background(Color.tavaGround)
     }
 
     /// "Step 2 of 5" while the current entry is one of the routine's planned steps.
@@ -227,29 +316,81 @@ struct SessionView: View {
             PracticeStore.advanceRoutine(session, context: context)
             finishedCount += 1
         } else {
+            guard let choice = FreePracticeChoice(
+                entry: entry, in: session, context: context, metronome: metronome)
+            else { return }
+            freeChoice = choice
             isPickerPresented = true
         }
     }
 
+    private func closeChooser() {
+        isPickerPresented = false
+        freeChoice = nil
+    }
+
+    private func cancelChoosing() {
+        freeChoice?.cancel(in: session)
+        closeChooser()
+    }
+
     private func start(_ exercise: Exercise) {
-        guard let session else { return }
+        defer { closeChooser() }
+        guard let session, session.modelContext != nil, !session.isDeleted, session.endedAt == nil,
+            isPickerPresented || session.sortedEntries.isEmpty, freeChoice?.isCurrent(in: session) != false,
+            exercise.modelContext != nil, !exercise.isDeleted, !exercise.isArchived
+        else { return }
         metronome.updateTrainer()
         PracticeStore.startEntry(for: exercise, in: session, context: context)
         finishedCount += 1
     }
 
     private func finishSession() {
+        guard freeChoice?.isCurrent(in: session) != false else {
+            closeChooser()
+            return
+        }
+        closeChooser()
         metronome.stop()
         if let session {
             if PracticeStore.finishSession(session, context: context) {
-                onFinish(SessionSummary(session: session))
+                let finished = SessionSummary(session: session)
+                // In a window the desk shows the summary; on its own screen the session does.
+                if isInline {
+                    onFinish(finished)
+                } else {
+                    Platform.keepScreenAwake(false)
+                    summary = finished
+                }
+                return
             }
         }
         if !isInline { dismiss() }
     }
 }
 
-private struct CurrentEntryCard: View {
+extension CodeStrip {
+    /// Entries keep the categories and planned times they started with. Only upcoming
+    /// steps come from the editable routine, in the order captured when it began.
+    static func parts(for session: PracticeSession, now: Date) -> [Part] {
+        var parts = session.sortedEntries.enumerated().map { index, entry in
+            Part(id: index, category: entry.category, weight: entry.plannedSeconds ?? entry.elapsed(at: now))
+        }
+        guard PracticeStore.currentEntry(of: session)?.plannedSeconds != nil,
+            let ids = session.orderedStepIDs, ids.indices.contains(session.routinePosition),
+            let routine = session.routine
+        else { return parts }
+
+        let steps = Dictionary(routine.sortedSteps.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for id in ids.dropFirst(session.routinePosition + 1) {
+            guard let step = steps[id], let exercise = step.exercise else { continue }
+            parts.append(Part(id: parts.count, category: exercise.category, weight: Double(step.minutes) * 60, isAhead: true))
+        }
+        return parts
+    }
+}
+
+private struct CurrentEntryPanel: View {
     #if os(macOS)
     @Environment(AppModel.self) private var app
     #endif
@@ -257,51 +398,73 @@ private struct CurrentEntryCard: View {
     @Environment(Metronome.self) private var metronome
     @AppStorage("trainer.step") private var step = 5
     @AppStorage("trainer.bars") private var bars = 4
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Bindable var entry: PracticeEntry
     let stepLabel: String?
     let nextName: String?
     let onNext: () -> Void
     let onChoose: () -> Void
+    /// Two columns, where the screen is wide enough for both.
+    var isWide = false
 
     var body: some View {
-        VStack(spacing: 16) {
-            Card {
-                VStack(spacing: 10) {
-                    Label(entry.category.title, systemImage: entry.category.symbol)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(entry.category.color)
+        // Keep Listen mounted while a tablet rotates. Replacing its view ends a take.
+        let layout = isWide
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: Metric.section))
+            : AnyLayout(VStackLayout(spacing: Metric.large))
+        layout {
+            clock
+            Panel(ruled: !isWide) { tempo }
+        }
+    }
+
+    private var clock: some View {
+        VStack(spacing: Metric.large) {
+            Panel(ruled: false) {
+                VStack(alignment: .leading, spacing: Metric.medium) {
+                    // What is being played: its name, then its skill area, then the clock.
                     Text(entry.exerciseName)
-                        .font(.title2.weight(.bold))
-                        .multilineTextAlignment(.center)
+                        .font(.title.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: Metric.small) {
+                        CodeBlock(color: entry.category.color)
+                        Label(entry.category.title, systemImage: entry.category.symbol)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.tavaSecondary)
+                    }
                     // The sticking, or whatever else the drummer wrote down to have at the kit.
                     if let notes = entry.exercise?.notes, !notes.isEmpty {
                         Text(notes)
                             .font(.callout.monospaced())
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
+                            .foregroundStyle(Color.tavaSecondary)
                             .lineLimit(3)
                     }
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                        Text(Format.clock(entry.elapsed(at: timeline.date)))
-                            .font(.system(size: 64, weight: .bold, design: .default))
-                            .monospacedDigit()
-                            .minimumScaleFactor(0.6)
-                            .lineLimit(1)
-                            .opacity(entry.isRunning ? 1 : 0.45)
-                            .accessibilityLabel("Exercise time \(Format.duration(entry.elapsed(at: timeline.date)))")
-                        if let planned = entry.plannedSeconds, let stepLabel {
-                            let elapsed = entry.elapsed(at: timeline.date)
-                            VStack(spacing: 6) {
-                                ProgressView(value: min(elapsed, planned), total: planned)
-                                Text("\(stepLabel) · \(Format.clock(max(0, planned - elapsed))) left of \(Format.duration(planned))")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                        // One column, so the clock stays on the left edge when a routine adds its meter.
+                        VStack(alignment: .leading, spacing: Metric.medium) {
+                            Text(Format.clock(entry.elapsed(at: timeline.date)))
+                                .font(.figure(84))
+                                .minimumScaleFactor(0.6)
+                                .lineLimit(1)
+                                .opacity(entry.isRunning ? 1 : 0.55)
+                                .accessibilityLabel("Exercise time \(Format.duration(entry.elapsed(at: timeline.date)))")
+                            if let planned = entry.plannedSeconds, let stepLabel {
+                                let elapsed = entry.elapsed(at: timeline.date)
+                                VStack(alignment: .leading, spacing: Metric.small) {
+                                    LineMeter(value: elapsed / planned, color: entry.category.color)
+                                    Text("\(stepLabel) · \(Format.clock(max(0, planned - elapsed))) left of \(Format.duration(planned))")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(Color.tavaSecondary)
+                                }
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("\(stepLabel), \(Format.duration(max(0, planned - elapsed))) left")
                             }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("\(stepLabel), \(Format.duration(max(0, planned - elapsed))) left")
                         }
                     }
-                    HStack(spacing: 12) {
+                    let controls = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(spacing: Metric.medium))
+                        : AnyLayout(HStackLayout(spacing: Metric.medium))
+                    controls {
                         Button {
                             if entry.isRunning, let session = entry.session {
                                 PracticeStore.pauseCurrent(in: session, context: context)
@@ -313,47 +476,31 @@ private struct CurrentEntryCard: View {
                         } label: {
                             Label(entry.isRunning ? "Pause" : "Resume", systemImage: entry.isRunning ? "pause.fill" : "play.fill")
                                 .font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: Platform.height(36))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
+                                .frame(minHeight: Platform.height(40))
                         }
-                        .buttonStyle(.raisedQuiet)
+                        .buttonStyle(.actionQuiet)
 
                         Button(action: onNext) {
-                            Label("Next", systemImage: "forward.fill")
+                            // Sticks in hand: the way onwards is the largest target on the screen.
+                            Label(nextName.map { "Next: \($0)" } ?? "Next", systemImage: "forward.fill")
                                 .font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: Platform.height(36))
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                                .frame(maxWidth: .infinity, minHeight: Platform.height(40))
                         }
-                        .buttonStyle(.raised)
+                        .buttonStyle(.action)
                     }
                     if entry.plannedSeconds != nil {
-                        HStack {
-                            if let nextName {
-                                Text("Next: \(nextName)")
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Button("Choose another", action: onChoose)
-                        }
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        Button("Choose another exercise", action: onChoose)
+                            .secondaryAction()
+                            .font(.footnote.weight(.semibold))
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
-                }
-                .frame(maxWidth: .infinity)
-            }
-
-            Card {
-                tempo
-            }
-
-            Card {
-                VStack(spacing: 6) {
-                    Text("How is it going?")
-                        .font(.headline)
-                    RatingPicker(rating: $entry.rating)
                 }
                 .frame(maxWidth: .infinity)
             }
         }
-        .onChange(of: entry.rating) { context.saveJournal() }
     }
 
     @ViewBuilder
@@ -362,12 +509,12 @@ private struct CurrentEntryCard: View {
             VStack(spacing: 14) {
                 HStack {
                     Text("Tempo")
-                        .font(.headline)
+                        .sectionLabel()
                     Spacer()
                     if let target = entry.exercise?.targetBPM {
-                        Text("Target \(target)")
-                            .font(.subheadline)
-                            .foregroundStyle(bpm >= target ? Color.green : Color.secondary)
+                        Label("Target \(target)", systemImage: bpm >= target ? "checkmark" : "flag")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(bpm >= target ? Color.tavaGain : Color.tavaSecondary)
                     }
                     Menu {
                         Picker("Clicks per beat", selection: Binding(
@@ -395,7 +542,7 @@ private struct CurrentEntryCard: View {
                 #else
                 BeatDots()
                 #endif
-                HStack(spacing: 12) {
+                HStack(spacing: Metric.medium) {
                     Button {
                         if let tapped = metronome.tapTempo() {
                             entry.bpm = tapped
@@ -405,7 +552,7 @@ private struct CurrentEntryCard: View {
                         Label("Tap", systemImage: "hand.tap")
                             .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                     }
-                    .buttonStyle(.raisedQuiet)
+                    .buttonStyle(.actionQuiet)
 
                     Button {
                         if !metronome.isPlaying { metronome.setBPM(bpm) }
@@ -417,12 +564,13 @@ private struct CurrentEntryCard: View {
                         )
                         .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                     }
-                    .buttonStyle(.raised(tint: .tavaViolet))
+                    // Next is the one solid action in a session; the click is an outline.
+                    .buttonStyle(.actionQuiet)
                 }
                 .font(.subheadline.weight(.semibold))
                 trainerRow(bpm: bpm)
                 if Listener.isAvailable {
-                    Divider()
+                    Rule()
                     ListenPanel(entry: entry)
                 }
             }
@@ -436,13 +584,13 @@ private struct CurrentEntryCard: View {
                     if let target = entry.exercise?.targetBPM {
                         Text("Target \(target) BPM")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.tavaSecondary)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.tavaViolet)
+            .foregroundStyle(Color.tavaInk)
         }
     }
 
@@ -452,7 +600,7 @@ private struct CurrentEntryCard: View {
         if let trainer = metronome.trainer {
             HStack {
                 Label("Speeding up to \(trainer.target) (+\(trainer.step) BPM)", systemImage: "chart.line.uptrend.xyaxis")
-                    .foregroundStyle(Color.tavaViolet)
+                    .foregroundStyle(Color.tavaInk)
                 Spacer()
                 Button("Stay here") { metronome.holdTempo() }
             }
@@ -468,7 +616,7 @@ private struct CurrentEntryCard: View {
                     .frame(maxWidth: .infinity, minHeight: 28)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.tavaViolet)
+            .foregroundStyle(Color.tavaInk)
         }
     }
 

@@ -13,15 +13,18 @@ I sit down at the kit with the phone on a stand. I want to start in one tap, say
 working on, and not touch the phone again until I change exercise.
 
 - From Today, "Start practice" opens the session and asks what I'm practising.
+  On iPhone and iPad I can cancel before picking anything without leaving an empty session.
 - Picking an exercise starts its clock. The tempo starts from the last one I used for that
   exercise. If I have never logged one, I can add a tempo when I am ready (S12).
 - I can change the tempo with plus and minus, by holding either, or by tapping the beat.
 - "Start click" plays a metronome at that tempo. It keeps playing with the screen locked and
   mixes with music from another app.
-- "Next" lets me pick the next exercise. The one I was on is saved with its time and tempo.
+- In free practice, "Next" pauses the exercise while I choose. The click can keep playing,
+  but the trainer holds the tempo I reached. "Cancel" resumes only a clock that was running.
+  Choosing another exercise or finishing saves the time I played, excluding the gap.
 - The screen stays on during a session.
-- If I leave the session screen, or the app is closed, the clock keeps counting. A bar above
-  the tab bar shows what is running and takes me back.
+- If I leave the session screen or close the app, a running clock keeps counting and a
+  paused one stays paused. The session bar shows the state and takes me back.
 - "Finish" ends the session. Anything under five seconds is dropped as a mistake.
 
 ## S2. Check in on the day in a few seconds
@@ -29,11 +32,11 @@ working on, and not touch the phone again until I change exercise.
 I don't want to write a diary. I want one tap for how I felt and to have the weather and my
 sleep filled in for me, so I can later see whether any of it makes a difference (S17).
 
-- Today shows five faces, from Rough to Great. One tap saves it; tapping the same face again
-  clears it.
+- Today shows five steps from Rough to Great on one bar. One tap saves my mood. Tapping
+  the same step again clears it.
 - The weather is one tap from a menu. "Use current weather" asks for my location once and,
   from then on, fills in the weather by itself when I open the app.
-- If location is off or the weather can't be fetched, the card says so and I can still pick
+- If location is off or the weather can't be fetched, the check-in says so and I can still pick
   it by hand.
 - A line of text is optional.
 - I can fill in or change the check-in for an earlier day from the Journal.
@@ -62,8 +65,9 @@ After a few weeks I want to see where my time went and whether my tempos are goi
 
 - The Journal lists every day with practice or a check-in, newest first, with the month's
   total.
-- I can add practice I did away from the phone, and change the time, tempo, rating and note
-  of any entry, or delete it.
+- I can add practice I did away from the phone on the day it happened.
+- A finished entry opens under its own row. Changes to the time, tempo, rating and note
+  save immediately. I can also delete the entry there.
 
 ## S6. My data is mine
 
@@ -77,7 +81,7 @@ After a few weeks I want to see where my time went and whether my tempos are goi
   headphone-button shortcut? (assumption: on-screen buttons are enough)
 - Are five moods the right grain, or would three be quicker? (assumption: five)
 - Is "form" a number a drummer trusts? It mixes ratings, tempo and timing. (assumption: yes,
-  as long as the card says what it is made of)
+  as long as Insights says what it is made of)
 - Is an even spread over the eight areas what a drummer means by all-round? A jazz player and
   a metal player would weigh them differently. (assumption: even, for now)
 
@@ -95,7 +99,7 @@ about the clock.
   when the change was due.
 - With "Move on automatically" off, nothing changes until I press Next, which goes straight
   to the next step.
-- I can leave the plan at any point with "Choose another". That exercise is timed freely.
+- I can leave the plan at any point with "Choose another exercise". That exercise is timed freely.
 - After the last step the clock stops and the session says the routine is complete.
 - Deleting a routine keeps the practice already logged. Deleting an exercise removes it from
   routines.
@@ -125,6 +129,7 @@ about the clock.
   and tempo.
 - A tempo above my previous best for that exercise is marked with how much it went up, and
   the summary says how many new bests there were.
+- I can rate each exercise on a five-step bar. "Done" closes the summary.
 - A session with nothing worth keeping shows no summary.
 
 ## S12. Open Tava for the first time
@@ -138,21 +143,23 @@ about the clock.
 
 ## S13. Come back tomorrow
 
-- Today opens on my streak: the number of days in a row, and my best if this is not it.
-- Under it is this week, one square per day. A square fills with the share of my daily goal
-  I reached and shows a check when I reached it. Today is outlined. Days to come are dimmed.
+- The week on Today shows my streak in days and my best if this is not it. It follows
+  suggestions and routines on iPhone and iPad and leads the left column on the Mac.
+- The plot below the streak has one line per day. Peaks show when I practised. The duration sits
+  beside the line with a check when I reached my goal. Today's line is heavier and days
+  to come are dimmed.
 - If I have not practised today the streak still stands and the screen says to practise
   today to keep it going.
-- Tapping a day opens that day in the journal.
-- The look: corners are almost square, buttons sit on a shadow and sink when pressed, lists
-  are flat sheets. System bars and system controls keep their own shape.
+- I can open today or a past day from its line. Future days cannot be opened.
+- The main action is solid ink. Hairlines separate groups, and system bars and controls
+  keep their own shape.
 
 ## S14. Use Tava on an iPad
 
 - On an iPad the four sections are in a sidebar I can hide. In a narrow split view the app
   falls back to the iPhone layout.
-- Today puts the streak, the goal and the start button on the left and the day's check-in
-  and what I practised on the right.
+- In wide Today the start button, suggestions, routines and week are on the left.
+  The day's check-in and what I practised are on the right.
 - In wide Insights the four numbers sit in one row. The wheel and tempo are on the left,
   factors on the right, and "Where the time went" spans both columns below them.
 - Lists, the session and the metronome keep a readable width instead of stretching.
@@ -174,10 +181,10 @@ about the clock.
   click (Shift-Command-K). Command-1 to Command-4 switch sections. Settings open with
   Command-comma.
 - In another section a bar along the bottom shows the running session and leads back to it.
-- A past day clicked in Today's week strip covers the desk, with a button back to Today.
+- A past day clicked in Today's pulse plot covers the desk, with a button back to Today.
   A running session keeps going underneath and shows in the bar along the bottom.
-- The sidebar, Settings and the editor sheets look like the Mac's own: a rounded sidebar
-  selection, grouped forms sized to what they hold. Rows and buttons answer the pointer.
+- The sidebar is the Mac's own, and Settings is a window with its fields in two columns.
+  Nothing is edited in a sheet. Rows and buttons answer the pointer.
 - The welcome screen is one column in the middle of the window.
 - There is no Lock Screen timer, widget or haptics on the Mac.
 
@@ -191,7 +198,7 @@ I want to know what I am strong at and what I keep avoiding, without doing the s
 - "Better" comes from my ratings, my timing where Tava has listened, and how close my tempo
   is to the targets I set. An area I practise but never rate sits in the middle.
 - Under the wheel it names my strongest area and up to three thin ones.
-- With under an hour of practice in the period the card says so instead of drawing a wheel.
+- With under an hour of practice in the period Insights says so instead of drawing a wheel.
 - VoiceOver reads each area with its level out of 100.
 
 ## S17. Know what helps
@@ -200,14 +207,14 @@ I want to know what I am strong at and what I keep avoiding, without doing the s
   let Tava read sleep from Health; it then fills in every night by itself, also for the last
   three months. Without Health data I can pick the hours by hand, on any device.
 - Tava asks for nothing in Health but sleep, and only when I choose "Read from Health". If
-  Health cannot be read the card says so, which is not the same as Health holding no sleep.
+  Health cannot be read the check-in says so, which is not the same as Health holding no sleep.
 - Sleep stays on the device it was read or entered on. It is not part of the journal that
   syncs through iCloud and is left out of device backups, because health data may not be
   stored in iCloud. So the Mac only knows the nights I enter there. The export includes it.
 - Insights has one list, "What affects your playing": sleep, mood, time of day, days off and
   weather. Each compares my form on the days of one kind with the others.
 - Form is 0 to 100 for a day: my ratings, my timing, and my tempo against my own earlier
-  best. The card says so.
+  best. Insights explains how it is calculated.
 - A line says "You play best …" only when both sides have at least four days and differ by
   six points or more. Otherwise it says there is no clear difference, or that it needs more
   days, or what to turn on.
@@ -272,3 +279,58 @@ Not yet known, and only a drummer at a kit can tell:
 - whether a click leaking from the headphones is heard as hits;
 - how accurate ahead and behind are, since they rest on the delays the phone reports.
 - whether a wireless speaker is taken for headphones: the phone cannot tell them apart.
+
+## S21. One look, everywhere
+
+Tava has one style, called Pulse, on iPhone, iPad and Mac. `DESIGN.md` describes it and
+`Tava/Support/DesignSystem.swift` holds every colour, measure and shared component.
+
+- The ground is matte black in dark mode and paper in light mode. Text, data lines and the
+  main action are ink. There are no cards, fills or shadows: hairline rules divide a page.
+- Figures (the clock, a tempo, the streak, times) are light and monospaced. Section headings
+  are small monospaced capitals.
+- Colour appears only as the code of a skill area: a small block beside a row, a strip for a
+  routine, a series in a chart. A switch that is on is red-orange, and a new best or a
+  target reached is green. Nothing else is coloured.
+- Today shows the week as a pulse plot: one line per day that rises where I practised, with
+  the weekday on the left and the time on the right. Today's line is heavier, a day that
+  reached the goal is ticked, and I can open a past day from its line.
+- On iPhone "Start practice" stays above the tab bar. In a session the exercise, its clock
+  and its tempo are the largest things on the screen, and Next is the widest button.
+- How the day felt is five steps on one bar, from rough to great, and shows in the Journal
+  as a signal strength. There are no emoji faces.
+- A routine shows as a strip of skill codes, each as wide as its minutes. A session shows
+  the same strip for what has been played and, in a routine, an outline for what is left.
+- Navigation and controls are Apple's own: tab bar or sidebar, lists, switches,
+  menus, steppers. Both appearances, larger text, VoiceOver and Reduce Motion keep working.
+
+## S22. Everything happens where it is
+
+Nothing in Tava opens in a sheet. The one screen that covers the app is the running
+session on iPhone and iPad, because at the kit it should be the only thing there.
+
+- Tapping a finished practice entry opens it under its own row: time, tempo, how it went and
+  a note, with Delete and Done. Each change is saved as I make it. One entry is open at a
+  time. This works the same on Today, on a day in the Journal and in an exercise's history.
+- "Add practice" on a day unfolds a row there: exercise, when, how long, tempo, how it went.
+  "Log it" adds it and "Cancel" folds the row away.
+- The Journal has a date control. Picking a date opens that day, also a day with nothing in
+  it yet, so I can check in or add practice for any past date. The arrow opens the selected
+  date again. The plus button opens today with "Add practice" already unfolded.
+- Choosing an exercise happens in the session itself. One field searches my library and
+  names a new exercise: when I type a name nothing has, I pick its skill area and add it,
+  and it starts. There is no separate form for a new exercise.
+- In the Library, "New exercise" puts a name field at the top of the list. An exercise's
+  name, skill area, target tempo and notes are edited on its own screen after "Edit".
+- The exercise list takes the routine editor's place while I add a step. Picking an
+  exercise or pressing Cancel brings the editor back.
+- On an exercise or routine screen I can confirm or cancel deletion in place.
+- When I finish, the session screen turns into its summary: the time, each exercise with
+  its tempo, timing and any new best. "Done" leaves it. On the Mac the summary takes the
+  session's place in the window.
+- How an exercise went is asked in the summary, not while I play, on the same five-step bar
+  as how the day felt: rough, shaky, okay, solid, tight. I can also set it later in the
+  entry. Stars mark favourites only.
+- On iPhone and iPad, Settings and the metronome are screens I go into and back out of.
+- On iPhone and iPad, Today starts with what to practise next and my routines; the week
+  and the check-in follow. "Start practice" stays pinned above the tab bar on iPhone.

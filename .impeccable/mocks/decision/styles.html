@@ -1,0 +1,161 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:Inter,var(--font-sans),sans-serif;color:var(--foreground)}
+h2{font-size:17px;font-weight:700;margin:28px 0 4px}
+h2:first-child{margin-top:0}
+.note{font-size:13px;color:var(--muted-foreground,#777);margin-bottom:12px}
+.row{display:flex;gap:16px;flex-wrap:wrap}
+.ph{width:300px;height:540px;border-radius:38px;overflow:hidden;position:relative;border:1px solid var(--border);flex:none;font-size:13px}
+.pad{padding:40px 18px 0}
+.tab{position:absolute;left:14px;right:14px;bottom:14px;height:54px;border-radius:27px;display:flex;justify-content:space-around;align-items:center;font-size:10px;font-weight:600}
+.tab span{opacity:.55}.tab .on{opacity:1}
+.cap{font-size:11px;margin-top:6px;color:var(--muted-foreground,#777);width:300px}
+
+/* ---------- 1 Show bill ---------- */
+.sb{background:#F3EFE6;color:#15130F}
+.sb.dk{background:#12110E;color:#EFE9DC}
+.sb .c{font-family:"Barlow Condensed";font-weight:800;line-height:.86;letter-spacing:-.01em;text-transform:uppercase}
+.sb .rule{border-top:2px solid currentColor;margin:10px 0 8px}
+.sb .hair{border-top:1px solid color-mix(in srgb,currentColor 22%,transparent)}
+.sb .lab{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.sb .sub{opacity:.62}
+.sb .red{color:#E2401C}.sb .blue{color:#2548C8}.sb.dk .blue{color:#7F9BFF}.sb.dk .red{color:#FF5A33}
+.sb .btn{background:#E2401C;color:#fff;font-family:"Barlow Condensed";font-weight:800;font-size:26px;text-transform:uppercase;text-align:center;padding:12px 0 10px;letter-spacing:.02em}
+.sb.dk .btn{background:#FF5A33;color:#12110E}
+.sb .ghost{border:2px solid currentColor;font-family:"Barlow Condensed";font-weight:800;font-size:22px;text-transform:uppercase;text-align:center;padding:8px 0 6px}
+.sb .tab{background:color-mix(in srgb,currentColor 9%,transparent)}
+.sb .wk{display:flex;gap:4px;margin-top:8px}
+.sb .wk i{flex:1;height:26px;border:2px solid currentColor;display:block}
+.sb .wk i.f{background:currentColor}.sb .wk i.n{border-color:#E2401C;background:linear-gradient(to top,#E2401C 85%,transparent 85%)}.sb .wk i.e{opacity:.25}
+.sb .li{display:flex;justify-content:space-between;align-items:baseline;padding:7px 0}
+
+/* ---------- 2 Method book ---------- */
+.mb{background:#FBFAF6;color:#1A1A18}
+.mb .s{font-family:"Source Serif 4",serif}
+.mb .rule{border-top:1px solid #1A1A18;margin:10px 0}
+.mb .hair{border-top:1px solid #1a1a1822}
+.mb .red{color:#B3261E}
+.mb .sub{color:#6b6a64}
+.mb .no{font-family:"Source Serif 4",serif;font-weight:600;width:26px;flex:none}
+.mb .st{font-family:ui-monospace,Menlo,monospace;font-size:11px;letter-spacing:.12em;color:#6b6a64}
+.mb .btn{background:#B3261E;color:#fff;border-radius:10px;text-align:center;padding:12px 0;font-weight:600;font-size:15px}
+.mb .ghost{border:1px solid #1A1A18;border-radius:10px;text-align:center;padding:11px 0;font-weight:600;font-size:15px}
+.mb .tab{background:#1a1a180f}
+.mb .wk{display:flex;gap:10px;margin-top:10px}
+.mb .wk b{flex:1;text-align:center;font-weight:500;font-size:10px;color:#6b6a64}
+.mb .wk b i{display:block;width:14px;height:14px;border-radius:50%;border:1px solid #1A1A18;margin:5px auto 0}
+.mb .wk b i.f{background:#1A1A18}.mb .wk b i.n{border-color:#B3261E;background:#B3261E}.mb .wk b.e{opacity:.35}
+.mb .li{display:flex;align-items:baseline;padding:9px 0}
+
+/* ---------- 3 Apple standard ---------- */
+.ap{background:#F2F2F7;color:#000}
+.ap .card{background:#fff;border-radius:18px;padding:14px;margin-bottom:12px}
+.ap .sub{color:#8a8a8e}
+.ap .tint{color:#0A7C82}
+.ap .big{font-weight:700;font-size:34px;letter-spacing:-.02em}
+.ap .btn{background:#0A7C82;color:#fff;border-radius:14px;text-align:center;padding:13px 0;font-weight:600;font-size:16px}
+.ap .ghost{background:#7878801f;border-radius:14px;text-align:center;padding:13px 0;font-weight:600;font-size:16px}
+.ap .tab{background:#ffffffcc;border:1px solid #0000000f}
+.ap .wk{display:flex;gap:6px;margin-top:10px}
+.ap .wk b{flex:1;text-align:center;font-weight:500;font-size:10px;color:#8a8a8e}
+.ap .wk b i{display:block;height:30px;border-radius:8px;background:#7878801f;margin-top:5px}
+.ap .wk b i.f{background:#0A7C82}.ap .wk b i.n{background:linear-gradient(to top,#0A7C82 85%,#7878801f 85%)}
+.ap .li{display:flex;align-items:center;gap:10px;padding:9px 0}
+.ap .ic{width:30px;height:30px;border-radius:8px;flex:none}
+</style></head><body>
+
+<h2>1. Show bill</h2>
+<div class="note">Heavy compressed numbers and titles, two inks on one stock, ruled rows instead of cards. Shown light and dark.</div>
+<div class="row">
+<div><div class="ph sb"><div class="pad">
+  <div class="lab sub">Thursday 31 December</div>
+  <div style="display:flex;align-items:flex-end;gap:10px;margin-top:6px">
+    <div class="c" style="font-size:104px">8</div>
+    <div style="padding-bottom:12px"><div class="c" style="font-size:30px">Day streak</div><div class="sub">Best 16</div></div>
+  </div>
+  <div class="wk"><i class="f"></i><i class="f"></i><i class="f"></i><i class="n"></i><i class="e"></i><i class="e"></i><i class="e"></i></div>
+  <div class="rule"></div>
+  <div style="display:flex;justify-content:space-between;align-items:baseline"><div class="c" style="font-size:44px">51 min</div><div class="sub">of 1 h today</div></div>
+  <div class="rule"></div>
+  <div class="lab red">Up next</div>
+  <div class="c" style="font-size:54px;margin-top:4px">Sight-reading</div>
+  <div class="sub" style="margin:2px 0 6px">No reading in four weeks</div>
+  <div class="btn" style="margin-top:6px">Start practice</div>
+</div><div class="tab"><span class="on">Today</span><span>Journal</span><span>Library</span><span>Insights</span></div></div><div class="cap">Today</div></div>
+
+<div><div class="ph sb dk"><div class="pad">
+  <div style="display:flex;justify-content:space-between"><div class="lab sub">Session 12:40</div><div class="lab">Finish</div></div>
+  <div class="lab red" style="margin-top:18px">Rudiments · now</div>
+  <div class="c" style="font-size:70px;margin-top:4px">Para&shy;diddle</div>
+  <div class="sub" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;letter-spacing:.14em;margin-top:6px">R L R R &nbsp; L R L L</div>
+  <div class="c" style="font-size:120px;margin-top:10px">04:07</div>
+  <div class="rule"></div>
+  <div style="display:flex;justify-content:space-between;align-items:flex-end">
+    <div><div class="lab blue">Tempo · target 160</div><div class="c blue" style="font-size:84px">164</div></div>
+    <div style="display:flex;gap:8px;padding-bottom:10px"><div class="ghost" style="width:52px">−</div><div class="ghost" style="width:52px">+</div></div>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:12px"><div class="ghost" style="flex:1">Pause</div><div class="btn" style="flex:2;font-size:22px;padding:10px 0 8px">Next · Shuffle</div></div>
+</div></div><div class="cap">Session, dark</div></div>
+</div>
+
+<h2>2. Method book</h2>
+<div class="note">Serif titles, paper and ink with one red, numbered studies with the sticking as a line of notation.</div>
+<div class="row">
+<div><div class="ph mb"><div class="pad">
+  <div class="s" style="font-size:30px;font-weight:700">Today</div>
+  <div class="sub">Thursday 31 December</div>
+  <div class="rule"></div>
+  <div style="display:flex;justify-content:space-between;align-items:baseline"><div><span class="s" style="font-size:40px;font-weight:700">8</span> <span class="s" style="font-size:16px">day streak</span></div><div class="sub">Best 16</div></div>
+  <div class="wk"><b>M<i class="f"></i></b><b>T<i class="f"></i></b><b>W<i class="f"></i></b><b>T<i class="n"></i></b><b class="e">F<i></i></b><b class="e">S<i></i></b><b class="e">S<i></i></b></div>
+  <div class="rule"></div>
+  <div style="display:flex;justify-content:space-between;align-items:baseline"><div><span class="s" style="font-size:26px;font-weight:700">51 min</span> <span class="sub">of 1 h</span></div><div class="red" style="font-weight:600">85 %</div></div>
+  <div class="rule"></div>
+  <div class="s" style="font-size:17px;font-weight:600;margin-bottom:2px">Practise next</div>
+  <div class="li"><div class="no">3</div><div><div class="s" style="font-size:16px;font-weight:600">Paradiddle</div><div class="st">R L R R &nbsp; L R L L</div></div></div>
+  <div class="btn" style="margin-top:8px">Start practice</div>
+</div><div class="tab"><span class="on">Today</span><span>Journal</span><span>Library</span><span>Insights</span></div></div><div class="cap">Today</div></div>
+
+<div><div class="ph mb"><div class="pad">
+  <div style="display:flex;justify-content:space-between"><div class="sub">Session 12:40</div><div style="font-weight:600" class="red">Finish</div></div>
+  <div class="sub" style="margin-top:20px">Study no. 3 · Rudiments</div>
+  <div class="s" style="font-size:38px;font-weight:700;line-height:1.05">Paradiddle</div>
+  <div style="border-top:1px solid #1A1A18;border-bottom:1px solid #1A1A18;padding:10px 0;margin-top:12px;font-family:ui-monospace,Menlo,monospace;font-size:15px;letter-spacing:.2em"><span class="red">R</span> L R R &nbsp; <span class="red">L</span> R L L</div>
+  <div class="s" style="font-size:76px;font-weight:700;text-align:center;margin-top:16px;letter-spacing:-.02em">04:07</div>
+  <div class="rule"></div>
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <div><div class="sub">Tempo, target 160</div><div class="s" style="font-size:44px;font-weight:700">164 <span style="font-size:15px;font-weight:400">BPM</span></div></div>
+    <div style="display:flex;gap:8px"><div class="ghost" style="width:46px">−</div><div class="ghost" style="width:46px">+</div></div>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:22px"><div class="ghost" style="flex:1">Pause</div><div class="btn" style="flex:2">Next: Shuffle</div></div>
+</div></div><div class="cap">Session</div></div>
+</div>
+
+<h2>3. Apple standard</h2>
+<div class="note">System type, grouped cards on the system grey, one tint. What Fitness and Health look like.</div>
+<div class="row">
+<div><div class="ph ap"><div class="pad" style="padding-left:14px;padding-right:14px">
+  <div class="big" style="margin-bottom:10px">Today</div>
+  <div class="card"><div style="display:flex;align-items:baseline;gap:8px"><div class="big">8</div><div style="font-weight:600">day streak</div><div class="sub" style="margin-left:auto">Best 16</div></div>
+  <div class="wk"><b>M<i class="f"></i></b><b>T<i class="f"></i></b><b>W<i class="f"></i></b><b>T<i class="n"></i></b><b>F<i></i></b><b>S<i></i></b><b>S<i></i></b></div></div>
+  <div class="card"><div style="display:flex;align-items:baseline;gap:6px"><div style="font-weight:700;font-size:24px">51 min</div><div class="sub">of 1 h today</div></div>
+  <div style="height:8px;border-radius:4px;background:#7878801f;margin:10px 0 12px"><div style="width:85%;height:8px;border-radius:4px;background:#0A7C82"></div></div><div class="btn">Start practice</div></div>
+  <div class="card"><div style="font-weight:600;font-size:15px">Practise next</div>
+  <div class="li"><div class="ic" style="background:#a2845e33"></div><div><div style="font-weight:500;font-size:15px">Sight-reading</div><div class="sub">No reading in four weeks</div></div></div>
+  </div>
+</div><div class="tab"><span class="on tint">Today</span><span>Journal</span><span>Library</span><span>Insights</span></div></div><div class="cap">Today</div></div>
+
+<div><div class="ph ap"><div class="pad" style="padding-left:14px;padding-right:14px">
+  <div style="display:flex;justify-content:space-between;margin-bottom:14px"><div class="sub">⌄</div><div style="font-weight:600">12:40</div><div class="tint" style="font-weight:600">Finish</div></div>
+  <div class="card" style="text-align:center"><div class="tint" style="font-weight:600;font-size:12px">Rudiments</div><div style="font-weight:700;font-size:22px;margin-top:2px">Paradiddle</div><div class="sub" style="font-family:ui-monospace,Menlo,monospace;font-size:11px;margin-top:2px">RLRR LRLL</div>
+  <div style="font-weight:700;font-size:60px;letter-spacing:-.02em;margin:6px 0 10px">04:07</div>
+  <div style="display:flex;gap:8px"><div class="ghost" style="flex:1">Pause</div><div class="btn" style="flex:1">Next</div></div></div>
+  <div class="card"><div style="display:flex;justify-content:space-between"><div style="font-weight:600;font-size:15px">Tempo</div><div class="sub">Target 160</div></div>
+  <div style="display:flex;justify-content:center;align-items:center;gap:18px;margin:8px 0"><div class="ghost" style="width:46px;padding:9px 0">−</div><div style="text-align:center"><div style="font-weight:700;font-size:46px;line-height:1">164</div><div class="sub" style="font-size:11px">BPM</div></div><div class="ghost" style="width:46px;padding:9px 0">+</div></div>
+  <div style="display:flex;gap:8px"><div class="ghost" style="flex:1">Tap</div><div class="btn" style="flex:1;background:#5856D6">Start click</div></div></div>
+</div></div><div class="cap">Session</div></div>
+</div>
+<div class="note" style="margin-top:14px">Mockups drawn in HTML to show direction only. The app would use Apple's own fonts (San Francisco, its compressed width, and New York), which are stood in for here by Barlow Condensed, Inter and Source Serif.</div>
+</body></html>

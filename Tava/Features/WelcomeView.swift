@@ -96,8 +96,9 @@ struct WelcomeView: View {
                         "Sleep, mood, time of day and weather are set against how you played. Most of it fills in by itself.")
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: Self.columnWidth, alignment: .leading)
             .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
@@ -114,15 +115,29 @@ struct WelcomeView: View {
 
                 Button("Start with an empty library") { finish() }
                     .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44)
-                Text("Twelve common exercises you can rename or delete. The 40 rudiments are one tap away in the Library. No account needed.")
+                    .frame(minHeight: Platform.height(44))
+                Text("Twelve common exercises you can rename or delete. The 40 rudiments are in the Library’s Add menu. No account needed.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
+            .frame(maxWidth: Self.columnWidth)
             .padding(.horizontal, 24)
-            .padding(.bottom, 8)
+            .padding(.bottom, Platform.height(8, mac: 28))
+            .frame(maxWidth: .infinity)
         }
+        #if os(macOS)
+        .background(Color.tavaCanvas)
+        #endif
+    }
+
+    /// A phone fills its width. A window keeps the text and its buttons in one column.
+    private static var columnWidth: CGFloat {
+        #if os(macOS)
+        520
+        #else
+        .infinity
+        #endif
     }
 
     private func point(_ symbol: String, _ title: String, _ text: String) -> some View {

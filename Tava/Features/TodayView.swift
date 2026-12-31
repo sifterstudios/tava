@@ -117,7 +117,12 @@ struct TodayView: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .background(Color.tavaCanvas)
-        .navigationDestination(for: Date.self) { DayDetailView(day: $0) }
+        .navigationDestination(for: Date.self) { day in
+            // Keeps the day's card off the toolbar, as the desk's own cards are.
+            DayDetailView(day: day)
+                .padding(.top, 12)
+                .background(Color.tavaCanvas)
+        }
         #else
         return DashboardScrollView(widePadding: 24) { wide in
             // Changing the layout keeps the note field and its focus alive during a resize.
@@ -265,6 +270,7 @@ struct TodayView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!entry.isFinished)
+                    .hoverCardRow()
                     if entry.id != todayEntries.last?.id {
                         Divider()
                     }
@@ -375,10 +381,14 @@ struct EntryRow: View {
                         TimingLabel(score: timing)
                     }
                     if let rating = entry.rating {
-                        Label("\(rating)", systemImage: "star.fill")
-                            .labelStyle(.titleAndIcon)
-                            .foregroundStyle(.yellow)
-                            .accessibilityLabel("Rated \(rating) of 5")
+                        // Only the star is yellow: yellow digits cannot be read on a light card.
+                        HStack(spacing: 3) {
+                            Image(systemName: "star.fill")
+                                .foregroundStyle(.yellow)
+                            Text("\(rating)")
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Rated \(rating) of 5")
                     }
                 }
                 .font(.caption.weight(.medium))

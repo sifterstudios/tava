@@ -32,6 +32,7 @@ struct RaisedButtonStyle: ButtonStyle {
     private struct Raised: View {
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.colorScheme) private var colorScheme
+        @State private var isHovered = false
         let configuration: Configuration
         let style: RaisedButtonStyle
 
@@ -55,9 +56,13 @@ struct RaisedButtonStyle: ButtonStyle {
                         .opacity(pressed || !isEnabled ? 0.08 : (style.isProminent ? 0.38 : 0.14)),
                     radius: pressed ? 2 : 9, y: pressed ? 1 : 5)
                 .offset(y: pressed ? 2 : 0)
+                // Under a pointer the button answers before the click.
+                .brightness(isHovered && isEnabled && !pressed ? (colorScheme == .dark ? 0.07 : -0.05) : 0)
                 .opacity(isEnabled ? 1 : 0.45)
                 .animation(.snappy(duration: 0.14), value: pressed)
+                .animation(.easeOut(duration: 0.12), value: isHovered)
                 .contentShape(.rect)
+                .onHover { isHovered = $0 }
         }
     }
 }
@@ -119,7 +124,61 @@ struct ReadableWidth: ViewModifier {
     }
 }
 
+/// The fields of an editor sheet: a plain list under a finger, and on the Mac the grouped
+/// form the system's own settings use, sized to what it holds.
+struct EditorForm<Content: View>: View {
+    var width: CGFloat = 460
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        #if os(macOS)
+        Form { content }
+            .formStyle(.grouped)
+            .frame(width: width)
+            .fixedSize(horizontal: false, vertical: true)
+        #else
+        List { content }
+            .readableWidth()
+        #endif
+    }
+}
+
+/// A row that answers the pointer. In a list the tint fills the row; elsewhere it sits
+/// behind the content.
+private struct RowHover: ViewModifier {
+    var inList: Bool
+    var isSelected = false
+    @State private var isHovered = false
+
+    private var tint: Color {
+        if isSelected { return Color.accentColor.opacity(0.18) }
+        return isHovered ? Color.primary.opacity(0.06) : Color.clear
+    }
+
+    func body(content: Content) -> some View {
+        if inList {
+            content
+                .listRowBackground(tint)
+                .onHover { isHovered = $0 }
+        } else {
+            content
+                .background { Tava.shape.fill(tint).padding(.horizontal, -8) }
+                .onHover { isHovered = $0 }
+        }
+    }
+}
+
 extension View {
+    /// Tints a list row while the pointer rests on it, and while it is the selected one.
+    func hoverRow(isSelected: Bool = false) -> some View {
+        modifier(RowHover(inList: true, isSelected: isSelected))
+    }
+
+    /// The same answer for a clickable row inside a card.
+    func hoverCardRow() -> some View {
+        modifier(RowHover(inList: false))
+    }
+
     func readableWidth(_ width: CGFloat = 720) -> some View { modifier(ReadableWidth(width: width)) }
 
     /// The square tinted tile behind a row's symbol.

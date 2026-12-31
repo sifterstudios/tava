@@ -35,6 +35,8 @@ struct InsightsView: View {
                     ContentUnavailableView(
                         "No practice yet", systemImage: "chart.xyaxis.line",
                         description: Text("Once you've practised, your time, your tempo and what helps your playing show up here."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.tavaCanvas)
                 } else {
                     content
                 }
@@ -82,13 +84,14 @@ struct InsightsView: View {
                     calendar: calendar))
                 if wide {
                     HStack(alignment: .top, spacing: 16) {
+                        // Paired so the two columns end at about the same height.
                         VStack(spacing: 16) {
                             wheel
-                            categoryCard(Stats.categoryTotals(samples), total: totalSeconds)
+                            tempoCard(all: all, from: from)
                         }
                         VStack(spacing: 16) {
                             factors
-                            tempoCard(all: all, from: from)
+                            categoryCard(Stats.categoryTotals(samples), total: totalSeconds)
                         }
                     }
                 } else {
@@ -196,7 +199,7 @@ struct InsightsView: View {
                                     .font(.caption2)
                             }
                             .font(.subheadline.weight(.medium))
-                            .frame(minHeight: 44)
+                            .frame(minHeight: Platform.height(44))
                         }
                     }
                 }

@@ -47,7 +47,7 @@ struct PaneLink<Value: PaneItem & Hashable, Label: View>: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .listRowBackground(isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
+            .hoverRow(isSelected: isSelected)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
         } else {
             NavigationLink(value: value) { label }

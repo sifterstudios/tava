@@ -135,6 +135,7 @@ struct ExercisePicker: View {
             ExerciseRow(exercise: exercise)
         }
         .buttonStyle(.plain)
+        .hoverRow()
     }
 }
 
@@ -164,6 +165,8 @@ struct ExerciseRow: View {
                     .accessibilityLabel("Favourite")
             }
         }
+        // One height whether or not there is a tempo line under the name.
+        .frame(minHeight: 36)
         .contentShape(.rect)
     }
 
@@ -188,15 +191,27 @@ struct EmptyLibrary: View {
         } description: {
             Text("Add what you practise, or start from a set of common drum exercises and change them to fit.")
         } actions: {
-            Button("Add starter exercises") {
-                PracticeStore.addStarterExercises(to: context)
+            // Side by side where there is room, stacked in a narrow column.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { actions }
+                VStack(spacing: 8) { actions }
             }
-            .buttonStyle(.raised)
-            Button("Add the 40 rudiments") {
-                Rudiments.add(to: context)
-            }
-            Button("New exercise", action: onCreate)
         }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        Button("Add starter exercises") {
+            PracticeStore.addStarterExercises(to: context)
+        }
+        .buttonStyle(.raised)
+        .fixedSize()
+        Button("Add the 40 rudiments") {
+            Rudiments.add(to: context)
+        }
+        .fixedSize()
+        Button("New exercise", action: onCreate)
+            .fixedSize()
     }
 }
 
@@ -229,7 +244,7 @@ struct ExerciseEditor: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            EditorForm {
                 Section {
                     TextField("Name", text: $name)
                         .focused($isNameFocused)
@@ -257,7 +272,6 @@ struct ExerciseEditor: View {
                         .lineLimit(2...6)
                 }
             }
-            .readableWidth()
             .navigationTitle(exercise == nil ? "New exercise" : "Edit exercise")
             .inlineTitle()
             .toolbar {
@@ -636,7 +650,8 @@ struct BPMChart: View {
                 RuleMark(y: .value("Target", target))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                     .foregroundStyle(.secondary)
-                    .annotation(position: .top, alignment: .trailing) {
+                    // The line climbs towards the target on the right, so the label goes left.
+                    .annotation(position: .top, alignment: .leading) {
                         Text("Target \(target)")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -645,6 +660,8 @@ struct BPMChart: View {
         }
         .chartYScale(domain: low...high)
         .chartXScale(domain: from...through)
+        // Room for the last date label, which otherwise runs off the edge and is cut.
+        .chartPlotStyle { $0.padding(.trailing, 28) }
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4))
         }

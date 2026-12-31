@@ -23,9 +23,11 @@ struct TavaApp: App {
         Window("Metronome", id: "metronome") {
             MetronomeView()
                 .environment(metronome)
-                .frame(minWidth: 360, idealWidth: 420, minHeight: 620, idealHeight: 720)
+                .frame(minWidth: 360, idealWidth: 420, minHeight: 600, idealHeight: 640)
         }
-        .defaultSize(width: 420, height: 720)
+        .defaultSize(width: 420, height: 640)
+        // Beside the journal, not on top of the session it is opened from.
+        .defaultPosition(.topTrailing)
         .windowResizability(.contentMinSize)
         .keyboardShortcut("m", modifiers: [.command, .shift])
         #else
@@ -38,14 +40,12 @@ struct TavaApp: App {
         Settings {
             if let journal {
                 SettingsView()
-                    .listStyle(.plain)
                     .modelContainer(journal.store)
                     .environment(\.localJournalOnly, journal.localOnly)
                     .environment(app)
                     .environment(metronome)
                     .environment(weather)
                     .environment(sleep)
-                    .frame(width: 480, height: 440)
             } else {
                 journalUnavailable.frame(width: 480, height: 440)
             }
@@ -58,10 +58,14 @@ struct TavaApp: App {
         if let journal {
             RootView()
                 #if os(macOS)
-                .frame(minWidth: 1280, minHeight: 700)
-                #endif
-                // Set outside RootView so its covers and sheets get them too.
+                // Room for Today's three columns beside the sidebar, and no more: the
+                // window should still fit half a laptop screen.
+                .frame(minWidth: 1120, minHeight: 660)
+                #else
+                // Set outside RootView so its covers and sheets get them too. On the Mac
+                // this would also flatten the sidebar, so each tab sets it for itself.
                 .listStyle(.plain)
+                #endif
                 .scrollDismissesKeyboard(.interactively)
                 .modelContainer(journal.store)
                 .environment(\.localJournalOnly, journal.localOnly)

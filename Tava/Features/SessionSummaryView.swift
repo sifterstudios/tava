@@ -53,7 +53,7 @@ struct SessionSummaryView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            EditorForm {
                 Section {
                     VStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill")
@@ -108,7 +108,6 @@ struct SessionSummaryView: View {
                     }
                 }
             }
-            .readableWidth()
             .navigationTitle("Session done")
             .inlineTitle()
             .toolbar {

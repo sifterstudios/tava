@@ -364,18 +364,6 @@ enum PracticeStore {
         return try? context.fetch(descriptor).first
     }
 
-    /// Sleep is independent of the check-in. Never promote an older mood, an empty
-    /// log or a sleep-only record above a check-in still syncing from another device.
-    static func dayLogForSleep(
-        _ date: Date, in context: ModelContext, calendar: Calendar = .current
-    ) -> DayLog {
-        if let existing = dayLog(for: date, in: context, calendar: calendar) { return existing }
-        let log = DayLog(day: calendar.startOfDay(for: date))
-        log.updatedAt = .distantPast
-        context.insert(log)
-        return log
-    }
-
     /// The most recently edited log for this day, created if needed.
     static func dayLogForEditing(
         _ date: Date, in context: ModelContext, calendar: Calendar = .current

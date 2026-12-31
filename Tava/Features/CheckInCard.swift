@@ -144,14 +144,15 @@ struct CheckInCard: View {
         }
     }
 
-    /// Last night's sleep. Health fills it in; days Health knows nothing about can be set by hand.
+    /// Last night's sleep. Health fills it in; days Health knows nothing about can be set by
+    /// hand. It is kept on this device, apart from the synced check-in.
     private var sleepRow: some View {
         HStack {
             Menu {
                 if SleepProvider.isAvailable {
                     Button("Read from Health", systemImage: "heart.text.square") {
                         autoSleep = true
-                        Task { await sleepProvider.refresh(in: context, askFirst: true) }
+                        Task { await sleepProvider.refresh(askFirst: true) }
                     }
                     Divider()
                 }
@@ -160,7 +161,7 @@ struct CheckInCard: View {
                         setSleep(hours)
                     }
                 }
-                if log?.sleepHours != nil {
+                if slept != nil {
                     Divider()
                     Button("Remove sleep", systemImage: "xmark", role: .destructive) {
                         setSleep(nil)
@@ -169,9 +170,9 @@ struct CheckInCard: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "bed.double.fill")
-                        .foregroundStyle(log?.sleepHours == nil ? Color.accentColor : Color.indigo)
+                        .foregroundStyle(slept == nil ? Color.accentColor : Color.indigo)
                         .accessibilityHidden(true)
-                    if let hours = log?.sleepHours {
+                    if let hours = slept {
                         Text("Slept \(Format.sleep(hours))")
                             .foregroundStyle(.primary)
                     } else {
@@ -188,14 +189,16 @@ struct CheckInCard: View {
             Spacer()
             if isToday, sleepProvider.isLoading {
                 ProgressView()
-            } else if isToday, autoSleep, sleepProvider.foundNothing, log?.sleepHours == nil {
-                Text("No sleep in Health. Pick the hours instead.")
+            } else if isToday, autoSleep, slept == nil, sleepProvider.foundNothing || sleepProvider.failed {
+                Text(sleepProvider.failed ? "Couldn't read Health. Pick the hours instead." : "No sleep in Health. Pick the hours instead.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.trailing)
             }
         }
     }
+
+    private var slept: Double? { sleepProvider.hours(on: day) }
 
     private func weatherText(_ weather: WeatherKind) -> String {
         if let temperature = log?.temperatureC {
@@ -205,8 +208,7 @@ struct CheckInCard: View {
     }
 
     private func setSleep(_ hours: Double?) {
-        PracticeStore.dayLogForSleep(day, in: context).sleepHours = hours
-        context.saveJournal()
+        sleepProvider.set(hours, on: day)
     }
 
     private func edit(_ change: (DayLog) -> Void) {

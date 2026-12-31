@@ -79,7 +79,7 @@ struct RootView: View {
 
     private func refreshSleep() {
         guard phase == .active, autoSleep else { return }
-        Task { await sleep.refresh(in: context) }
+        Task { await sleep.refresh() }
     }
 }
 

@@ -148,8 +148,6 @@ final class DayLog {
     var mood: Int?
     var weatherRaw: String?
     var temperatureC: Double?
-    /// Hours asleep in the night that ended on this day.
-    var sleepHours: Double?
     var note: String = ""
     var updatedAt: Date = Date.now
 
@@ -162,12 +160,9 @@ final class DayLog {
         set { weatherRaw = newValue?.rawValue }
     }
 
-    var isEmpty: Bool { !hasCheckIn && sleepHours == nil }
+    var isEmpty: Bool { mood == nil && weatherRaw == nil && note.isEmpty }
 
-    /// Something the person noted, as opposed to sleep read from Health.
-    var hasCheckIn: Bool { mood != nil || weatherRaw != nil || !note.isEmpty }
-
-    var sample: DaySample { DaySample(day: day, mood: mood, weather: weather, sleepHours: sleepHours) }
+    var sample: DaySample { DaySample(day: day, mood: mood, weather: weather) }
 }
 
 /// A saved list of exercises with planned minutes, practised in order.

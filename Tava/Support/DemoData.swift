@@ -4,7 +4,9 @@ import SwiftData
 /// Sample data for screenshots and UI tests, used when the app is launched with
 /// `-demoData`. It is kept in memory and never touches the real journal.
 enum DemoData {
-    static func seed(into context: ModelContext, now: Date = .now, calendar: Calendar = .current) {
+    static func seed(
+        into context: ModelContext, sleep nights: SleepProvider? = nil, now: Date = .now, calendar: Calendar = .current
+    ) {
         var random = SeededGenerator(seed: 42)
         let exercises = PracticeStore.starterExercises.map { name, category, bpm in
             Exercise(name: name, category: category, targetBPM: bpm)
@@ -32,7 +34,7 @@ enum DemoData {
             log.temperatureC = Double(Int.random(in: -6...9, using: &random))
             // Short nights now and then, and playing that suffers a little for it.
             let sleep = Double(Int.random(in: 11...17, using: &random)) / 2 + Double(Int.random(in: 0...2, using: &random)) / 6
-            log.sleepHours = sleep
+            nights?.set(sleep, on: day, calendar: calendar)
             let rested = sleep >= 7 ? 1 : 0
             context.insert(log)
 

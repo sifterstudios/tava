@@ -38,8 +38,7 @@ struct JournalView: View {
             }
             days[day] = summary
         }
-        // A night of sleep read from Health is not a reason to list the day.
-        for log in PracticeStore.latestLogs(logs, calendar: calendar) where log.hasCheckIn {
+        for log in PracticeStore.latestLogs(logs, calendar: calendar) {
             let day = calendar.startOfDay(for: log.day)
             var summary = days[day] ?? DaySummary(day: day)
             summary.mood = log.mood

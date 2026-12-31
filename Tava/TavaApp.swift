@@ -7,7 +7,7 @@ struct TavaApp: App {
     @State private var app = AppModel()
     @State private var metronome = Metronome()
     @State private var weather = WeatherProvider()
-    @State private var sleep = SleepProvider()
+    @State private var sleep = SleepProvider.shared
 
     var body: some Scene {
         #if os(macOS)
@@ -191,7 +191,7 @@ struct AppContainer {
     static func make() -> AppContainer? {
         if ProcessInfo.processInfo.arguments.contains("-demoData") {
             let container = inMemory()
-            DemoData.seed(into: container.mainContext)
+            DemoData.seed(into: container.mainContext, sleep: .shared)
             return AppContainer(store: container, localOnly: true)
         }
         #if DEBUG

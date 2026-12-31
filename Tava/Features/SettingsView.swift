@@ -71,12 +71,12 @@ struct SettingsView: View {
                         Toggle("Read sleep from Health", isOn: $autoSleep)
                             .onChange(of: autoSleep) {
                                 guard autoSleep else { return }
-                                Task { await sleepProvider.refresh(in: context, askFirst: true) }
+                                Task { await sleepProvider.refresh(askFirst: true) }
                             }
                     } header: {
                         Text("Sleep")
                     } footer: {
-                        Text("Adds how long you slept to each day, so Insights can show whether sleep changes how you play. Tava reads nothing else from Health and writes nothing to it.")
+                        Text("Adds how long you slept to each day, so Insights can show whether sleep changes how you play. Tava reads nothing else from Health and writes nothing to it. Your sleep stays on this device and is not synced to iCloud.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -158,7 +158,7 @@ struct SettingsView: View {
 
     private func export() {
         do {
-            exportURL = try JournalExport(context: context).write()
+            exportURL = try JournalExport(context: context, sleep: sleepProvider.nights).write()
             exportFailed = false
         } catch {
             exportFailed = true

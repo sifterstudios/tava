@@ -13,8 +13,11 @@ struct SuggestionsCard: View {
     let now: Date
 
     var body: some View {
+        // What is being played right now needs no suggesting.
+        let playing = PracticeStore.activeSession(in: context).flatMap(PracticeStore.currentEntry)?.exercise?.id
         let suggestions = Coach.suggestions(
-            samples, exercises: exercises.map(\.info), now: now, calendar: .current)
+            samples, exercises: exercises.map(\.info), now: now, calendar: .current
+        ).filter { $0.exerciseID != playing }
         if !suggestions.isEmpty {
             Card {
                 VStack(alignment: .leading, spacing: 4) {
@@ -284,7 +287,7 @@ struct FactorsCard: View {
         case .sleep:
             return SleepProvider.isAvailable
                 ? "Let Tava read your sleep from Health in Settings, and this fills in by itself."
-                : "Sleep is read from Health on your iPhone and shows here once it has synced."
+                : "Add last night's sleep on Today, and this fills in. Sleep stays on each device."
         case .mood: return "Tap how the day feels on Today, and this fills in."
         case .weather: return "Turn on automatic weather in Settings, and this fills in."
         case .timeOfDay, .rest: return "Rate what you play or log a tempo, and this fills in."

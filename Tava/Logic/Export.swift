@@ -52,7 +52,6 @@ struct JournalExport: Codable {
         var mood: Int?
         var weather: String?
         var temperatureC: Double?
-        var sleepHours: Double?
         var note: String
     }
 
@@ -78,9 +77,13 @@ struct JournalExport: Codable {
     var sessions: [SessionRow]
     var entries: [EntryRow]
     var days: [DayRow]
+    /// Hours asleep by the day the night ended on, "2026-12-31". Kept on this device only,
+    /// so an export is the one way to carry it elsewhere. Missing in older exports.
+    var sleep: [String: Double]?
 
-    init(context: ModelContext, now: Date = .now) throws {
+    init(context: ModelContext, sleep: [String: Double] = [:], now: Date = .now) throws {
         exportedAt = now
+        self.sleep = sleep.isEmpty ? nil : sleep
         exercises = try context.fetch(FetchDescriptor<Exercise>(sortBy: [SortDescriptor(\.name)])).map {
             ExerciseRow(
                 id: $0.id, createdAt: $0.createdAt, name: $0.name, category: $0.categoryRaw,
@@ -115,7 +118,7 @@ struct JournalExport: Codable {
             DayRow(
                 id: $0.id, updatedAt: $0.updatedAt, day: $0.day,
                 mood: $0.mood, weather: $0.weatherRaw, temperatureC: $0.temperatureC,
-                sleepHours: $0.sleepHours, note: $0.note)
+                note: $0.note)
         }
     }
 

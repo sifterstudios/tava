@@ -476,10 +476,9 @@ struct PracticeStoreTests {
         entry.timingHits = 24
         let day = PracticeStore.dayLogForEditing(start, in: context, calendar: calendar)
         day.weather = .snow
-        day.sleepHours = 7.5
         try context.save()
 
-        let export = try JournalExport(context: context, now: start)
+        let export = try JournalExport(context: context, sleep: ["2026-03-01": 7.5], now: start)
         #expect(export.exercises.map(\.name) == ["Paradiddle"])
         #expect(export.entries.first?.seconds == 600)
         #expect(export.entries.first?.exerciseID == paradiddle.id)
@@ -495,7 +494,8 @@ struct PracticeStoreTests {
         #expect(decoded.entries.first?.timingOffsetMs == -2.5)
         #expect(decoded.entries.first?.timingSpreadMs == 4.75)
         #expect(decoded.entries.first?.timingHits == 24)
-        #expect(decoded.days.first?.sleepHours == 7.5)
+        #expect(decoded.sleep == ["2026-03-01": 7.5])
+        #expect(try JournalExport(context: context, now: start).sleep == nil)
     }
 
     @Test func exportPreservesSessionsAndUnfinishedTimers() throws {
@@ -1992,50 +1992,38 @@ struct CoachTests {
         #expect(Format.sleep(0.55) == "33 min")
     }
 
-    @Test func manualSleepCannotOutrankASyncedCheckInOrResurrectAClearedMood() throws {
-        let context = ModelContext(AppContainer.inMemory())
-        let day = calendar.startOfDay(for: date(6))
-        let manual = PracticeStore.dayLogForSleep(day, in: context, calendar: calendar)
-        manual.sleepHours = 7
-        try context.save()
-        let synced = DayLog(day: day)
-        synced.mood = 5
-        synced.updatedAt = day
-        context.insert(synced)
-        try context.save()
-        #expect(PracticeStore.dayLog(for: day, in: context, calendar: calendar) === synced)
-        #expect(PracticeStore.latestLogs([manual, synced], calendar: calendar).map(\.mood) == [5])
-        let cleared = PracticeStore.dayLogForEditing(day, in: context, calendar: calendar)
-        cleared.mood = nil
-        try context.save()
-        PracticeStore.dayLogForSleep(day, in: context, calendar: calendar).sleepHours = 8
-        #expect(PracticeStore.latestLogs([manual, synced], calendar: calendar).filter(\.hasCheckIn).isEmpty)
+    @Test func sleepStaysInAFileOnTheDeviceAndOutOfTheSyncedJournal() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "sleep-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let sleep = SleepProvider(url: url)
+        sleep.set(6.5, on: date(5), calendar: calendar)
+        sleep.set(8, on: date(6, hour: 23), calendar: calendar)
+        // Health wins where it has a night and leaves the other days alone.
+        sleep.merge([calendar.startOfDay(for: date(5)): 7.25, calendar.startOfDay(for: date(7)): 5], calendar: calendar)
+        #expect(sleep.hours(on: date(5, hour: 3), calendar: calendar) == 7.25)
+        #expect(sleep.hours(on: date(6), calendar: calendar) == 8)
+        sleep.set(nil, on: date(7), calendar: calendar)
+        #expect(sleep.hours(on: date(7), calendar: calendar) == nil)
+
+        let reopened = SleepProvider(url: url)
+        #expect(reopened.nights == ["2026-03-05": 7.25, "2026-03-06": 8])
+        #expect(try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        // Nothing about sleep is a field of the synced day log.
+        #expect(!Mirror(reflecting: DayLog(day: date(5))).children.contains { $0.label?.contains("sleep") == true })
+        #expect(SleepProvider(url: nil).nights.isEmpty)
     }
 
-    @Test func sleepFromHealthJoinsTheDaysLogAndNeverHidesACheckIn() throws {
-        let context = ModelContext(AppContainer.inMemory())
-        let checkedIn = DayLog(day: calendar.startOfDay(for: date(5)))
-        checkedIn.mood = 4
-        checkedIn.updatedAt = date(5, hour: 9)
-        context.insert(checkedIn)
-        SleepProvider.apply(
-            [calendar.startOfDay(for: date(5)): 7.5, calendar.startOfDay(for: date(6)): 6],
-            in: context, calendar: calendar)
-        #expect(checkedIn.sleepHours == 7.5)
-        #expect(checkedIn.updatedAt == date(5, hour: 9))
-        let sleepOnly = try #require(PracticeStore.dayLog(for: date(6), in: context, calendar: calendar))
-        #expect(sleepOnly.sleepHours == 6)
-        #expect(!sleepOnly.hasCheckIn)
-        #expect(!sleepOnly.isEmpty)
-        // A check-in for that day arriving from another device wins, whenever it was made.
-        let synced = DayLog(day: sleepOnly.day)
-        synced.mood = 2
-        synced.updatedAt = date(6, hour: 7)
-        context.insert(synced)
-        try context.save()
-        #expect(PracticeStore.dayLog(for: date(6), in: context, calendar: calendar) === synced)
-        SleepProvider.apply([sleepOnly.day: 6], in: context, calendar: calendar)
-        #expect(synced.sleepHours == 6)
+    @Test func nightsJoinTheCheckInsOfTheirDaysForComparison() {
+        let sleep = SleepProvider(url: nil)
+        sleep.set(7, on: date(5), calendar: calendar)
+        sleep.set(6, on: date(9), calendar: calendar)
+        let days = sleep.samples(
+            merging: [DaySample(day: date(5, hour: 0), mood: 4), DaySample(day: date(6, hour: 0), mood: 2)],
+            calendar: calendar
+        ).sorted { $0.day < $1.day }
+        #expect(days.map(\.sleepHours) == [7, nil, 6])
+        #expect(days.map(\.mood) == [4, 2, nil])
+        #expect(days.last?.day == calendar.startOfDay(for: date(9)))
     }
 
     // S19

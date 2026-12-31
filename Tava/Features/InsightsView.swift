@@ -24,6 +24,7 @@ struct InsightsView: View {
     @Query(sort: \PracticeEntry.startedAt) private var entries: [PracticeEntry]
     @Query(sort: \DayLog.day) private var logs: [DayLog]
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
+    @Environment(SleepProvider.self) private var sleep
     @State private var period: Period = .month
     @State private var chosenExerciseID: UUID?
 
@@ -76,7 +77,9 @@ struct InsightsView: View {
                 let wheel = SkillWheelCard(wheel: Coach.wheel(samples, exercises: exercises.map(\.info)))
                 // Every logged day counts here: a month is too few days to compare.
                 let factors = FactorsCard(effects: Coach.factors(
-                    all, days: PracticeStore.latestLogs(logs, calendar: calendar).map(\.sample), calendar: calendar))
+                    all,
+                    days: sleep.samples(merging: PracticeStore.latestLogs(logs, calendar: calendar).map(\.sample), calendar: calendar),
+                    calendar: calendar))
                 if wide {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(spacing: 16) {

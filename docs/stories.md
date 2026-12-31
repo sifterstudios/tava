@@ -192,8 +192,12 @@ I want to know what I am strong at and what I keep avoiding, without doing the s
 
 - The check-in holds last night's sleep next to mood and weather. On iPhone and iPad I can
   let Tava read sleep from Health; it then fills in every night by itself, also for the last
-  three months. Without Health data I can pick the hours by hand. Sleep syncs to the Mac.
-- Tava asks for nothing in Health but sleep, and only when I choose "Read from Health".
+  three months. Without Health data I can pick the hours by hand, on any device.
+- Tava asks for nothing in Health but sleep, and only when I choose "Read from Health". If
+  Health cannot be read the card says so, which is not the same as Health holding no sleep.
+- Sleep stays on the device it was read or entered on. It is not part of the journal that
+  syncs through iCloud and is left out of device backups, because health data may not be
+  stored in iCloud. So the Mac only knows the nights I enter there. The export includes it.
 - Insights has one list, "What affects your playing": sleep, mood, time of day, days off and
   weather. Each compares my form on the days of one kind with the others.
 - Form is 0 to 100 for a day: my ratings, my timing, and my tempo against my own earlier
@@ -202,7 +206,6 @@ I want to know what I am strong at and what I keep avoiding, without doing the s
   six points or more. Otherwise it says there is no clear difference, or that it needs more
   days, or what to turn on.
 - The clearest differences come first.
-- A day with only sleep on it does not show up in the Journal.
 
 ## S18. Be told what to practise next
 

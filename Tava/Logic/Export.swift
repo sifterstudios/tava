@@ -83,8 +83,12 @@ struct JournalExport: Codable {
     /// so an export is the one way to carry it elsewhere. Missing in older exports.
     var sleep: [String: Double]?
 
-    init(context: ModelContext, sleep: [String: Double] = [:], now: Date = .now) throws {
+    /// What the coach asked and was told. Also kept on this device only.
+    var coach: [CoachAnswer]?
+
+    init(context: ModelContext, sleep: [String: Double] = [:], coach: [CoachAnswer] = [], now: Date = .now) throws {
         exportedAt = now
+        self.coach = coach.isEmpty ? nil : coach
         self.sleep = sleep.isEmpty ? nil : sleep
         exercises = try context.fetch(FetchDescriptor<Exercise>(sortBy: [SortDescriptor(\.name)])).map {
             ExerciseRow(

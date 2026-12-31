@@ -177,6 +177,13 @@ enum Planner {
         } else if let rating = last.rating, rating <= 2 {
             result = Tempo(bpm: max(Metronome.bpmRange.lowerBound, bpm - Coach.lowerStep), move: .lower, reason: "Shaky at \(bpm) last time")
         }
+        // Four sessions on one spot with a verdict each time: come at it from below.
+        let lately = candidate.history.filter { $0.bpm != nil }.suffix(4)
+        if result.move == .hold, lately.count == 4, lately.allSatisfy({ $0.bpm == bpm && ($0.timing != nil || $0.rating != nil) }) {
+            result = Tempo(
+                bpm: max(Metronome.bpmRange.lowerBound, bpm - Coach.lowerStep), move: .lower,
+                reason: "Four sessions at \(bpm). Easier today, then past it", focus: result.focus)
+        }
         if easy, result.move == .raise {
             result = Tempo(bpm: bpm, move: .hold, reason: "Holding at \(bpm) today", focus: result.focus)
         }
@@ -264,8 +271,9 @@ enum Planner {
         var raised = chosen.filter { $0.tempo.move == .raise }.count
         // With no journal everything is new. Otherwise one new thing a session is plenty.
         let newLimit = practised < 3 ? count : easy ? 0 : 1
+        let raising = Set(ranked.filter { $0.tempo.move == .raise }.map(\.candidate.name))
         while chosen.count < count {
-            let areas = chosen.map(\.candidate.category)
+            let areas = chosen.map(\.candidate.category), isFull = raised >= maximumRaises
             let next = ranked.filter { item in
                 let candidate = item.candidate
                 return !chosen.contains { $0.candidate.key == candidate.key }
@@ -273,7 +281,9 @@ enum Planner {
                     && (candidate.level <= ability || candidate.isOwned && !candidate.history.isEmpty) && !(easy && candidate.level > 2)
                     && (!candidate.history.isEmpty || newcomers < newLimit || candidate.isFavorite)
             }.max { a, b in
-                func value(_ item: Scored) -> Double { item.score * pow(0.4, Double(areas.filter { $0 == item.candidate.category }.count)) }
+                // Once enough goes up, being ready to go up no longer speaks for a thing.
+                func due(_ item: Scored) -> Double { item.score - (isFull && raising.contains(item.candidate.name) ? 1 : 0) }
+                func value(_ item: Scored) -> Double { due(item) * pow(0.4, Double(areas.filter { $0 == item.candidate.category }.count)) }
                 return (value(a), b.candidate.name) < (value(b), a.candidate.name)
             }
             guard var next else { break }
@@ -347,7 +357,7 @@ enum Planner {
             let share = (areas[candidate.category] ?? 0) / total
             if share < 0.05 {
                 let area = candidate.category.title.lowercased()
-                points.append((1.1, share == 0 ? "No \(area) in four weeks" : "Hardly any \(area) in four weeks"))
+                points.append((share == 0 ? 1.8 : 1.2, share == 0 ? "No \(area) in four weeks" : "Hardly any \(area) in four weeks"))
             }
         }
         switch tempo.move {
@@ -355,9 +365,11 @@ enum Planner {
         case .lower: points.append((angle == .repair ? 1.6 : 1.0, tempo.reason))
         case .hold, .atTarget: if tempo.focus != nil { points.append((0.7, tempo.focus)) }
         }
-        if let target = candidate.target, let bpm = candidate.history.compactMap(\.bpm).suffix(4).max(), bpm < target, Double(bpm) >= Double(target) * 0.92 {
+        if let target = candidate.target, case let bpm = tempo.bpm, !candidate.history.isEmpty, bpm < target, Double(bpm) >= Double(target) * 0.92 {
             points.append((angle == .push ? 1.0 : 0.6, "\(target - bpm) BPM from your target of \(target)"))
         }
+        // What is written out can be shown and heard note by note.
+        if candidate.pattern != nil { points.append((0.3, nil)) }
         if candidate.isFavorite { points.append((0.35, nil)) }
         if candidate.history.isEmpty { points.append((candidate.isOwned ? 0.5 : 0.15, candidate.how.map { "New. \($0)" } ?? "New to you")) }
         var score = points.reduce(0) { $0 + $1.0 }

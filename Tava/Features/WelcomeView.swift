@@ -113,11 +113,11 @@ struct WelcomeView: View {
 
             VStack(alignment: .leading, spacing: 22) {
                 point(
-                    "timer", "Time what you practise",
-                    "Start a session, pick an exercise and play. Tava keeps the time for each one.")
+                    "play.fill", "Press play and practise",
+                    "Every day has a session ready. A voice names each exercise and counts you in, the click never stops, and the notes are on screen.")
                 point(
-                    "metronome", "Follow your tempo",
-                    "Use the click, and the tempo you reached is logged. Each exercise gets a chart of its tempo over time.")
+                    "arrow.up.right", "Tomorrow follows from today",
+                    "Each exercise is logged on its own. What went well goes up, what didn’t comes back easier, and what you leave out returns.")
                 if Listener.isAvailable {
                     point(
                         "ear", "Let Tava hear your timing",
@@ -125,7 +125,7 @@ struct WelcomeView: View {
                 }
                 point(
                     "scope", "See your drumming all round",
-                    "A wheel shows how strong each area is, from rudiments to reading, and Tava suggests what to play next.")
+                    "A wheel shows how strong each area is, from rudiments to reading.")
                 point(
                     "bed.double", "Find what helps",
                     "Sleep, mood, time of day and weather are set against how you played. Most of it fills in by itself.")
@@ -149,7 +149,7 @@ struct WelcomeView: View {
                 .secondaryAction()
                 .font(.subheadline.weight(.semibold))
                 .frame(minHeight: Platform.height(44))
-            Text("Twelve common exercises you can rename or delete. The 40 rudiments are in the Library’s Add menu. No account needed.")
+            Text("\(Repertoire.rudiments.count + Repertoire.all.count) exercises, written out and with tempos. Change or delete any of them. No account needed.")
                 .font(.footnote)
                 .foregroundStyle(Color.tavaSecondary)
                 .multilineTextAlignment(.center)

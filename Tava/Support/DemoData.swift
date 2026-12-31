@@ -4,16 +4,35 @@ import SwiftData
 /// Sample data for screenshots and UI tests, used when the app is launched with
 /// `-demoData`. It is kept in memory and never touches the real journal.
 enum DemoData {
+    /// What the sample drummer has been playing, some of it in their own words.
+    static let exercises: [(String, ExerciseCategory, Int?)] = [
+        ("Single stroke roll", .rudiments, 180),
+        ("Double stroke roll", .rudiments, 160),
+        ("Paradiddle", .rudiments, 160),
+        ("Flam accent", .rudiments, 120),
+        ("Stick control, page 5", .technique, 120),
+        ("Moeller accents", .technique, 100),
+        ("Bass drum doubles", .technique, 110),
+        ("16th-note groove", .grooves, 100),
+        ("Shuffle", .grooves, 90),
+        ("Four-way coordination", .independence, 80),
+        ("Sight-reading", .reading, nil),
+        ("Free play", .improvisation, nil),
+    ]
+
     static func seed(
         into context: ModelContext, sleep nights: SleepProvider? = nil, now: Date = .now, calendar: Calendar = .current
     ) {
         var random = SeededGenerator(seed: 42)
-        let exercises = PracticeStore.starterExercises.map { name, category, bpm in
+        let exercises = Self.exercises.map { name, category, bpm in
             Exercise(name: name, category: category, targetBPM: bpm)
         }
         exercises.forEach(context.insert)
         exercises[0].isFavorite = true
         exercises[2].isFavorite = true
+
+        // The rest of Tava's exercises are there and not played yet.
+        Repertoire.add(to: context)
 
         let warmUp = PracticeRoutine(name: "Morning warm-up")
         context.insert(warmUp)
@@ -85,7 +104,12 @@ enum DemoData {
                             return own.isEmpty ? nil : own.reduce(0, +) / Double(own.count)
                         }
                         entry.noteTiming = NoteTiming(
-                            notes: notes, rightMs: hand(.right), leftMs: hand(.left), cycles: 40)
+                            notes: notes, rightMs: hand(.right), leftMs: hand(.left), cycles: 40,
+                            // Flams that settle over the weeks.
+                            flams: pattern.hasFlams ? FlamReading(
+                                played: 80, open: 74, gapMs: 28 + Double(Int.random(in: -3...3, using: &random)),
+                                spreadMs: 4 + 9 * Double(offset) / 75, rightGapMs: 27, leftGapMs: 29 + 8 * Double(offset) / 75,
+                                graceLevel: 0.4) : nil)
                     }
                 }
                 entry.rating = min(5, max(1, mood + rested - 1 + Int.random(in: 0...1, using: &random)))

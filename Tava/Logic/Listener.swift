@@ -7,6 +7,14 @@ nonisolated enum Heard: Sendable {
     case attack(Double, Float)
 }
 
+/// One click a beat at a tempo any delay fits in.
+private final class SteadyClick: ClickProgram {
+    func nextBar() -> ProgramBar? {
+        ProgramBar(block: 0, bar: 0, bpm: 100, accents: Array(repeating: .accent, count: 4))
+    }
+    func rewind(to bar: ProgramBar) {}
+}
+
 /// Follows a guided session: which rhythm each exercise has, and where its take belongs.
 protocol TakeKeeper: AnyObject {
     func pattern(forBlock block: Int) -> RhythmPattern?
@@ -479,7 +487,7 @@ final class Listener {
         isTouching = touching
         calibrationSucceeded = nil
         // Beyond half a beat, latency looks like an early hit on the following beat.
-        guard metronome.bpm <= Calibration.maximumBPM, metronome.trainer == nil else {
+        guard metronome.isProgrammed || metronome.bpm <= Calibration.maximumBPM, metronome.trainer == nil else {
             problem = .calibrationTempo
             return
         }
@@ -488,6 +496,30 @@ final class Listener {
         notes = nil
         isCalibrating = true
         await start(with: metronome, requestPermission: requestPermission)
+    }
+
+    /// Measures the headphones by themselves: held against the phone, it hears each click as
+    /// it leaves them, with no drummer in between. Plays a click of its own, so what the
+    /// drummer has set on the metronome is left alone.
+    func measureHeadphones(
+        with metronome: Metronome, requestPermission: @MainActor () async -> Bool = Listener.requestPermission
+    ) async {
+        guard !isListening, pendingStart == nil else { return }
+        metronome.stop()
+        let clicks = SteadyClick()
+        metronome.startProgram(clicks)
+        await calibrate(with: metronome, touching: true, requestPermission: requestPermission)
+        let limit = ContinuousClock.now + .seconds(15)
+        while isCalibrating, metronome.isPlaying, ContinuousClock.now < limit {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        // Nothing heard in all that time, or not evenly.
+        if isCalibrating {
+            stop()
+            calibrationSucceeded = false
+        }
+        metronome.stop()
+        withExtendedLifetime(clicks) {}
     }
 
     private func finishCalibration() {

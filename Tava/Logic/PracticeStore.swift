@@ -413,25 +413,10 @@ enum PracticeStore {
 
     // MARK: Starter library
 
-    static let starterExercises: [(String, ExerciseCategory, Int?)] = [
-        ("Single stroke roll", .rudiments, 180),
-        ("Double stroke roll", .rudiments, 160),
-        ("Paradiddle", .rudiments, 160),
-        ("Flam accent", .rudiments, 120),
-        ("Stick control, page 5", .technique, 120),
-        ("Moeller accents", .technique, 100),
-        ("Bass drum doubles", .technique, 110),
-        ("16th-note groove", .grooves, 100),
-        ("Shuffle", .grooves, 90),
-        ("Four-way coordination", .independence, 80),
-        ("Sight-reading", .reading, nil),
-        ("Free play", .improvisation, nil),
-    ]
-
+    /// Everything Tava can plan with, written out: its own exercises and the rudiments
+    /// worth a tempo.
     static func addStarterExercises(to context: ModelContext) {
-        for (name, category, bpm) in starterExercises {
-            context.insert(Exercise(name: name, category: category, targetBPM: bpm))
-        }
+        for known in Repertoire.rudiments + Repertoire.all { context.insert(known.made()) }
         context.saveJournal()
     }
 }

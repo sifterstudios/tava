@@ -31,7 +31,13 @@ struct GuidedView: View {
                         .padding(.bottom, Metric.small)
                     page
                 }
-                .safeAreaInset(edge: .bottom) { GuideControls().pinnedAction() }
+                .safeAreaInset(edge: .bottom) {
+                    VStack(spacing: 0) {
+                        NextUp()
+                        GuideControls()
+                    }
+                    .pinnedAction()
+                }
             }
         }
         .background(Color.tavaGround)
@@ -112,7 +118,6 @@ struct GuidedView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         LiveReading(index: guide.index, color: block.category.color)
-                        NextUp()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -198,7 +203,7 @@ private struct TempoFigure: View {
             TimelineView(.animation(minimumInterval: 1 / 60, paused: guide.phase != .playing)) { _ in
                 let count = countNow
                 Text(count.map(String.init) ?? (block.isFree ? "–" : "\(block.bpm)"))
-                    .font(.figure(92))
+                    .font(.figure(84))
                     .foregroundStyle(count == nil ? AnyShapeStyle(Color.tavaInk) : AnyShapeStyle(block.category.color))
                     .contentTransition(.identity)
                     .lineLimit(1)
@@ -280,8 +285,10 @@ private struct LiveReading: View {
                     TimingLane(deviations: listener.recent, showDirection: listener.offsetIsReliable)
                         .frame(height: 44)
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(listener.result.map { "\($0.score)" } ?? "–")
+                        // Takes its room from the start, so nothing moves when it comes.
+                        Text(listener.result.map { "\($0.score)" } ?? "00")
                             .font(.figure(40))
+                            .opacity(listener.result == nil ? 0.18 : 1)
                             .contentTransition(reduceMotion ? .identity : .numericText(value: Double(listener.result?.score ?? 0)))
                         Text(words)
                             .font(.subheadline.weight(.semibold))
@@ -331,7 +338,6 @@ private struct NextUp: View {
     var body: some View {
         let guide = app.guide
         VStack(spacing: 0) {
-            Rule()
             HStack(spacing: Metric.medium) {
                 if let next = guide.next {
                     CodeBlock(color: next.category.color)
@@ -353,8 +359,9 @@ private struct NextUp: View {
                         .foregroundStyle(Color.tavaSecondary)
                 }
             }
-            .padding(.vertical, Metric.medium)
+            .padding(.bottom, Metric.small)
         }
+        .frame(maxWidth: 640)
         .accessibilityElement(children: .combine)
     }
 }

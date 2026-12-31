@@ -97,20 +97,7 @@ struct FactorEffect: Identifiable, Equatable, Sendable {
     var isClear: Bool { canCompare && difference >= Coach.clearDifference }
 }
 
-struct Suggestion: Identifiable, Equatable, Sendable {
-    enum Kind: Equatable, Sendable {
-        case neglected, nearTarget, stalled, loose, forgotten
-    }
-
-    var kind: Kind
-    var exerciseID: UUID
-    var name: String
-    var category: ExerciseCategory
-    var reason: String
-    var id: UUID { exerciseID }
-}
-
-/// Turns the journal into advice: what is strong, what is thin, what helps, what to play next.
+/// Turns the journal into advice: what is strong, what is thin and what helps. `Planner` turns it into what to play.
 /// Rules a drummer could check by hand, on plain values so they can be tested.
 enum Coach {
     /// Days each side of a comparison needs before it is shown.
@@ -119,7 +106,6 @@ enum Coach {
     static let clearDifference = 6.0
     /// Under this much practice the wheel would mostly show chance.
     static let minimumWheelSeconds: TimeInterval = 3600
-    static let suggestionWindowDays = 28
 
     // MARK: Skill wheel
 
@@ -295,141 +281,6 @@ enum Coach {
     static func sleepText(_ hours: Double) -> String {
         let halves = Int((hours * 2).rounded())
         return halves % 2 == 0 ? "\(halves / 2) h" : "\(halves / 2)½ h"
-    }
-
-    // MARK: Suggestions
-
-    /// Up to three things worth practising next, most useful first.
-    static func suggestions(
-        _ entries: [EntrySample], exercises: [ExerciseInfo], now: Date, calendar: Calendar
-    ) -> [Suggestion] {
-        // Advice from a day or two of history would be noise.
-        guard Stats.practicedDays(entries, calendar: calendar).count >= 3 else { return [] }
-        let today = calendar.startOfDay(for: now)
-        guard let from = calendar.date(byAdding: .day, value: -(suggestionWindowDays - 1), to: today) else { return [] }
-        let active = exercises.filter { !$0.isArchived }.sorted { $0.name < $1.name }
-        let recent = entries.filter { $0.start >= from }
-
-        // Index once instead of scanning every entry for each exercise on every Today tick.
-        var tempos: [UUID: [EntrySample]] = [:]
-        var lastPlayed: [UUID: Date] = [:]
-        var totalSeconds: [UUID: TimeInterval] = [:]
-        for entry in entries {
-            guard let id = entry.exerciseID, entry.seconds > 0 else { continue }
-            if entry.bpm != nil { tempos[id, default: []].append(entry) }
-            lastPlayed[id] = max(lastPlayed[id] ?? .distantPast, entry.start)
-            totalSeconds[id, default: 0] += entry.seconds
-        }
-        var result: [Suggestion] = []
-        func add(_ kind: Suggestion.Kind, _ exercise: ExerciseInfo, _ reason: String) {
-            guard !result.contains(where: { $0.exerciseID == exercise.id }) else { return }
-            result.append(Suggestion(
-                kind: kind, exerciseID: exercise.id, name: exercise.name, category: exercise.category, reason: reason))
-        }
-
-        // The area with the least time, if it has had almost none.
-        var areaSeconds: [ExerciseCategory: TimeInterval] = [:]
-        for entry in recent where ExerciseCategory.skillAreas.contains(entry.category) {
-            areaSeconds[entry.category, default: 0] += entry.seconds
-        }
-        let areaTotal = areaSeconds.values.reduce(0, +)
-        let stocked = ExerciseCategory.skillAreas.filter { area in active.contains { $0.category == area } }
-        if areaTotal > 0,
-            let thinnest = stocked.min(by: { (areaSeconds[$0] ?? 0, $0.rawValue) < (areaSeconds[$1] ?? 0, $1.rawValue) }),
-            (areaSeconds[thinnest] ?? 0) / areaTotal < 0.05,
-            let exercise = active.filter({ $0.category == thinnest })
-                .min(by: { (lastPlayed[$0.id] ?? .distantPast) < (lastPlayed[$1.id] ?? .distantPast) })
-        {
-            let time = areaSeconds[thinnest] ?? 0
-            let area = thinnest.title.lowercased()
-            add(.neglected, exercise, time == 0 ? "No \(area) in four weeks" : "Only \(Format.duration(time)) of \(area) in four weeks")
-        }
-
-        // The exercise closest to its target tempo without having reached it.
-        var recentBest: [UUID: Int] = [:]
-        for entry in recent {
-            if let id = entry.exerciseID, let bpm = entry.bpm {
-                recentBest[id] = max(recentBest[id] ?? 0, bpm)
-            }
-        }
-        let near = active.compactMap { exercise -> (ExerciseInfo, Int, Int)? in
-            guard let target = exercise.targetBPM, let best = recentBest[exercise.id],
-                best < target, Double(best) >= Double(target) * 0.92
-            else { return nil }
-            return (exercise, target, target - best)
-        }
-        if let (exercise, target, gap) = near.min(by: { Double($0.2) / Double($0.1) < Double($1.2) / Double($1.1) }) {
-            add(.nearTarget, exercise, "\(gap) BPM from your target of \(target)")
-        }
-
-        // The loosest timing among exercises measured lately.
-        var timings: [UUID: [Int]] = [:]
-        for entry in recent {
-            if let id = entry.exerciseID, let timing = entry.timing {
-                timings[id, default: []].append(timing)
-            }
-        }
-        let loose = active.compactMap { exercise -> (ExerciseInfo, Double)? in
-            guard let scores = timings[exercise.id], scores.count >= 2 else { return nil }
-            return (exercise, Double(scores.reduce(0, +)) / Double(scores.count))
-        }
-        if let (exercise, score) = loose.min(by: { $0.1 < $1.1 }), score < 60 {
-            let tempo = recentBest[exercise.id].map { " Try \(slower($0)) BPM." } ?? ""
-            add(.loose, exercise, "Your loosest timing lately.\(tempo)")
-        }
-
-        // The last three sessions brought no new best. Several can fall on one day.
-        let stalled = active.compactMap { exercise -> (ExerciseInfo, Int, Date)? in
-            guard let history = tempos[exercise.id], history.count >= 4 else { return nil }
-            let series = sessionTempos(history)
-            guard series.count >= 4, series[series.count - 4].start >= from,
-                let before = series.dropLast(3).map(\.bpm).max(),
-                let lately = series.suffix(3).map(\.bpm).max(),
-                lately <= before, exercise.targetBPM.map({ before < $0 }) ?? true
-            else { return nil }
-            return (exercise, before, lastPlayed[exercise.id] ?? .distantPast)
-        }
-        if let (exercise, best, _) = stalled.max(by: { $0.2 < $1.2 }) {
-            add(.stalled, exercise, "No new best in three sessions. Start at \(slower(best)) BPM and build up.")
-        }
-
-        // Something that used to get real time and has been left alone.
-        let forgotten = active.compactMap { exercise -> (ExerciseInfo, Int)? in
-            guard let last = lastPlayed[exercise.id], (totalSeconds[exercise.id] ?? 0) >= 1800,
-                let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: last), to: today).day,
-                days >= 14
-            else { return nil }
-            return (exercise, days)
-        }
-        if let (exercise, days) = forgotten.max(by: {
-            ($0.0.isFavorite ? 1 : 0, totalSeconds[$0.0.id] ?? 0) < ($1.0.isFavorite ? 1 : 0, totalSeconds[$1.0.id] ?? 0)
-        }) {
-            add(.forgotten, exercise, "Not played for \(days) days")
-        }
-
-        return Array(result.prefix(3))
-    }
-
-    /// Keep the best take of each session. An entry with no session stands on its own.
-    private static func sessionTempos(_ entries: [EntrySample]) -> [(start: Date, bpm: Int)] {
-        var series: [(start: Date, bpm: Int)] = []
-        var positions: [UUID: Int] = [:]
-        for entry in entries {
-            guard let bpm = entry.bpm else { continue }
-            if let id = entry.sessionID, let index = positions[id] {
-                series[index].start = min(series[index].start, entry.start)
-                series[index].bpm = max(series[index].bpm, bpm)
-            } else {
-                if let id = entry.sessionID { positions[id] = series.count }
-                series.append((entry.start, bpm))
-            }
-        }
-        return series.sorted { $0.start < $1.start }
-    }
-
-    /// A tenth under a tempo, on a multiple of five.
-    private static func slower(_ bpm: Int) -> Int {
-        max(40, Int((Double(bpm) * 0.9 / 5).rounded()) * 5)
     }
 }
 

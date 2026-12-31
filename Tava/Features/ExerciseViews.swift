@@ -181,7 +181,7 @@ struct EmptyLibrary: View {
         ContentUnavailableView {
             Label("No exercises yet", systemImage: "music.note.list")
         } description: {
-            Text("Add what you practise, or start from a set of common drum exercises and change them to fit.")
+            Text("Start with warm-ups, grooves, fills and rudiments, all written out with tempos, or add your own.")
         } actions: {
             // Only the horizontal layout needs unbroken labels. At large text sizes
             // even a single button can be wider than the column.
@@ -197,7 +197,7 @@ struct EmptyLibrary: View {
 
     @ViewBuilder
     private var actions: some View {
-        Button("Add starter exercises") {
+        Button("Add Tava’s exercises") {
             PracticeStore.addStarterExercises(to: context)
         }
         .buttonStyle(.action)
@@ -439,6 +439,12 @@ struct LibraryView: View {
                         Button("New exercise", systemImage: "plus") {
                             search = ""
                             isCreating = true
+                        }
+                        let own = Repertoire.missing(from: exercises.map(\.name)).count
+                        if own > 0 {
+                            Button("Add \(own) written-out exercises", systemImage: "music.quarternote.3") {
+                                Repertoire.add(to: context)
+                            }
                         }
                         if missing > 0 {
                             Button(

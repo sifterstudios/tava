@@ -1,0 +1,652 @@
+import AVFoundation
+import Foundation
+import SwiftData
+import Testing
+
+@testable import Tava
+
+private let calendar: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Europe/Oslo")!
+    return calendar
+}()
+
+private func date(_ day: Int, hour: Int = 12) -> Date {
+    calendar.date(from: DateComponents(year: 2026, month: 3, day: day, hour: hour))!
+}
+
+private func scratch() -> UserDefaults { UserDefaults(suiteName: "GuidedTests-\(UUID())")! }
+
+// MARK: What Tava can write out
+
+@MainActor
+struct RepertoireTests {
+    @Test func everyExerciseIsWrittenOutAndGoesRoundInItsBar() {
+        let all = Repertoire.rudiments + Repertoire.all
+        #expect(Set(all.map { Repertoire.key($0.name) }).count == all.count)
+        for exercise in all {
+            #expect(exercise.start < exercise.target, "\(exercise.name)")
+            #expect((1...3).contains(exercise.level) && !exercise.how.isEmpty)
+            guard exercise.category != .improvisation else { continue }
+            guard let pattern = exercise.pattern else {
+                Issue.record("\(exercise.name) has no notation")
+                continue
+            }
+            let bars = pattern.length / Double(pattern.beatsPerBar)
+            let rounds = 1 / bars
+            #expect(abs(bars - bars.rounded()) < 0.001 || abs(rounds - rounds.rounded()) < 0.001, "\(exercise.name) drifts against the bar")
+            #expect(pattern.notes.allSatisfy { $0.start + $0.duration <= pattern.length + 0.001 }, "\(exercise.name)")
+            let written = pattern.rows(of: 4).reduce(0) { $0 + $1.pattern.notes.count }
+            #expect(written == pattern.notes.count, "\(exercise.name)")
+        }
+        let opens = Repertoire.warmups.allSatisfy { $0.opens }
+        #expect(opens)
+        #expect(Set(Repertoire.all.map(\.category)).isSuperset(of: [.warmup, .technique, .grooves, .fills, .independence, .reading, .improvisation]))
+    }
+
+    @Test func kitPatternsReadLikeADrumTab() throws {
+        let rock = try #require(RhythmPattern(kit: ["h x-x-", "s --o-", "k o---"], stepsPerBeat: 2))
+        #expect(rock.isKit && rock.length == 2 && rock.notes.map(\.start) == [0, 1])
+        #expect(rock.notes[0].drums == [.hihat, .kick] && rock.notes[1].drums == [.hihat, .snare])
+        #expect(RhythmPattern(kit: ["h x-x-", "s --o"], stepsPerBeat: 2) == nil, "lines of different lengths")
+        #expect(RhythmPattern(kit: ["h -x-x"], stepsPerBeat: 2) == nil, "nothing on the first beat")
+        #expect(RhythmPattern(kit: ["q x---"], stepsPerBeat: 2) == nil, "no such drum")
+        #expect(NotationView(pattern: rock).spoken == "1 hi-hat and kick, 2 hi-hat and snare")
+    }
+
+    @Test func stickingTypedInNotesBecomesNotation() throws {
+        let typed = try #require(RhythmPattern(typed: ">R L R R >L R L L"))
+        #expect(typed.length == 2 && typed.notes.map(\.isAccent) == [true, false, false, false, true, false, false, false])
+        #expect(try #require(RhythmPattern(typed: "lR L R")).notes[0].graces == 1)
+        for prose in ["Relax", "Left hand lead", "Book page 12", "R", "R L R L R", ""] { #expect(RhythmPattern(typed: prose) == nil, "\(prose)") }
+    }
+
+    @Test func addingFillsTheLibraryOnce() throws {
+        let container = AppContainer.inMemory()
+        let context = container.mainContext
+        context.insert(Exercise(name: " shuffle", category: .grooves))
+        #expect(Repertoire.add(to: context) == Repertoire.all.count - 1)
+        #expect(Repertoire.add(to: context) == 0)
+    }
+}
+
+// MARK: The plan
+
+@MainActor
+struct PlannerTests {
+    private func candidates(_ change: (inout Candidate) -> Void = { _ in }) -> [Candidate] {
+        (Repertoire.rudiments + Repertoire.all).map {
+            var candidate = Candidate(
+                name: $0.name, category: $0.category, pattern: $0.pattern, isOwned: false, start: $0.start, target: $0.target,
+                level: $0.level, opens: $0.opens, how: $0.how)
+            change(&candidate)
+            return candidate
+        }
+    }
+
+    private func entry(_ name: String, day: Int, bpm: Int?, timing: Int? = nil, rating: Int? = nil, minutes: Double = 5, category: ExerciseCategory = .rudiments) -> EntrySample {
+        EntrySample(start: date(day), seconds: minutes * 60, category: category, exerciseID: nil, name: name, bpm: bpm, rating: rating, timing: timing, sessionID: UUID())
+    }
+
+    private func input(_ candidates: [Candidate], day: Int = 20, log: DaySample? = nil, answers: [CoachAnswer] = []) -> Planner.Input {
+        Planner.Input(candidates: candidates, entries: candidates.flatMap(\.history).sorted { $0.start < $1.start }, day: log, answers: answers, now: date(day), calendar: calendar)
+    }
+
+    /// A drummer who has played everything for three weeks, well enough to go up.
+    private func practised() -> [Candidate] {
+        candidates { candidate in
+            candidate.isOwned = true
+            let bpm = candidate.start + 4
+            candidate.history = [1, 6, 11, 16].map { entry(candidate.name, day: $0, bpm: bpm, rating: 4, category: candidate.category) }
+        }
+    }
+
+    @Test(arguments: [false, true]) func anyLengthIsFilledSensibly(experienced: Bool) {
+        let input = input(experienced ? practised() : candidates())
+        for minutes in stride(from: 5, through: 90, by: 5) {
+            let plan = Planner.plan(PlanRequest(minutes: minutes), input)
+            let share = plan.seconds / Double(minutes * 60)
+            #expect((0.85...1.15).contains(share), "\(minutes) min became \(plan.seconds / 60)")
+            #expect(plan.blocks.first?.role == .warmup)
+            #expect(plan.blocks.allSatisfy { $0.seconds <= 420 && $0.bars > 0 }, "\(minutes) min has a block that goes on too long")
+            #expect((plan.blocks.last?.role == .close) == (minutes >= 20))
+            #expect(!plan.why.isEmpty && plan.blocks.allSatisfy { !$0.reason.isEmpty })
+            if plan.focuses.count > 1 {
+                #expect(zip(plan.blocks, plan.blocks.dropFirst()).allSatisfy { $0.name != $1.name }, "the same thing twice running at \(minutes)")
+            }
+            // Warm-ups share one click, so they run into each other.
+            #expect(Set(plan.blocks.filter { $0.role == .warmup }.map(\.bpm)).count == 1)
+        }
+    }
+
+    @Test func atMostTwoThingsGoUpAndOneIsNew() {
+        let ready = practised()
+        for angle in [nil, SessionPlan.Angle.push] {
+            let plan = Planner.plan(PlanRequest(minutes: 60, angle: angle), input(ready))
+            #expect(plan.focuses.filter { ($0.previousBPM ?? 999) < $0.bpm }.count <= Planner.maximumRaises)
+        }
+        var some = ready
+        for index in some.indices where index.isMultiple(of: 2) { some[index].history = [] }
+        let plan = Planner.plan(PlanRequest(minutes: 60), input(some))
+        let new = Set(some.filter { $0.history.isEmpty }.map(\.name))
+        #expect(plan.focuses.filter { new.contains($0.name) }.count <= 1)
+    }
+
+    @Test func aHardDayRaisesNothing() {
+        for (log, answers) in [
+            (DaySample(day: date(20), mood: nil, weather: nil, sleepHours: 5), []),
+            (DaySample(day: date(20), mood: 1, weather: nil, sleepHours: 8), []),
+            (nil, [CoachAnswer(date: date(19, hour: 20), kind: .dropped, exercise: "flam", effect: .tiredHands)]),
+        ] as [(DaySample?, [CoachAnswer])] {
+            let plan = Planner.plan(PlanRequest(minutes: 45), input(practised(), log: log, answers: answers))
+            #expect(plan.angle == .easy && plan.why.contains("today"))
+            #expect(plan.focuses.allSatisfy { ($0.previousBPM ?? 0) <= $0.bpm ? $0.previousBPM == nil : true })
+            #expect(plan.blocks.allSatisfy { $0.ceiling == nil || $0.ceiling! >= $0.bpm })
+        }
+    }
+
+    @Test func theTempoFollowsWhatHappened() {
+        var candidate = candidates().first { $0.name == "Single paradiddle" }!
+        #expect(Planner.tempo(for: candidate, answers: [], easy: false).bpm == candidate.start)
+        candidate.history = [entry(candidate.name, day: 10, bpm: 90)]
+        #expect(Planner.tempo(for: candidate, answers: [], easy: false).bpm == 90, "no evidence, no change")
+        candidate.history = [entry(candidate.name, day: 9, bpm: 90, rating: 4), entry(candidate.name, day: 10, bpm: 90, rating: 5)]
+        #expect(Planner.tempo(for: candidate, answers: [], easy: false).move == .raise)
+        candidate.history = [entry(candidate.name, day: 10, bpm: 90, rating: 1)]
+        #expect(Planner.tempo(for: candidate, answers: [], easy: false).move == .lower)
+        let fast = CoachAnswer(date: date(11), kind: .untested, exercise: "single paradiddle", effect: .tooFast)
+        #expect(Planner.tempo(for: candidate, answers: [fast], easy: false).bpm == 90 - Coach.lowerStep)
+        candidate.history = (6...9).map { entry(candidate.name, day: $0, bpm: 90, rating: 3) }
+        #expect(Planner.tempo(for: candidate, answers: [], easy: false).bpm == 90 - Coach.lowerStep, "stuck")
+        candidate.history = [entry(candidate.name, day: 10, bpm: 90, rating: 1)]
+        // Said before it was last played: used up.
+        candidate.history.append(entry(candidate.name, day: 12, bpm: 82))
+        #expect(Planner.tempo(for: candidate, answers: [fast], easy: false).bpm == 82)
+    }
+
+    @Test func whatIsLeftOutComesBack() throws {
+        var played = practised()
+        for index in played.indices where played[index].category == .independence { played[index].history = [] }
+        let plan = Planner.plan(PlanRequest(minutes: 45), input(played))
+        #expect(plan.focuses.contains { $0.category == .independence })
+        #expect(plan.focuses.first { $0.category == .independence }?.reason.contains("independence") == true)
+        #expect(Set(plan.focuses.map(\.category)).count >= 3)
+    }
+
+    @Test func yesterdaysWorkMakesTodayDifferent() {
+        let today = Planner.plan(PlanRequest(minutes: 30), input(practised()))
+        var played = practised()
+        for index in played.indices where today.focuses.contains(where: { $0.name == played[index].name }) {
+            played[index].history.append(entry(played[index].name, day: 20, bpm: played[index].start + 4, category: played[index].category))
+        }
+        var next = input(played)
+        next.now = date(21)
+        let tomorrow = Planner.plan(PlanRequest(minutes: 30), next)
+        #expect(Set(tomorrow.focuses.map(\.name)) != Set(today.focuses.map(\.name)))
+    }
+
+    @Test func aBigJournalIsPlannedAtOnce() {
+        var big = practised()
+        for index in big.indices {
+            big[index].history = (0..<200).map { entry(big[index].name, day: 1 + $0 % 19, bpm: 90, timing: 70, category: big[index].category) }.sorted { $0.start < $1.start }
+        }
+        let input = input(big)
+        let clock = ContinuousClock()
+        let time = clock.measure { _ = Planner.plan(PlanRequest(minutes: 45), input) }
+        // 12,000 entries. Pressing Longer must not be felt; this is a slow debug build.
+        #expect(time < .milliseconds(400), "\(time)")
+    }
+}
+
+// MARK: Changing the plan
+
+@MainActor
+struct DayPlanTests {
+    // A context does not keep its container alive.
+    private let container = AppContainer.inMemory()
+
+    private func setUp() -> (DayPlan, CoachMemory, ModelContext) {
+        let context = container.mainContext
+        Repertoire.add(to: context)
+        let memory = CoachMemory(defaults: scratch())
+        let day = DayPlan()
+        day.refresh(context: context, memory: memory, now: date(20), calendar: calendar)
+        return (day, memory, context)
+    }
+
+    @Test func lengthSwapAndRemoveDoWhatTheySay() throws {
+        let (day, memory, _) = setUp()
+        day.setMinutes(30, memory: memory)
+        #expect(memory.minutes == 30)
+        let before = try #require(day.plan)
+        #expect(before.focuses.count == 4)
+
+        let other = try #require(before.alternatives.first)
+        day.swap(before.focuses[1].name, for: other)
+        var names = before.focuses.map(\.name)
+        names[1] = other
+        #expect(day.plan?.focuses.map(\.name) == names, "it takes the place of the one it replaces")
+
+        day.remove(names[0])
+        #expect(day.plan?.focuses.map(\.name) == Array(names.dropFirst()))
+        let longer = try #require(day.plan)
+        #expect(abs(longer.seconds - 1800) < 270, "the others get its time")
+
+        day.add(names[0])
+        #expect(day.plan?.focuses.last?.name == names[0] && day.plan?.focuses.count == 4)
+
+        day.setWarmup(false)
+        #expect(day.plan?.blocks.contains { $0.role == .warmup } == false)
+        let close = try #require(day.plan?.blocks.last)
+        day.swap(close.name, for: "One idea, many ways" == close.name ? "Trade fours" : "One idea, many ways")
+        #expect(day.plan?.blocks.last?.role == .close && day.plan?.blocks.last?.name != close.name)
+
+        day.setMinutes(10, memory: memory)
+        #expect(day.plan?.focuses.count == 2 && day.plan?.focuses.contains { $0.name == other } == true, "what was put in by hand stays")
+        day.setMinutes(30, memory: memory)
+
+        #expect(day.isAltered)
+        day.reset()
+        #expect(day.plan?.focuses.map(\.name) == before.focuses.map(\.name))
+    }
+
+    @Test func aPlanIsKeptAsARoutineAndPlaysAsOne() throws {
+        let (day, _, context) = setUp()
+        let plan = try #require(day.plan)
+        let routine = DayPlan.save(plan, as: "Tuesday", context: context)
+        #expect(Set(routine.sortedSteps.compactMap(\.exercise?.name)) == Set(plan.blocks.map(\.name)))
+        let replay = DayPlan.plan(for: routine, answers: [], now: date(20))
+        #expect(replay.blocks.map(\.name) == routine.sortedSteps.compactMap(\.exercise?.name))
+        #expect(replay.blocks.allSatisfy { !$0.isFree })
+
+        let song = Exercise(name: "Song with the band", category: .repertoire)
+        context.insert(song)
+        PracticeStore.addStep(song, minutes: 4, to: routine, context: context)
+        let last = try #require(DayPlan.plan(for: routine, answers: [], now: date(20)).blocks.last)
+        #expect(last.isFree && abs(last.seconds - 240) < 10, "no click over something that never had one")
+    }
+
+    @Test func anArchivedExerciseIsNotBroughtBack() throws {
+        let (day, memory, context) = setUp()
+        let all = try context.fetch(FetchDescriptor<Exercise>())
+        for exercise in all where exercise.category == .grooves { exercise.isArchived = true }
+        day.refresh(context: context, memory: memory, now: date(20), calendar: calendar)
+        #expect(day.plan?.blocks.contains { $0.category == .grooves } == false)
+        #expect(day.plan?.alternatives.contains("Shuffle") == false)
+    }
+}
+
+// MARK: Questions and words
+
+@MainActor
+struct CoachQuestionTests {
+    private func entry(_ name: String, day: Int, bpm: Int, timing: Int? = nil, rating: Int? = nil, session: UUID = UUID()) -> EntrySample {
+        EntrySample(start: date(day), seconds: 300, category: .rudiments, exerciseID: nil, name: name, bpm: bpm, rating: rating, timing: timing, sessionID: session)
+    }
+
+    private func ask(_ played: [EntrySample], _ history: [EntrySample] = [], traces: [SessionTrace] = [], answers: [CoachAnswer] = []) -> CoachQuestion? {
+        Coach.question(played: played, history: history, traces: traces, answers: answers, now: date(20, hour: 13), calendar: calendar)
+    }
+
+    @Test func anOrdinarySessionIsNotQuestioned() {
+        let history = (10...15).map { entry("Flam", day: $0, bpm: 80, timing: 75) }
+        #expect(ask([entry("Flam", day: 20, bpm: 80, timing: 70)], history) == nil)
+        #expect(ask([entry("Flam", day: 20, bpm: 100, timing: 40)], history) == nil, "a new tempo is meant to be looser")
+        #expect(ask([entry("Drag", day: 20, bpm: 80, timing: 30)]) == nil, "nothing to compare with")
+    }
+
+    @Test func aDropIsAskedAboutOnceAndNotAgainForTenDays() throws {
+        let history = (10...15).map { entry("Flam", day: $0, bpm: 80, timing: 75) }
+        let bad = [entry("Flam", day: 20, bpm: 80, timing: 50)]
+        let question = try #require(ask(bad, history))
+        #expect(question.kind == .dropped && question.text.contains("Flam") && question.options.count == 3)
+        #expect(Set(question.options.map(\.effect)).count == question.options.count, "answers that change the same thing are one answer")
+        func answered(_ day: Int) -> [CoachAnswer] { [CoachAnswer(date: date(day), kind: .dropped, exercise: "flam", effect: .none)] }
+        #expect(ask(bad, history, answers: answered(20)) == nil, "one a day")
+        #expect(ask(bad, history, answers: answered(14)) == nil)
+        #expect(ask(bad, history, answers: answered(5)) != nil)
+    }
+
+    @Test func otherReasonsToAsk() {
+        let trace = { (day: Int, played: Double, skipped: [String]) in SessionTrace(date: date(day), plannedSeconds: 1200, playedSeconds: played, skipped: skipped) }
+        #expect(ask([entry("Drag", day: 20, bpm: 80, timing: 80)], traces: [trace(19, 1200, ["drag"]), trace(20, 1200, ["drag"])])?.kind == .skipped)
+        #expect(ask([], traces: [trace(19, 300, []), trace(20, 400, [])])?.kind == .cutShort)
+        #expect(ask([], traces: [trace(19, 1200, []), trace(20, 400, [])]) == nil)
+        let flat = [16, 18].map { entry("Drag", day: $0, bpm: 80) }
+        #expect(ask([entry("Drag", day: 20, bpm: 80)], flat)?.kind == .untested)
+        #expect(ask([entry("Drag", day: 20, bpm: 80, rating: 3)], flat) == nil)
+    }
+
+    @Test func answersAreKeptAndShortenThePlan() throws {
+        let defaults = scratch()
+        let memory = CoachMemory(defaults: defaults)
+        memory.record(SessionTrace(date: .now, plannedSeconds: 1800, playedSeconds: 640, skipped: []))
+        let question = CoachQuestion(kind: .cutShort, exercise: "", text: "", options: [])
+        memory.record(.init(title: "Yes", effect: .shorter, result: ""), to: question)
+        #expect(memory.minutes == 10)
+        let again = CoachMemory(defaults: defaults)
+        #expect(again.minutes == 10 && again.answers == memory.answers && again.traces.count == 1)
+    }
+
+    @Test func wordsWithMadeUpNumbersAreNotShown() {
+        let facts = "Flam at 80 BPM. Not played for 14 days"
+        #expect(CoachWriter.checked("Flam comes back at 80 after 14 days away", facts: facts) == "Flam comes back at 80 after 14 days away.")
+        for bad in ["Flam goes up to 95 today", "Ready to play Flam at 80?", "Great work on that Flam!", "Flam", "Flam at 80.\nThen rest a while."] {
+            #expect(CoachWriter.checked(bad, facts: facts) == nil, "\(bad)")
+        }
+    }
+}
+
+// MARK: Flams
+
+@MainActor
+struct FlamTests {
+    private static let rate = 48000.0
+
+    /// Snare-like strokes at the given times: noise and a ring that both die away.
+    private func audio(_ strokes: [(time: Double, level: Float)], seconds: Double) -> [Float] {
+        var random = SeededGenerator(seed: 5)
+        var samples = (0..<Int(seconds * Self.rate)).map { _ in Float.random(in: -0.0004...0.0004, using: &random) }
+        for stroke in strokes {
+            let start = Int(stroke.time * Self.rate)
+            for index in 0..<Int(0.12 * Self.rate) where start + index < samples.count {
+                let t = Double(index) / Self.rate
+                let click = Float(exp(-t / 0.004)) * Float.random(in: -1...1, using: &random)
+                let ring = Float(exp(-t / 0.03) * sin(2 * .pi * 210 * t)) * 0.5
+                samples[start + index] += stroke.level * (click + ring) * Float(min(1, t / 0.0004))
+            }
+        }
+        return samples
+    }
+
+    private func strokes(in samples: [Float]) -> [Stroke] {
+        var detector = FlamDetector(sampleRate: Self.rate), grouper = StrokeGrouper()
+        var heard: [Stroke] = []
+        // As the microphone delivers it.
+        for start in stride(from: 0, to: samples.count, by: 4096) {
+            samples[start..<min(samples.count, start + 4096)].withUnsafeBufferPointer { part in
+                detector.process(part) { attack in
+                    if let stroke = grouper.add(time: Double(attack.sample) / Self.rate, strength: attack.strength) { heard.append(stroke) }
+                }
+            }
+        }
+        if let last = grouper.flush() { heard.append(last) }
+        return heard
+    }
+
+    @Test(arguments: [18.0, 30, 45]) func theGapOfAFlamIsMeasured(gap: Double) throws {
+        let hits = (0..<16).map { 0.2 + Double($0) * 0.5 }
+        let written = hits.flatMap { hit -> [(time: Double, level: Float)] in [(hit - gap / 1000, 0.12), (hit, 0.6)] }
+        let heard = strokes(in: audio(written, seconds: 8.5))
+        #expect(heard.count == 16)
+        let reading = try #require(FlamReading.read(heard.enumerated().map { (stroke: $1, hand: $0.isMultiple(of: 2) ? Hand.right : .left) }))
+        #expect(reading.isReadable)
+        let measured = try #require(reading.gapMs)
+        #expect(abs(measured - gap) < 3)
+        #expect(zip(heard, hits).allSatisfy { abs($0.time - $1) < 0.004 }, "timing is taken from the main note")
+    }
+
+    @Test func singleStrokesAreNotFlams() {
+        let hits = (0..<16).map { 0.2 + Double($0) * 0.4 }
+        let heard = strokes(in: audio(hits.map { ($0, 0.6) }, seconds: 7))
+        #expect(heard.count == 16 && heard.allSatisfy { $0.graceMs == nil })
+    }
+
+    private func reading(_ gaps: [Double?], level: Double = 0.4) -> FlamReading {
+        FlamReading.read(gaps.enumerated().map { (Stroke(time: Double($0), graceMs: $1, graceLevel: $1 == nil ? nil : level), $0.isMultiple(of: 2) ? .right : .left) })!
+    }
+
+    @Test func consistencyIsJudgedNotWidth() {
+        #expect(reading(Array(repeating: 20, count: 12)).isEven && reading(Array(repeating: 40, count: 12)).isEven)
+        #expect(!reading([10, 40, 22, 48, 15, 36, 12, 44, 28, 50]).isEven)
+        let hands = reading((0..<12).map { $0.isMultiple(of: 2) ? 20 : 34 })
+        #expect(hands.handsDiffer && !hands.isEven && hands.summary.contains("left hand"))
+        #expect(!reading(Array(repeating: nil, count: 12)).isReadable)
+        #expect(reading(Array(repeating: nil, count: 12)).summary.contains("one stroke"))
+        #expect(reading([20, 20]).summary.contains("few more"))
+    }
+
+    @Test func unevenFlamsHoldTheTempo() throws {
+        let pattern = try #require(Rudiments.pattern(named: "Flam tap"))
+        func takes(_ flams: FlamReading) -> [Take] {
+            (1...Coach.tightTakesToRaise).map { day in
+                let notes = NoteTiming(notes: pattern.notes.map { NoteResult(note: $0.id, hits: 20, offsetMs: 0) }, rightMs: 0, leftMs: 0, cycles: 20, flams: flams)
+                return Take(start: date(day), bpm: 80, score: 92, offsetMs: 0, notes: notes)
+            }
+        }
+        #expect(Coach.advice(takes(reading(Array(repeating: 25, count: 12))), target: 100, pattern: pattern)?.move == .raise)
+        #expect(Coach.advice(takes(reading([10, 40, 22, 48, 15, 36, 12, 44, 28, 50])), target: 100, pattern: pattern)?.move == .hold)
+    }
+
+    @Test func aReadingSurvivesTheJournalAndOldOnesStillOpen() throws {
+        let entry = PracticeEntry(exercise: nil, name: "Flam", category: .rudiments)
+        entry.noteTiming = NoteTiming(notes: [], rightMs: 1, leftMs: 2, cycles: 8, flams: reading(Array(repeating: 25, count: 12)))
+        #expect(entry.noteTiming?.flams?.gapMs == 25)
+        let old = Data(#"{"notes":[],"rightMs":1,"leftMs":2,"cycles":8}"#.utf8)
+        #expect(try JSONDecoder().decode(NoteTiming.self, from: old).flams == nil)
+    }
+}
+
+// MARK: Playing it
+
+@MainActor
+struct GuidedSessionTests {
+    /// Runs the audio clock by hand: no speaker, no waiting.
+    private final class Stage {
+        let engine = AVAudioEngine()
+        let metronome: Metronome
+        let output: AVAudioPCMBuffer
+        let guide: GuidedSession
+        let container = AppContainer.inMemory()
+        var context: ModelContext { container.mainContext }
+        let memory = CoachMemory(defaults: scratch())
+        let listener = Listener(simulated: false, defaults: scratch())
+        var heard: [Float] = []
+        var keeps = false
+
+        init(speaks: Bool = false) throws {
+            let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1))
+            try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+            output = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4096))
+            metronome = Metronome(defaults: scratch(), engine: engine)
+            // A word is half a second of a steady level, to be found again in the output.
+            guide = GuidedSession(voice: VoiceBooth { _ in VoiceClip(samples: Array(repeating: 0.8, count: 11025), sampleRate: 22050) }, defaults: scratch())
+            guide.speaks = speaks
+            guide.listens = false
+        }
+
+        func start(_ blocks: [PlanBlock]) async throws {
+            let plan = SessionPlan(angle: .balance, blocks: blocks, why: "", alternatives: [])
+            await guide.start(plan, context: context, metronome: metronome, listener: listener, memory: memory)?.value
+            try #require(guide.phase == .playing)
+        }
+
+        func play(_ seconds: Double) throws {
+            var left = Int(seconds * 44100)
+            while left > 0, metronome.isPlaying {
+                let count = min(left, 4096)
+                try #require(try engine.renderOffline(AVAudioFrameCount(count), to: output) == .success)
+                if keeps { heard += UnsafeBufferPointer(start: output.floatChannelData![0], count: count) }
+                left -= count
+                metronome.topUpProgram()
+                guide.follow()
+            }
+        }
+
+        var entries: [PracticeEntry] { ((try? context.fetch(FetchDescriptor<PracticeEntry>(sortBy: [SortDescriptor(\.startedAt)]))) ?? []) }
+
+        /// As if the exercise had been going for this long by the wall clock.
+        func age(_ entry: PracticeEntry, _ seconds: Double) { entry.accumulated += seconds }
+    }
+
+    private func block(_ name: String, _ bpm: Int, bars: Int = 4, role: PlanBlock.Role = .focus, category: ExerciseCategory = .rudiments, clicks: Subdivision = .quarter) -> PlanBlock {
+        PlanBlock(name: name, category: category, role: role, bpm: bpm, bars: bars, clicks: clicks, reason: "")
+    }
+
+    @Test func theClickNeverStopsAndEveryChangeIsOnABarLine() async throws {
+        let stage = try Stage()
+        stage.keeps = true
+        // Same tempo runs straight on; a new tempo gets a bar of count-in at the new one.
+        try await stage.start([block("Flam", 120, bars: 2), block("Drag", 120, bars: 2), block("Flam tap", 150, bars: 2)])
+        try stage.play(2 + 4 + 4 + 1.6 + 3.2 + 0.4)
+        var expected: [Double] = (0..<20).map { Double($0) * 0.5 }
+        expected += (0..<12).map { 10 + Double($0) * 0.4 }
+        expected.append(14.8)
+        var found: [Double] = []
+        for (index, sample) in stage.heard.enumerated() where abs(sample) > 0.05 {
+            let time = Double(index) / 44100
+            if time - (found.last ?? -1) > 0.2 { found.append(time) }
+        }
+        #expect(found.count == expected.count, "\(found)")
+        // Every click starts the same way, so they are this far apart to the sample or two.
+        for (a, b) in zip(found, expected) { #expect(abs(a - found[0] - b) < 0.0005, "\(a) should be \(b)") }
+    }
+
+    @Test func theVoiceCountsOnTheBeatWithoutStoppingTheClick() async throws {
+        let stage = try Stage(speaks: true)
+        stage.keeps = true
+        await stage.guide.voice.prepare(VoiceBooth.counts + ["Drag, 120", "Flam, 120", GuidedSession.ending])
+        try await stage.start([block("Flam", 120, bars: 4), block("Drag", 120, bars: 4)])
+        try stage.play(20)
+        /// The voice in the tests is a level of 0.8 for half a second.
+        func isSpoken(_ time: Double) -> Bool { stage.heard[Int(time * 44100)...].prefix(400).allSatisfy { $0 > 0.4 } }
+        // Name over the first bar, count over the second, then play.
+        #expect(isSpoken(0.3) && !isSpoken(1.3) && isSpoken(2.3) && isSpoken(3.3) && !isSpoken(4.3))
+        // The next name comes two bars before its exercise and the count right before it.
+        #expect(!isSpoken(6.3) && isSpoken(8.3) && !isSpoken(9.3) && isSpoken(10.3) && isSpoken(11.3) && !isSpoken(12.3))
+    }
+
+    @Test func eachExerciseIsLoggedOnItsOwn() async throws {
+        let stage = try Stage()
+        try await stage.start([block("Flam", 120), block("Shuffle", 130, category: .grooves), block("Flam", 120, role: .again)])
+        #expect(stage.entries.map(\.exerciseName) == ["Flam"])
+        try stage.play(2 + 8 + 1)
+        #expect(stage.entries.map(\.exerciseName) == ["Flam", "Shuffle"])
+        try stage.play(1 + 8 + 2)
+        #expect(stage.guide.index == 2)
+        let entries = stage.entries
+        #expect(entries.map(\.bpm) == [120, 130, 120] && entries.map(\.isFinished) == [true, true, false])
+        #expect(entries.allSatisfy { $0.plannedSeconds != nil } && Set(entries.compactMap(\.session?.id)).count == 1)
+        #expect(entries[1].exercise?.targetBPM == 140, "one that was not in the library is added with its target")
+        #expect(entries[0].exercise === entries[2].exercise)
+
+        for entry in entries { stage.age(entry, 20) }
+        try stage.play(12)
+        #expect(stage.guide.phase == .finished && !stage.metronome.isPlaying)
+        #expect(stage.guide.summary?.lines.map(\.name) == ["Flam", "Shuffle", "Flam"])
+        #expect(PracticeStore.activeSession(in: stage.context) == nil)
+        #expect(stage.memory.traces.count == 1)
+        stage.guide.close()
+        #expect(stage.guide.phase == .idle)
+    }
+
+    @Test func pauseGoesBackToTheStartOfTheRoundAndKeepsOneEntry() async throws {
+        let stage = try Stage()
+        try await stage.start([block("Flam", 120, bars: 8), block("Drag", 120)])
+        try stage.play(2 + 7)
+        stage.guide.pause()
+        #expect(stage.guide.phase == .paused && !stage.metronome.isPlaying)
+        #expect(stage.entries.last?.isRunning == false)
+        let left = stage.guide.remaining().block
+        #expect(abs(left - 10) < 0.1, "three bars of eight were played, not \(left) s")
+        await stage.guide.resume()
+        try stage.play(0.2)
+        #expect(stage.metronome.programPosition()?.bar.isCountIn == true, "counted in again")
+        try stage.play(2)
+        #expect(stage.metronome.programPosition()?.bar.bar == 3)
+        #expect(stage.entries.count == 1 && stage.entries[0].isRunning)
+    }
+
+    @Test func somethingElseStoppingTheClickPauses() async throws {
+        let stage = try Stage()
+        try await stage.start([block("Flam", 120, bars: 8)])
+        try stage.play(7)
+        stage.metronome.stop()
+        stage.guide.follow()
+        #expect(stage.guide.phase == .paused)
+        await stage.guide.resume()
+        try stage.play(2.2)
+        #expect(stage.metronome.programPosition()?.bar.bar == 2, "and it picks up where it was")
+    }
+
+    @Test func skipStayAndTempoTakeEffectAtOnce() async throws {
+        let stage = try Stage()
+        try await stage.start([block("Flam", 120, bars: 8), block("Drag", 100, bars: 8), block("Flam", 120, bars: 8, role: .again)])
+        try stage.play(3)
+        stage.guide.changeTempo(by: 4)
+        #expect(stage.guide.blocks.map(\.bpm) == [124, 100, 124] && stage.entries[0].bpm == 124)
+        try stage.play(0.1)
+        #expect(stage.metronome.programPosition()?.bar.bpm == 124)
+        stage.guide.skip()
+        #expect(stage.guide.index == 1)
+        try stage.play(0.1)
+        #expect(stage.metronome.programPosition()?.bar.bpm == 100)
+        let bars = stage.guide.blocks[1].bars
+        stage.guide.stay()
+        #expect(stage.guide.blocks[1].bars == bars + 24)
+        #expect(stage.guide.index == 1)
+
+        // Asked for in the last bar, when the way out is queued already.
+        stage.guide.skip()
+        try stage.play(2 + 14)
+        stage.guide.stay()
+        try stage.play(4)
+        #expect(stage.guide.phase == .playing && stage.guide.index == 2)
+    }
+
+    @Test func roundTwoAnswersRoundOne() async throws {
+        func second(score: Int, ceiling: Int?) async throws -> PlanBlock {
+            let stage = try Stage()
+            var again = block("Flam", 100, bars: 8, role: .again)
+            again.ceiling = ceiling
+            try await stage.start([block("Flam", 100, bars: 4), block("Drag", 100, bars: 4), again])
+            stage.guide.keep(TimingResult(hits: 60, bpm: 100, grid: 1, offsetMs: 0, spreadMs: 5, score: score), notes: nil, offsetIsReliable: true, forBlock: 0)
+            try stage.play(20)
+            return stage.guide.blocks[2]
+        }
+        let up = try await second(score: Coach.tightScore + 2, ceiling: 140)
+        #expect(up.bpm == 100 + Coach.raiseStep && up.previousBPM == 100 && up.reason.contains("tight"))
+        let score95_nil = try await second(score: 95, ceiling: nil)
+        #expect(score95_nil.bpm == 100, "it went up today already")
+        let score95_102 = try await second(score: 95, ceiling: 102)
+        #expect(score95_102.bpm == 102)
+        let score40_140 = try await second(score: 40, ceiling: 140)
+        #expect(score40_140.bpm == 100 - Coach.lowerStep)
+        let score70_140 = try await second(score: 70, ceiling: 140)
+        #expect(score70_140.bpm == 100)
+    }
+
+    @Test func aSessionOfYourOwnTimeHasNoClickAndNoTempo() async throws {
+        let stage = try Stage()
+        stage.keeps = true
+        var free = block("Song", 100, bars: 4, category: .repertoire)
+        free.isFree = true
+        try await stage.start([free])
+        try stage.play(9)
+        #expect(stage.entries[0].bpm == nil)
+        #expect(stage.heard[0..<44100].contains { abs($0) > 0.05 }, "it is counted in")
+        #expect(!stage.heard[(3 * 44100)..<(8 * 44100)].contains { abs($0) > 0.01 })
+    }
+
+    @Test func nothingPlayedLeavesNothingBehind() async throws {
+        let stage = try Stage()
+        try await stage.start([block("Flam", 120)])
+        try stage.play(1)
+        // However long that took on a busy computer.
+        stage.age(stage.entries[0], -600)
+        stage.guide.finish()
+        #expect(stage.guide.phase == .idle && stage.guide.summary == nil)
+        #expect(try stage.context.fetchCount(FetchDescriptor<PracticeSession>()) == 0)
+        #expect(stage.metronome.bpm == 100 && !stage.metronome.isProgrammed, "the click is the drummer’s own again")
+    }
+
+    @Test func anAppClosedMidSessionEndsTheExerciseWhereItWouldHave() async throws {
+        let stage = try Stage()
+        try await stage.start([block("Flam", 120, bars: 8)])
+        let entry = stage.entries[0], session = try #require(entry.session)
+        let planned = try #require(entry.plannedSeconds)
+        // Opened again an hour later: nothing was following any more.
+        PracticeStore.catchUpRoutine(session, context: stage.context, now: .now.addingTimeInterval(3600))
+        #expect(entry.isFinished && abs(entry.accumulated - planned) < 0.5)
+    }
+}

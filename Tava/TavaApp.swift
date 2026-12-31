@@ -254,7 +254,10 @@ struct AppContainer {
         let configuration = ModelConfiguration(
             schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         // An in-memory store has no file to fail on.
-        return try! ModelContainer(for: schema, configurations: configuration)
+        let container = try! ModelContainer(for: schema, configurations: configuration)
+        // Nothing to save to, and the autosave timer can fire after a test let the store go.
+        container.mainContext.autosaveEnabled = false
+        return container
     }
 }
 

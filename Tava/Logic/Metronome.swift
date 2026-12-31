@@ -535,10 +535,15 @@ final class Metronome {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let self, !Task.isCancelled, self.isProgrammed else { return }
-                guard self.isPlaying, let click = try? self.loadClick() else { continue }
-                do { try self.fillProgram(click, playedTo: self.programFrame().map(AVAudioFramePosition.init) ?? 0) } catch { self.stop() }
+                self.topUpProgram()
             }
         }
+    }
+
+    /// Keeps enough bars queued.
+    func topUpProgram() {
+        guard isProgrammed, isPlaying, let click = try? loadClick() else { return }
+        do { try fillProgram(click, playedTo: programFrame().map(AVAudioFramePosition.init) ?? 0) } catch { stop() }
     }
 
     private func fillProgram(_ click: AVAudioPCMBuffer, playedTo frame: AVAudioFramePosition) throws {

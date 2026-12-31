@@ -11,6 +11,8 @@ final class DayPlan {
     /// The reason in the model's words, while the plan it was written for stands.
     private(set) var sentence: String?
 
+    /// What the drummer put in. The rest of a plan may change with its length; this stays.
+    @ObservationIgnored private var handPicked: [String] = []
     @ObservationIgnored private var input: Planner.Input?
     @ObservationIgnored private var day: Date?
     @ObservationIgnored private var writing: Task<Void, Never>?
@@ -27,7 +29,7 @@ final class DayPlan {
         let input = Self.input(context: context, answers: memory.answers, sleep: sleep, now: now, calendar: calendar)
         self.input = input
         let today = calendar.startOfDay(for: now)
-        if day != today { request = PlanRequest(minutes: 20) }
+        if day != today { (request, handPicked) = (PlanRequest(minutes: 20), []) }
         day = today
         request.minutes = memory.minutes ?? Planner.usualMinutes(input.entries, calendar: calendar)
         replan()
@@ -52,6 +54,7 @@ final class DayPlan {
         memory.minutes = minutes
         request.minutes = minutes
         request.count = nil
+        request.pinned = handPicked
         replan()
     }
 
@@ -68,8 +71,8 @@ final class DayPlan {
             return replan()
         }
         keepOrder(of: plan, replacing: name, with: other)
-        request.pinned.removeAll { $0 == name }
-        request.pinned.append(other)
+        request.pinned = request.order
+        handPicked = handPicked.filter { $0 != name } + [other]
         request.dropped.insert(name)
         request.dropped.remove(other)
         replan()
@@ -88,6 +91,7 @@ final class DayPlan {
             request.pinned = plan.focuses.map(\.name).filter { $0 != name }
         }
         request.dropped.insert(name)
+        handPicked.removeAll { $0 == name }
         replan()
     }
 
@@ -97,6 +101,7 @@ final class DayPlan {
         request.order.append(name)
         request.count = plan.focuses.count + 1
         request.pinned = plan.focuses.map(\.name) + [name]
+        handPicked.append(name)
         request.dropped.remove(name)
         replan()
     }
@@ -108,6 +113,7 @@ final class DayPlan {
 
     func reset() {
         request = PlanRequest(minutes: request.minutes)
+        handPicked = []
         replan()
         write()
     }

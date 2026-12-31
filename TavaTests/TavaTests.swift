@@ -285,7 +285,7 @@ struct PracticeStoreTests {
     @Test func welcomeOnlySeedsOnce() throws {
         PracticeStore.addWelcomeExercises(to: context)
         PracticeStore.addWelcomeExercises(to: context)
-        #expect(try context.fetchCount(FetchDescriptor<Exercise>()) == PracticeStore.starterExercises.count)
+        #expect(try context.fetchCount(FetchDescriptor<Exercise>()) == Repertoire.rudiments.count + Repertoire.all.count)
     }
 
     @Test func starterExercisesMakeTheJournalNonEmpty() {
@@ -763,7 +763,7 @@ struct PracticeStoreTests {
         DemoData.seed(into: context, sleep: sleep, now: start, calendar: calendar)
         #expect(sleep.nights.count == 75)
         #expect(!sleep.storageFailed)
-        #expect(try context.fetch(FetchDescriptor<Exercise>()).count == PracticeStore.starterExercises.count)
+        #expect(try context.fetch(FetchDescriptor<Exercise>()).count > DemoData.exercises.count)
         #expect(try context.fetch(FetchDescriptor<DayLog>()).count == 75)
         #expect(try context.fetch(FetchDescriptor<PracticeEntry>()).count > 100)
         #expect(PracticeStore.activeSession(in: context) == nil)
@@ -1003,7 +1003,7 @@ struct MetronomeTests {
         let click = try OfflineClick()
         let m = click.metronome
         defer { m.stop() }
-        let name = "calibration-\\(UUID())"
+        let name = "calibration-\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let listener = Listener(simulated: true, defaults: defaults)
@@ -2496,89 +2496,6 @@ struct CoachTests {
     }
 
     // S18
-    @Test func thereAreNoSuggestionsFromTwoDaysOfPractice() {
-        let id = UUID()
-        let entries = [sample(day: 1, minutes: 30, exercise: id), sample(day: 2, minutes: 30, exercise: id)]
-        #expect(Coach.suggestions(entries, exercises: [info(id), info(UUID(), "r", .reading)], now: date(3), calendar: calendar).isEmpty)
-    }
-
-    @Test func aNeglectedAreaIsSuggestedWithItsLeastRecentExercise() throws {
-        let roll = UUID(), old = UUID(), newer = UUID()
-        let entries = [
-            sample(day: 1, minutes: 30, exercise: roll), sample(day: 2, minutes: 30, exercise: roll),
-            sample(day: 3, minutes: 30, exercise: roll),
-            EntrySample(start: date(1, month: 1), seconds: 600, category: .reading, exerciseID: newer, name: "b"),
-        ]
-        let suggestions = Coach.suggestions(
-            entries,
-            exercises: [info(roll, "Roll"), info(old, "Syncopation", .reading), info(newer, "Etude", .reading)],
-            now: date(4), calendar: calendar)
-        let first = try #require(suggestions.first)
-        #expect(first.kind == .neglected)
-        #expect(first.exerciseID == old)
-        #expect(first.reason == "No reading in four weeks")
-    }
-
-    @Test func tempoRulesPickNearTargetStalledAndForgotten() {
-        let near = UUID(), stalled = UUID(), forgotten = UUID(), archived = UUID()
-        var entries = [
-            sample(day: 20, minutes: 20, exercise: near, bpm: 150),
-            EntrySample(start: date(1, month: 2), seconds: 3600, category: .rudiments, exerciseID: forgotten, name: "f"),
-            EntrySample(start: date(1, month: 2), seconds: 3600, category: .rudiments, exerciseID: archived, name: "a"),
-        ]
-        for (day, bpm) in [(10, 100), (12, 104), (14, 104), (16, 102), (18, 104)] {
-            entries.append(sample(day: day, minutes: 20, exercise: stalled, bpm: bpm))
-        }
-        var gone = info(archived, "Archived")
-        gone.isArchived = true
-        let suggestions = Coach.suggestions(
-            entries,
-            exercises: [info(near, "Paradiddle", target: 160), info(stalled, "Shuffle"), info(forgotten, "Flam"), gone],
-            now: date(21), calendar: calendar)
-        #expect(suggestions.map(\.kind) == [.nearTarget, .stalled, .forgotten])
-        #expect(suggestions.map(\.reason) == [
-            "10 BPM from your target of 160",
-            "No new best in three sessions. Start at 95 BPM and build up.",
-            "Not played for 48 days",
-        ])
-    }
-
-    @Test func stalledCountsDistinctSessionsEvenOnTheSameDay() throws {
-        let context = ModelContext(AppContainer.inMemory())
-        let roll = Exercise(name: "Roll", category: .rudiments)
-        context.insert(roll)
-        let entries = [(1, 9), (2, 9), (3, 9), (3, 16)].map { day, hour in
-            PracticeStore.logPast(
-                exercise: roll, start: date(day, hour: hour), minutes: 10, bpm: 100, rating: nil, context: context)
-        }
-        func stalled() -> Bool {
-            Coach.suggestions(
-                entries.map { $0.sample(at: date(4)) }, exercises: [roll.info], now: date(4), calendar: calendar
-            ).contains { $0.kind == .stalled }
-        }
-        #expect(stalled())
-        // Two stretches of the same exercise in a single session count once.
-        entries[3].session = entries[2].session
-        #expect(!stalled())
-    }
-
-    @Test func aBriefVisitToAnAreaCountsInTheReason() {
-        let entries = (1...3).map { sample(day: $0, minutes: 30) } + [sample(day: 2, minutes: 0.5, category: .reading)]
-        let suggestions = Coach.suggestions(
-            entries, exercises: [info(UUID(), "Etude", .reading)], now: date(3), calendar: calendar)
-        #expect(suggestions.first?.reason == "Only 30s of reading in four weeks")
-    }
-
-    @Test func looseTimingIsSuggestedWithASlowerTempo() throws {
-        let id = UUID()
-        let entries = (1...3).map {
-            EntrySample(start: date($0), seconds: 600, category: .rudiments, exerciseID: id, name: "x", bpm: 120, timing: 40)
-        }
-        let suggestion = try #require(Coach.suggestions(entries, exercises: [info(id)], now: date(4), calendar: calendar).first)
-        #expect(suggestion.kind == .loose)
-        #expect(suggestion.reason == "Your loosest timing lately. Try 110 BPM.")
-    }
-
     // S17
     @Test func sleepWindowEndsAtLocalSixOnBothClockChanges() {
         for (month, day) in [(3, 29), (10, 25)] {
@@ -2701,9 +2618,9 @@ struct CoachTests {
         #expect(Set(Rudiments.all.map { $0.name.lowercased() }).count == 40)
         #expect(Rudiments.all.allSatisfy { !$0.sticking.isEmpty })
         let context = ModelContext(AppContainer.inMemory())
-        PracticeStore.addStarterExercises(to: context)
-        context.insert(Exercise(name: " flam TAP", category: .technique))
-        // The starter set has the single and double stroke rolls, the paradiddle and the flam accent.
+        for name in ["Single stroke roll", "Double stroke roll", "Single paradiddle", "Flam accent", " flam TAP"] {
+            context.insert(Exercise(name: name, category: .technique))
+        }
         #expect(Rudiments.add(to: context) == 35)
         #expect(Rudiments.add(to: context) == 0)
         let all = try context.fetch(FetchDescriptor<Exercise>())

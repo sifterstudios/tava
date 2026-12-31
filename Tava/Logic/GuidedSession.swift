@@ -170,7 +170,7 @@ final class GuidedSession: ClickProgram, TakeKeeper {
     }
 
     /// Keeps the page and the log with the sound.
-    private func follow() {
+    func follow() {
         guard let metronome else { return }
         if !metronome.isPlaying { return pause() }
         if metronome.isProgramOver { return finish() }

@@ -110,7 +110,9 @@ struct ValueStepper: View {
             button("minus", by: -step, name: "Less")
             Text(text)
                 .font(.system(.body, design: .monospaced))
-                .frame(minWidth: 72)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(minWidth: 64)
             button("plus", by: step, name: "More")
         }
         .accessibilityElement(children: .ignore)
@@ -175,10 +177,12 @@ struct EntryEditFields: View {
                         text: "\(bpm) BPM",
                         value: Binding(get: { bpm }, set: { entry.bpm = $0 }),
                         range: Metronome.bpmRange, label: "Tempo")
-                    Button("Remove tempo", systemImage: "xmark") { entry.bpm = nil }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.actionIcon)
-                        .frame(width: Platform.height(44, mac: 28))
+                    Button { entry.bpm = nil } label: {
+                        Image(systemName: "xmark")
+                            .frame(width: Platform.height(44, mac: 28), height: Platform.height(36, mac: 26))
+                    }
+                    .buttonStyle(.actionIcon)
+                    .accessibilityLabel("Remove tempo")
                 } else {
                     Button("Add tempo") {
                         entry.bpm = PracticeStore.startingTempo(target: entry.exercise?.targetBPM) ?? 100

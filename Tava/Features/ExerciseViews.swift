@@ -236,10 +236,12 @@ struct ExerciseFields: View {
                     ValueStepper(
                         text: "\(target) BPM", value: Binding(get: { target }, set: { exercise.targetBPM = $0 }),
                         range: Metronome.bpmRange, step: 5, label: "Target tempo")
-                    Button("Remove target", systemImage: "xmark") { exercise.targetBPM = nil }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.actionIcon)
-                        .frame(width: Platform.height(44, mac: 28))
+                    Button { exercise.targetBPM = nil } label: {
+                        Image(systemName: "xmark")
+                            .frame(width: Platform.height(44, mac: 28), height: Platform.height(36, mac: 26))
+                    }
+                    .buttonStyle(.actionIcon)
+                    .accessibilityLabel("Remove target")
                 } else {
                     Button("Add target") { exercise.targetBPM = 120 }
                         .buttonStyle(.actionQuiet)

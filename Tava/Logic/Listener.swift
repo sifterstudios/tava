@@ -283,7 +283,8 @@ final class Listener {
             let start = AVAudioTime.seconds(forHostTime: when.hostTime)
             let before = detector.fed
             let samples = UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength))
-            for onset in detector.process(samples) {
+            // No list is built here: the audio thread should not allocate.
+            detector.process(samples) { onset in
                 continuation.yield(start + Double(onset - before) / sampleRate)
             }
         }
@@ -300,8 +301,8 @@ private nonisolated final class Detector: @unchecked Sendable {
         detector = OnsetDetector(sampleRate: sampleRate)
     }
 
-    func process(_ samples: UnsafeBufferPointer<Float>) -> [Int] {
-        defer { fed += samples.count }
-        return detector.process(samples)
+    func process(_ samples: UnsafeBufferPointer<Float>, onset: (Int) -> Void) {
+        detector.process(samples, onset: onset)
+        fed += samples.count
     }
 }

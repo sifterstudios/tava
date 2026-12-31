@@ -2436,6 +2436,24 @@ struct TimingTests {
         #expect(onsets(in: drumming(at: [0.5, 0.56], ring: 0.05, seconds: 1), chunk: 1024).count == 2)
     }
 
+    @Test(arguments: [16_000.0, 44_100.0, 48_000.0, 96_000.0])
+    func quietSecondStrokeSurvivesChangesOfInputRate(sampleRate: Double) {
+        // The same two short 2.5 kHz bursts at every rate, the second half as strong.
+        var samples = [Float](repeating: 0, count: Int(sampleRate / 4))
+        samples[10] = 0.04 // An isolated spike is not a stroke.
+        for (time, strength) in [(0.1, 0.06), (0.16, 0.03)] {
+            let start = Int(time * sampleRate)
+            for i in 0..<Int(0.004 * sampleRate) {
+                samples[start + i] = Float(strength * sin(2 * .pi * 2500 * Double(i) / sampleRate))
+            }
+        }
+        let found = onsets(in: samples, chunk: 333, sampleRate: sampleRate)
+        #expect(found.count == 2)
+        for (heard, played) in zip(found, [0.1, 0.16]) {
+            #expect(abs(heard - played) < 0.003)
+        }
+    }
+
     @Test func aHitIsPlacedInTheBarAlsoAfterTheTempoHasStepped() throws {
         // Four beats at 120 BPM, then 132 BPM looping, at 44.1 kHz.
         let fast = 44_100.0 * 60 / 132

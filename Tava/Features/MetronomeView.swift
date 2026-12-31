@@ -58,7 +58,7 @@ struct MetronomeView: View {
                     }
                     .buttonStyle(.action)
 
-                    TrainerCard(suggestedTarget: nil)
+                    TrainerCard()
                 }
                 .padding(20)
                 .frame(maxWidth: 560)
@@ -172,14 +172,9 @@ struct TrainerStepNotice: View {
 /// Sets up and runs the tempo trainer: the click speeds up by itself towards a target.
 struct TrainerCard: View {
     @Environment(Metronome.self) private var metronome
-    @AppStorage("trainer.target") private var storedTarget = 140
+    @AppStorage("trainer.target") private var target = 140
     @AppStorage("trainer.step") private var step = 5
     @AppStorage("trainer.bars") private var bars = 4
-
-    /// The exercise's target tempo when shown in a session.
-    let suggestedTarget: Int?
-
-    private var target: Int { suggestedTarget ?? storedTarget }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -196,10 +191,8 @@ struct TrainerCard: View {
                 Button("Stay at this tempo") { metronome.holdTempo() }
                     .font(.subheadline.weight(.semibold))
             } else {
-                if suggestedTarget == nil {
-                    Stepper(value: $storedTarget, in: Metronome.bpmRange, step: 5) {
-                        LabeledContent("Up to", value: "\(storedTarget) BPM")
-                    }
+                Stepper(value: $target, in: Metronome.bpmRange, step: 5) {
+                    LabeledContent("Up to", value: "\(target) BPM")
                 }
                 HStack {
                     Picker("Step", selection: $step) {

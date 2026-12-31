@@ -36,6 +36,8 @@ extension Color {
     static let tavaInk = Color(light: 0x121212, dark: 0xEDEDEA)
     /// Text on the main action: the ground showing through the ink.
     static let tavaOnInk = Color(light: 0xF3F2EE, dark: 0x0B0B0C)
+    /// Secondary control outlines and data marks, distinct from decorative rules.
+    static let tavaMark = tavaInk.opacity(0.52)
     /// Hairlines, and the part of a track not yet filled.
     static let tavaRule = Color(light: 0xC6C5BE, dark: 0x3A3A3C)
 
@@ -44,7 +46,7 @@ extension Color {
     /// Live: a switch that is on, the recording dot, a hit off the mark.
     static let tavaLive = Color(light: 0xD8431F, dark: 0xFF5A36)
     /// A new best or a target reached.
-    static let tavaGain = Color(light: 0x23803A, dark: 0x5FD38A)
+    static let tavaGain = Color(light: 0x207936, dark: 0x5FD38A)
 }
 
 #if os(iOS)
@@ -78,7 +80,7 @@ extension ExerciseCategory {
         case .independence: Color(light: 0x2F9E44, dark: 0x6BD68A)
         case .reading: Color(light: 0x8D6E4A, dark: 0xC9A27A)
         case .repertoire: Color(light: 0x1C5FD6, dark: 0x6FA8FF)
-        case .improvisation: Color(light: 0xB8860B, dark: 0xF2C94C)
+        case .improvisation: Color(light: 0xB38109, dark: 0xF2C94C)
         case .other: Color(light: 0x6F6F6A, dark: 0x9A9A95)
         }
     }
@@ -123,9 +125,6 @@ extension Font {
     static func figure(_ size: CGFloat) -> Font {
         .system(size: size, weight: .light, design: .monospaced)
     }
-
-    /// A figure inside a row or a tile.
-    static let datum = Font.system(.body, design: .monospaced)
 }
 
 extension View {
@@ -262,7 +261,7 @@ struct ActionButtonStyle: ButtonStyle {
                     if style.rank == .main {
                         Surface.well.fill(Color.tavaInk)
                     } else {
-                        Surface.well.strokeBorder(Color.tavaInk.opacity(0.35), lineWidth: Metric.hair)
+                        Surface.well.strokeBorder(Color.tavaMark, lineWidth: Metric.hair)
                     }
                 }
                 .opacity(pressed ? 0.7 : 1)
@@ -289,16 +288,14 @@ extension ButtonStyle where Self == ActionButtonStyle {
 
 // MARK: Skill codes
 
-/// The code of a skill area: a small block of its colour. With `isLive` it is the block
-/// of what is being played now.
+/// The code of a skill area, paired with its name or symbol.
 struct CodeBlock: View {
     var color: Color
-    var isLive = false
 
     var body: some View {
         Rectangle()
             .fill(color)
-            .frame(width: 14, height: isLive ? 14 : 6)
+            .frame(width: 14, height: 6)
             .accessibilityHidden(true)
     }
 }
@@ -308,25 +305,38 @@ struct CodeBlock: View {
 struct CodeStrip: View {
     struct Part: Identifiable {
         var id: Int
-        var color: Color
-        var weight: Double = 1
+        var category: ExerciseCategory
+        var weight: Double
         /// Not yet played: drawn as an outline.
         var isAhead = false
     }
 
     let parts: [Part]
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
 
     var body: some View {
+        VStack(alignment: .leading, spacing: Metric.tight) {
+            strip
+            if differentiate {
+                Text(parts.map { $0.category.title }.joined(separator: " · "))
+                    .font(.caption)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(parts.map { $0.category.title }.formatted(.list(type: .and)))
+    }
+
+    private var strip: some View {
         GeometryReader { geometry in
-            let gap: CGFloat = 3
+            let gap = min(3, geometry.size.width / CGFloat(max(1, parts.count)) / 2)
             let total = max(parts.reduce(0) { $0 + max($1.weight, 0.01) }, 0.01)
             let width = max(0, geometry.size.width - gap * CGFloat(max(parts.count - 1, 0)))
             HStack(spacing: gap) {
                 ForEach(parts) { part in
                     Rectangle()
-                        .fill(part.isAhead ? Color.clear : part.color)
+                        .fill(part.isAhead ? Color.clear : part.category.color)
                         .overlay {
-                            if part.isAhead { Rectangle().strokeBorder(part.color, lineWidth: Metric.hair) }
+                            if part.isAhead { Rectangle().strokeBorder(part.category.color, lineWidth: Metric.hair) }
                         }
                         .frame(width: width * max(part.weight, 0.01) / total)
                 }
@@ -337,35 +347,23 @@ struct CodeStrip: View {
     }
 }
 
-/// Where a row sits in its group, which decides whether a rule closes it.
-enum RowPlace {
-    case first, middle, last, only
-
-    /// The place of row `index` among `count` rows.
-    init(index: Int, count: Int) {
-        if count <= 1 { self = .only } else if index == 0 { self = .first } else if index == count - 1 { self = .last } else { self = .middle }
-    }
-
-    var isLast: Bool { self == .last || self == .only }
-}
-
 /// A row of a log: the skill code, the row's content, and a rule under it unless it is
 /// the last of its group.
 struct LogRow<Content: View>: View {
-    var place: RowPlace = .middle
-    var color: Color
-    var isLive = false
+    let isLast: Bool
+    let category: ExerciseCategory
     @ViewBuilder var content: Content
 
     var body: some View {
         HStack(alignment: .center, spacing: Metric.medium) {
-            CodeBlock(color: color, isLive: isLive)
+            SkillSymbol(category: category)
+                .font(.subheadline)
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, Metric.medium)
         .overlay(alignment: .bottom) {
-            if !place.isLast { Rule() }
+            if !isLast { Rule() }
         }
     }
 }
@@ -376,14 +374,18 @@ struct LogRow<Content: View>: View {
 struct LineMeter: View {
     var value: Double
     var color: Color = .tavaInk
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
+                let filled = geometry.size.width * min(1, max(0, value))
+                // Separate the mark from the faint track with a sliver of ground.
                 Rectangle().fill(Color.tavaRule)
+                    .padding(.leading, min(geometry.size.width, filled + Metric.hair))
                 Rectangle().fill(color)
-                    .frame(width: geometry.size.width * min(1, max(0, value)))
-                    .animation(.smooth, value: value)
+                    .frame(width: filled)
+                    .animation(reduceMotion ? nil : .smooth, value: value)
             }
         }
         .frame(height: 3)

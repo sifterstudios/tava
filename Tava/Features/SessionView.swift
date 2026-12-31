@@ -140,7 +140,17 @@ struct SessionView: View {
         let finished = session.sortedEntries.filter(\.isFinished).reversed()
         return ScrollView {
             VStack(spacing: 16) {
-                route(of: session, current: current)
+                if current != nil || !finished.isEmpty {
+                    // Only free practice changes its proportions as the clock runs.
+                    let growing = current?.isRunning == true && current?.plannedSeconds == nil && !finished.isEmpty
+                    if growing {
+                        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                            CodeStrip(parts: CodeStrip.parts(for: session, now: timeline.date))
+                        }
+                    } else {
+                        CodeStrip(parts: CodeStrip.parts(for: session, now: .now))
+                    }
+                }
                 if let current {
                     if current.plannedSeconds != nil, session.advancesAutomatically,
                         session.routineRunnerID != PracticeStore.runnerID
@@ -152,7 +162,7 @@ struct SessionView: View {
                                 Button("Run timer on this device") {
                                     PracticeStore.takeOverRoutine(session, context: context)
                                 }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(.action)
                             }
                         }
                     }
@@ -196,7 +206,7 @@ struct SessionView: View {
                             ForEach(Array(done.enumerated()), id: \.element.id) { index, entry in
                                 EntryRow(
                                     entry: entry, now: .now, showsChevron: false,
-                                    place: RowPlace(index: index, count: done.count))
+                                    isLast: index == done.count - 1)
                             }
                         }
                     }
@@ -207,35 +217,6 @@ struct SessionView: View {
             .frame(maxWidth: .infinity)
         }
         .background(Color.tavaGround)
-    }
-
-    /// The session in code: a block per step of a routine, or per exercise played so far.
-    /// What is still ahead in a routine is an outline.
-    @ViewBuilder
-    private func route(of session: PracticeSession, current: PracticeEntry?) -> some View {
-        let parts: [CodeStrip.Part] = {
-            if current?.plannedSeconds != nil, let ids = session.orderedStepIDs,
-                ids.indices.contains(session.routinePosition)
-            {
-                let position = session.routinePosition
-                return ids.indices.map { index in
-                    .init(id: index, color: .tavaInk, isAhead: index > position)
-                }
-            }
-            // Free practice has no plan, so the strip is what has been played, newest last.
-            var parts = session.sortedEntries.filter(\.isFinished).suffix(11).enumerated().map { index, entry in
-                CodeStrip.Part(id: index, color: entry.category.color, weight: max(entry.accumulated, 30))
-            }
-            if let current {
-                parts.append(.init(id: parts.count, color: current.category.color, weight: 120, isAhead: true))
-            }
-            return parts
-        }()
-        if parts.count > 1 {
-            CodeStrip(parts: parts)
-                .animation(.snappy, value: parts.count)
-                .animation(.snappy, value: session.routinePosition)
-        }
     }
 
     /// "Step 2 of 5" while the current entry is one of the routine's planned steps.
@@ -282,6 +263,27 @@ struct SessionView: View {
     }
 }
 
+extension CodeStrip {
+    /// Entries keep the categories and planned times they started with. Only upcoming
+    /// steps come from the editable routine, in the order captured when it began.
+    static func parts(for session: PracticeSession, now: Date) -> [Part] {
+        var parts = session.sortedEntries.enumerated().map { index, entry in
+            Part(id: index, category: entry.category, weight: entry.plannedSeconds ?? entry.elapsed(at: now))
+        }
+        guard PracticeStore.currentEntry(of: session)?.plannedSeconds != nil,
+            let ids = session.orderedStepIDs, ids.indices.contains(session.routinePosition),
+            let routine = session.routine
+        else { return parts }
+
+        let steps = Dictionary(routine.sortedSteps.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for id in ids.dropFirst(session.routinePosition + 1) {
+            guard let step = steps[id], let exercise = step.exercise else { continue }
+            parts.append(Part(id: parts.count, category: exercise.category, weight: Double(step.minutes) * 60, isAhead: true))
+        }
+        return parts
+    }
+}
+
 private struct CurrentEntryCard: View {
     #if os(macOS)
     @Environment(AppModel.self) private var app
@@ -290,6 +292,7 @@ private struct CurrentEntryCard: View {
     @Environment(Metronome.self) private var metronome
     @AppStorage("trainer.step") private var step = 5
     @AppStorage("trainer.bars") private var bars = 4
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Bindable var entry: PracticeEntry
     let stepLabel: String?
     let nextName: String?
@@ -321,7 +324,7 @@ private struct CurrentEntryCard: View {
                             .font(.figure(84))
                             .minimumScaleFactor(0.6)
                             .lineLimit(1)
-                            .opacity(entry.isRunning ? 1 : 0.45)
+                            .opacity(entry.isRunning ? 1 : 0.55)
                             .accessibilityLabel("Exercise time \(Format.duration(entry.elapsed(at: timeline.date)))")
                         if let planned = entry.plannedSeconds, let stepLabel {
                             let elapsed = entry.elapsed(at: timeline.date)
@@ -335,7 +338,10 @@ private struct CurrentEntryCard: View {
                             .accessibilityLabel("\(stepLabel), \(Format.duration(max(0, planned - elapsed))) left")
                         }
                     }
-                    HStack(spacing: Metric.medium) {
+                    let controls = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(spacing: Metric.medium))
+                        : AnyLayout(HStackLayout(spacing: Metric.medium))
+                    controls {
                         Button {
                             if entry.isRunning, let session = entry.session {
                                 PracticeStore.pauseCurrent(in: session, context: context)
@@ -348,7 +354,7 @@ private struct CurrentEntryCard: View {
                             Label(entry.isRunning ? "Pause" : "Resume", systemImage: entry.isRunning ? "pause.fill" : "play.fill")
                                 .font(.headline)
                                 .lineLimit(1)
-                                .fixedSize()
+                                .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
                                 .frame(minHeight: Platform.height(40))
                         }
                         .buttonStyle(.actionQuiet)
@@ -357,7 +363,7 @@ private struct CurrentEntryCard: View {
                             // Sticks in hand: the way onwards is the largest target on the screen.
                             Label(nextName.map { "Next: \($0)" } ?? "Next", systemImage: "forward.fill")
                                 .font(.headline)
-                                .lineLimit(1)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                 .frame(maxWidth: .infinity, minHeight: Platform.height(40))
                         }
                         .buttonStyle(.action)

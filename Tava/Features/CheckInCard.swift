@@ -12,6 +12,8 @@ struct CheckInCard: View {
     @Query private var logs: [DayLog]
     @FocusState private var isNoteFocused: Bool
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let day: Date
     /// False where the card is the first thing under a bar.
     let ruled: Bool
@@ -67,7 +69,10 @@ struct CheckInCard: View {
     }
 
     private var moodRow: some View {
-        HStack(spacing: 0) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Metric.tight))
+            : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
             ForEach(Mood.range, id: \.self) { value in
                 let isSelected = log?.mood == value
                 Button {
@@ -76,8 +81,9 @@ struct CheckInCard: View {
                     VStack(spacing: Metric.small) {
                         // Five steps from rough to great, filled up to the one chosen.
                         Rectangle()
-                            .fill((log?.mood ?? 0) >= value ? Color.tavaInk : Color.tavaRule)
+                            .fill((log?.mood ?? 0) >= value ? Color.tavaInk : Color.tavaMark)
                             .frame(height: isSelected ? 10 : 6)
+                            .accessibilityHidden(true)
                             .frame(height: 10, alignment: .bottom)
                         Text(Mood.title(value))
                             .font(.system(.caption2, design: .monospaced).weight(isSelected ? .bold : .regular))
@@ -92,7 +98,7 @@ struct CheckInCard: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .animation(.snappy, value: log?.mood)
+        .animation(reduceMotion ? nil : .snappy, value: log?.mood)
         .tavaFeedback(.selection, trigger: log?.mood)
     }
 
@@ -136,7 +142,7 @@ struct CheckInCard: View {
                     }
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Color.tavaMark)
                 }
                 .font(.subheadline.weight(.medium))
                 .frame(minHeight: 44)
@@ -189,7 +195,7 @@ struct CheckInCard: View {
                     }
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Color.tavaMark)
                 }
                 .font(.subheadline.weight(.medium))
                 .frame(minHeight: 44)

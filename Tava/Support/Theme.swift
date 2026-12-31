@@ -85,7 +85,11 @@ struct EditorForm<Content: View>: View {
             .padding(Metric.section)
         Group {
             if let height {
-                form.frame(width: width, height: height)
+                // Unlike grouped forms, a column form does not supply its own scrolling.
+                ScrollView {
+                    form.frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(width: width, height: height)
             } else {
                 form.frame(width: width).fixedSize(horizontal: false, vertical: true)
             }
@@ -139,14 +143,22 @@ extension View {
     }
 
     func readableWidth(_ width: CGFloat = 720) -> some View { modifier(ReadableWidth(width: width)) }
+}
 
-    /// A row's symbol over the code of its skill area: the symbol says what it is, the
-    /// block of colour lets the eye find it again.
-    func iconTile(_ color: Color, size: CGFloat = 28) -> some View {
-        foregroundStyle(Color.tavaInk)
-            .frame(width: size, height: size - 6)
-            .padding(.bottom, 6)
-            .overlay(alignment: .bottom) { CodeBlock(color: color) }
+/// Pair a colour code with the category symbol and spoken name.
+struct SkillSymbol: View {
+    let category: ExerciseCategory
+    var size: CGFloat = 28
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(systemName: category.symbol)
+                .foregroundStyle(Color.tavaInk)
+                .frame(width: size, height: size - 6)
+            CodeBlock(color: category.color)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(category.title)
     }
 }
 
@@ -204,7 +216,7 @@ enum Format {
     }
 }
 
-/// Five tappable dots for rating how an exercise went.
+/// Five tappable stars for rating how an exercise went.
 struct RatingPicker: View {
     @Binding var rating: Int?
 
@@ -216,7 +228,7 @@ struct RatingPicker: View {
                 } label: {
                     Image(systemName: (rating ?? 0) >= value ? "star.fill" : "star")
                         .font(.title2)
-                        .foregroundStyle((rating ?? 0) >= value ? Color.tavaInk : Color.tavaInk.opacity(0.35))
+                        .foregroundStyle((rating ?? 0) >= value ? Color.tavaInk : Color.tavaMark)
                         .frame(width: Platform.height(44, mac: 32), height: Platform.height(44, mac: 32))
                         .contentShape(.rect)
                 }

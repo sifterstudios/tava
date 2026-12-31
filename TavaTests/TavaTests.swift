@@ -1176,6 +1176,27 @@ struct RoutineTests {
         #expect(PracticeStore.nextRoutineStep(of: session)?.exercise?.name == "E1")
     }
 
+    @Test func sessionStripKeepsThePlanAndSkipsRemovedSteps() throws {
+        let plan = routine([1, 2, 3, 4], autoAdvance: false)
+        let steps = plan.sortedSteps
+        steps[0].exercise?.category = .warmup
+        steps[2].exercise?.category = .fills
+        let session = try #require(PracticeStore.startRoutine(plan, context: context, now: start))
+        steps[0].minutes = 10
+        steps[0].exercise?.category = .other
+        steps[1].exercise = nil
+        steps[2].order = 5
+        let strip = CodeStrip.parts(for: session, now: start)
+        #expect(strip.map(\.category) == [.warmup, .fills, .rudiments])
+        #expect(strip.map(\.weight) == [60, 180, 240])
+        #expect(strip.map(\.isAhead) == [false, true, true])
+        let next = start.addingTimeInterval(30)
+        _ = try #require(PracticeStore.advanceRoutine(session, context: context, now: next))
+        let advanced = CodeStrip.parts(for: session, now: next)
+        #expect(advanced.map(\.weight) == [60, 180, 240])
+        #expect(advanced.map(\.isAhead) == [false, false, true])
+    }
+
     @Test func anEmptyRoutineDoesNotStartASession() {
         #expect(PracticeStore.startRoutine(routine([]), context: context, now: start) == nil)
         #expect(PracticeStore.activeSession(in: context) == nil)

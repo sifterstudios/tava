@@ -74,9 +74,8 @@ struct SessionSummaryView: View {
                 TitledSection("What you practised") {
                     ForEach(summary.lines) { line in
                         HStack(spacing: 12) {
-                            Image(systemName: line.category.symbol)
+                            SkillSymbol(category: line.category)
                                 .font(.subheadline)
-                                .iconTile(line.category.color)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(line.name)
                                     .lineLimit(1)

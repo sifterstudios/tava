@@ -30,7 +30,7 @@ struct TodayRoutinesCard: View {
                                 // The routine in code: a block per exercise, as wide as its minutes.
                                 CodeStrip(parts: routine.sortedSteps.enumerated().map { index, step in
                                     .init(
-                                        id: index, color: step.exercise?.category.color ?? .tavaRule,
+                                        id: index, category: step.exercise?.category ?? .other,
                                         weight: Double(step.minutes))
                                 })
                             }
@@ -292,7 +292,8 @@ private struct StepRow: View {
         Stepper(value: $step.minutes, in: 1...180) {
             HStack(spacing: 12) {
                 if let exercise = step.exercise {
-                    CodeBlock(color: exercise.category.color)
+                    SkillSymbol(category: exercise.category)
+                        .font(.subheadline)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(exercise.name)
                             .lineLimit(1)

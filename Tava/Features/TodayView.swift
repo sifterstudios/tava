@@ -288,7 +288,7 @@ struct TodayView: View {
                     Button {
                         editing = entry
                     } label: {
-                        EntryRow(entry: entry, now: now, place: RowPlace(index: index, count: todayEntries.count))
+                        EntryRow(entry: entry, now: now, isLast: index == todayEntries.count - 1)
                     }
                     .buttonStyle(.plain)
                     .disabled(!entry.isFinished)
@@ -388,10 +388,10 @@ struct EntryRow: View {
     let entry: PracticeEntry
     let now: Date
     var showsChevron = true
-    var place: RowPlace = .only
+    let isLast: Bool
 
     var body: some View {
-        LogRow(place: place, color: entry.category.color, isLive: !entry.isFinished) {
+        LogRow(isLast: isLast, category: entry.category) {
             HStack(spacing: Metric.medium) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.exerciseName)
@@ -421,7 +421,8 @@ struct EntryRow: View {
                 if entry.isFinished, showsChevron {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Color.tavaMark)
+                        .accessibilityHidden(true)
                 }
             }
         }

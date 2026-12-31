@@ -30,7 +30,7 @@ struct SuggestionsCard: View {
                                 app.practise(exercise, context: context)
                             }
                         } label: {
-                            row(suggestion, place: RowPlace(index: index, count: suggestions.count))
+                            row(suggestion, isLast: index == suggestions.count - 1)
                         }
                         .buttonStyle(.plain)
                         .hoverCardRow()
@@ -41,8 +41,8 @@ struct SuggestionsCard: View {
         }
     }
 
-        private func row(_ suggestion: Suggestion, place: RowPlace) -> some View {
-        LogRow(place: place, color: suggestion.category.color) {
+    private func row(_ suggestion: Suggestion, isLast: Bool) -> some View {
+        LogRow(isLast: isLast, category: suggestion.category) {
             HStack(spacing: Metric.medium) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(suggestion.name)
@@ -166,9 +166,8 @@ struct SkillWheelChart: View {
                 ForEach(areas.indices, id: \.self) { index in
                     let area = areas[index]
                     VStack(spacing: 2) {
-                        Image(systemName: area.category.symbol)
+                        SkillSymbol(category: area.category, size: 22)
                             .font(.caption)
-                            .iconTile(area.category.color, size: 22)
                         Text(area.category.title)
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(area.level < 0.25 ? .secondary : .primary)
@@ -252,7 +251,7 @@ struct FactorsCard: View {
                         .font(.caption)
                         LineMeter(
                             value: group.form / 100,
-                            color: group.form == effect.groups.first?.form && effect.isClear ? .tavaInk : .tavaInk.opacity(0.4))
+                            color: group.form == effect.groups.first?.form && effect.isClear ? .tavaInk : .tavaMark)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(group.label): form \(Int(group.form.rounded())), \(group.days) days")

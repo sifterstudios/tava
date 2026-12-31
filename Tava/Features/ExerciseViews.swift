@@ -148,9 +148,8 @@ struct ExerciseRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: exercise.category.symbol)
+            SkillSymbol(category: exercise.category)
                 .font(.subheadline)
-                .iconTile(exercise.category.color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(exercise.name)
                     .lineLimit(1)
@@ -447,14 +446,12 @@ struct LibraryView: View {
                 exercise.isFavorite.toggle()
                 context.saveJournal()
             }
-            .tint(.yellow)
         }
         .swipeActions(edge: .trailing) {
             Button(exercise.isArchived ? "Restore" : "Archive", systemImage: exercise.isArchived ? "tray.and.arrow.up" : "archivebox") {
                 exercise.isArchived.toggle()
                 context.saveJournal()
             }
-            .tint(.gray)
         }
     }
 }

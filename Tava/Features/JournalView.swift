@@ -173,11 +173,11 @@ struct JournalView: View {
                 if !day.categories.isEmpty {
                     HStack(spacing: 4) {
                         ForEach(day.categories.prefix(6)) { category in
-                            Rectangle()
-                                .fill(category.color)
-                                .frame(width: 10, height: 4)
+                            SkillSymbol(category: category, size: 20)
+                                .font(.caption2)
                         }
                     }
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel(day.categories.map(\.title).formatted(.list(type: .and)))
                 }
             }
@@ -187,9 +187,15 @@ struct JournalView: View {
             }
             if let mood = day.mood {
                 // The day's mood as a signal strength, one bar per step from rough to great.
-                Image(systemName: "cellularbars", variableValue: Double(mood) / Double(Mood.range.upperBound))
-                    .foregroundStyle(Color.tavaInk)
-                    .accessibilityLabel("Felt \(Mood.title(mood))")
+                HStack(alignment: .bottom, spacing: 1) {
+                    ForEach(Mood.range, id: \.self) { level in
+                        Rectangle()
+                            .fill(level <= mood ? Color.tavaInk : Color.tavaRule)
+                            .frame(width: 3, height: CGFloat(level * 3))
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Felt \(Mood.title(mood))")
             }
         }
         .accessibilityElement(children: .combine)
@@ -227,7 +233,7 @@ struct DayDetailView: View {
                     Button {
                         editing = entry
                     } label: {
-                        EntryRow(entry: entry, now: now, place: RowPlace(index: index, count: entries.count))
+                        EntryRow(entry: entry, now: now, isLast: index == entries.count - 1)
                     }
                     .buttonStyle(.plain)
                     .disabled(!entry.isFinished)

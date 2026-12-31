@@ -42,30 +42,32 @@ struct BPMPoint: Identifiable, Equatable, Sendable {
 }
 
 enum Stats {
-    /// One day's practice as amplitudes along the day, for a pulse line: each bucket is
-    /// the share of that stretch of the day spent practising, from `fromHour` to midnight.
+    /// Like the Journal and daily totals, attribute a take to its start day. Stop its
+    /// line at midnight and fold any time before the first visible hour into the first
+    /// bucket, without moving the rest of the take later in the day.
     static func dayPulse(
         _ samples: [EntrySample], day: Date, calendar: Calendar, buckets: Int = 54, fromHour: Int = 6
     ) -> [Double] {
+        guard buckets > 0 else { return [] }
         var values = [Double](repeating: 0, count: buckets)
-        let start = calendar.startOfDay(for: day)
-        guard let end = calendar.date(byAdding: .day, value: 1, to: start),
-            let from = calendar.date(byAdding: .hour, value: fromHour, to: start)
+        guard let interval = calendar.dateInterval(of: .day, for: day),
+            (0..<24).contains(fromHour),
+            let from = calendar.date(bySettingHour: fromHour, minute: 0, second: 0, of: interval.start),
+            from < interval.end
         else { return values }
-        let width = end.timeIntervalSince(from) / Double(buckets)
-        guard width > 0 else { return values }
-        for sample in samples where sample.start >= start && sample.start < end && sample.seconds > 0 {
-            // Practice before the first hour shown is drawn at the left edge.
-            var cursor = max(0, sample.start.timeIntervalSince(from))
-            var left = sample.seconds
-            while left > 0 {
-                let index = Int(cursor / width)
-                guard index < buckets else { break }
-                let room = Double(index + 1) * width - cursor
-                let used = min(left, room)
-                values[index] = min(1, values[index] + used / width)
-                cursor += used
-                left -= used
+        let span = interval.end.timeIntervalSince(from)
+        let width = span / Double(buckets)
+        for sample in samples where sample.start >= interval.start && sample.start < interval.end && sample.seconds > 0 {
+            let start = sample.start.timeIntervalSince(from)
+            let end = min(span, start + sample.seconds)
+            // Step by integer index. With fractional widths, dividing a boundary by
+            // the width can round back into the preceding bucket and stall a cursor.
+            for index in values.indices {
+                let lower = index == 0 ? start : Double(index) * width
+                if lower >= end { break }
+                let upper = Double(index + 1) * width
+                let overlap = min(upper, end) - max(lower, start)
+                if overlap > 0 { values[index] = min(1, values[index] + overlap / width) }
             }
         }
         return values

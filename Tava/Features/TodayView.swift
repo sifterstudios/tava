@@ -6,7 +6,6 @@ struct TodayView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @ScaledMetric(relativeTo: .caption2) private var largeTileWidth: CGFloat = 52
     @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
     @Query(sort: \PracticeEntry.startedAt, order: .reverse) private var entries: [PracticeEntry]
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
@@ -26,7 +25,7 @@ struct TodayView: View {
                 dashboard
                 if let day = app.shownDay {
                     DayDetailView(day: day)
-                        // Keeps the day's card off the toolbar, as the desk's own cards are.
+                        // Keep the day clear of the window toolbar.
                         .padding(.top, 12)
                         .background(Color.tavaGround)
                         .toolbar {
@@ -117,8 +116,10 @@ struct TodayView: View {
         let samples = entries.compactMap { $0.startedAt < tomorrow ? $0.sample(at: now) : nil }
         let today = calendar.startOfDay(for: now)
         let days = Stats.week(containing: now, calendar: calendar)
+        let weekStart = days.first ?? today
+        let weekSamples = samples.filter { $0.start >= weekStart }
         let week = Stats.dailyTotals(
-            samples, from: days.first ?? today, through: days.last ?? today, calendar: calendar)
+            weekSamples, from: weekStart, through: days.last ?? today, calendar: calendar)
         let todaySeconds = week.first { $0.day == today }?.seconds ?? 0
         let practiced = Stats.practicedDays(samples, calendar: calendar)
         let streak = Stats.currentStreak(practicedDays: practiced, today: now, calendar: calendar)
@@ -131,7 +132,7 @@ struct TodayView: View {
         return HStack(alignment: .top, spacing: 16) {
             ScrollView {
                 VStack(spacing: 16) {
-                    positionPanel(week, samples: samples, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
+                    positionPanel(week, samples: weekSamples, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
                     SuggestionsCard(samples: samples, now: now)
                     TodayRoutinesCard()
                 }
@@ -168,7 +169,7 @@ struct TodayView: View {
                 : AnyLayout(VStackLayout(spacing: 16))
             layout {
                 VStack(spacing: 16) {
-                    positionPanel(week, samples: samples, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
+                    positionPanel(week, samples: weekSamples, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
                     // A phone pins the one large target above the tab bar instead.
                     if sizeClass != .compact { startButton }
                     SuggestionsCard(samples: samples, now: now)
@@ -193,7 +194,7 @@ struct TodayView: View {
         #endif
     }
 
-    /// Where the drummer is: the streak, the week as a line of seven stations, and today's
+    /// Where the drummer is: the streak, the week's pulse plot, and today's
     /// minutes against the goal. The first thing on the screen, because the point of the
     /// app is to come back tomorrow.
     private func positionPanel(
@@ -224,7 +225,7 @@ struct TodayView: View {
                     ForEach(week) { day in
                         DayPulse(
                             day: day, today: today, goalSeconds: goalSeconds,
-                            values: Stats.dayPulse(samples, day: day.day, calendar: .current))
+                            values: day.day > today ? [] : Stats.dayPulse(samples, day: day.day, calendar: .current))
                     }
                 }
 
@@ -305,6 +306,9 @@ private struct DayPulse: View {
     let today: Date
     let goalSeconds: Double
     let values: [Double]
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption) private var weekdayWidth: CGFloat = 36
+    @ScaledMetric(relativeTo: .caption) private var durationWidth: CGFloat = 76
     #if os(macOS)
     @Environment(AppModel.self) private var app
     #endif
@@ -315,22 +319,21 @@ private struct DayPulse: View {
 
     var body: some View {
         let date = day.day.formatted(.dateTime.weekday(.wide).day().month(.wide))
-        link
-            .buttonStyle(.plain)
-            // A day still to come cannot be opened. It is not dimmed as a disabled button
-            // would be: its line is faint already.
-            .allowsHitTesting(!isFuture)
-            .accessibilityLabel(isToday ? "Today, \(date)" : date)
-            .accessibilityValue(practiceDescription)
-    }
-
-    @ViewBuilder
-    private var link: some View {
-        #if os(macOS)
-        Button { app.shownDay = day.day } label: { row }
-        #else
-        NavigationLink(value: day.day) { row }
-        #endif
+        Group {
+            if isFuture {
+                // A static row has no keyboard or accessibility action to open a future day.
+                row.accessibilityElement(children: .ignore)
+            } else {
+                #if os(macOS)
+                Button { app.shownDay = day.day } label: { row }
+                #else
+                NavigationLink(value: day.day) { row }
+                #endif
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isToday ? "Today, \(date)" : date)
+        .accessibilityValue(practiceDescription)
     }
 
     private var practiceDescription: String {
@@ -344,17 +347,22 @@ private struct DayPulse: View {
     }
 
     private var row: some View {
-        HStack(alignment: .bottom, spacing: Metric.medium) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metric.tight))
+            : AnyLayout(HStackLayout(alignment: .bottom, spacing: Metric.medium))
+        return layout {
             Text(day.day.formatted(.dateTime.weekday(.abbreviated)))
                 .font(.system(.caption, design: .monospaced).weight(isToday ? .bold : .regular))
                 .textCase(.uppercase)
                 .foregroundStyle(isToday ? Color.tavaInk : Color.secondary)
-                .frame(width: 36, alignment: .leading)
-            PulseLine(values: isFuture ? [] : values)
+                .frame(minWidth: weekdayWidth, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
+            PulseLine(values: values)
                 .stroke(
                     Color.tavaInk.opacity(isFuture ? 0.3 : isToday ? 1 : 0.6),
                     style: StrokeStyle(lineWidth: isToday ? Metric.liveLine : Metric.line, lineJoin: .round))
                 .frame(height: 22)
+                .accessibilityHidden(true)
             HStack(spacing: Metric.tight) {
                 Text(day.seconds > 0 ? Format.duration(day.seconds) : "–")
                     .font(.system(.caption, design: .monospaced))
@@ -363,10 +371,13 @@ private struct DayPulse: View {
                 Image(systemName: "checkmark")
                     .font(.caption2.weight(.bold))
                     .opacity(share >= 1 ? 1 : 0)
+                    .accessibilityHidden(true)
             }
-            .frame(width: 76, alignment: .trailing)
+            .frame(minWidth: typeSize.isAccessibilitySize ? nil : durationWidth, alignment: .trailing)
+            .fixedSize(horizontal: true, vertical: false)
         }
-        .frame(minHeight: Platform.height(30, mac: 26))
+        .padding(.vertical, typeSize.isAccessibilitySize ? Metric.small : 0)
+        .frame(minHeight: Platform.minimumTarget)
         .contentShape(.rect)
     }
 }

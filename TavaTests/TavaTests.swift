@@ -64,6 +64,60 @@ struct StatsTests {
         #expect(Stats.longestStreak(practicedDays: days, calendar: chile) == 3)
     }
 
+    @Test func pulseSplitsAtBucketEdgesAndSaturates() {
+        // 20-minute buckets from 06:00. The two takes share the middle bucket.
+        let first = EntrySample(start: date(1, hour: 6).addingTimeInterval(600), seconds: 1800, category: .fills, name: "x")
+        let second = EntrySample(start: date(1, hour: 6).addingTimeInterval(1800), seconds: 900, category: .fills, name: "y")
+        let pulse = Stats.dayPulse([first, second], day: date(1), calendar: calendar)
+        #expect(pulse.count == 54)
+        #expect(Array(pulse.prefix(3)) == [0.5, 1, 0.25])
+        #expect(pulse.dropFirst(3).allSatisfy { $0 == 0 })
+    }
+
+    @Test func pulseFoldsEarlyPracticeWithoutShiftingIt() {
+        let early = EntrySample(start: date(1, hour: 4), seconds: 600, category: .fills, name: "x")
+        let crossing = EntrySample(start: date(1, hour: 5), seconds: 5100, category: .fills, name: "y")
+        let pulse = Stats.dayPulse([early], day: date(1), calendar: calendar)
+        #expect(pulse.first == 0.5)
+        let combined = Stats.dayPulse([early, crossing], day: date(1), calendar: calendar)
+        #expect(Array(combined.prefix(2)) == [1, 0.25])
+        #expect(combined.dropFirst(2).allSatisfy { $0 == 0 })
+    }
+
+    @Test func pulseStopsAtMidnightAndIgnoresEmptyTakes() {
+        let late = EntrySample(start: date(2, hour: 0).addingTimeInterval(-600), seconds: 1800, category: .fills, name: "x")
+        let entries = [late, sample(day: 1, minutes: 0), sample(day: 1, minutes: -10)]
+        let pulse = Stats.dayPulse(entries, day: date(1), calendar: calendar)
+        #expect(pulse.last == 0.5)
+        #expect(pulse.dropLast().allSatisfy { $0 == 0 })
+        #expect(Stats.dayPulse(entries, day: date(2), calendar: calendar).allSatisfy { $0 == 0 })
+        #expect(Stats.dayPulse(entries, day: date(1), calendar: calendar, buckets: 0).isEmpty)
+    }
+
+    @Test func pulseUsesLocalHoursAcrossBothClockChanges() {
+        for six in [date(29, hour: 6), date(25, hour: 6, month: 10)] {
+            let take = EntrySample(start: six, seconds: 3600, category: .fills, name: "x")
+            let pulse = Stats.dayPulse([take], day: six, calendar: calendar)
+            #expect(Array(pulse.prefix(3)) == [1, 1, 1])
+            #expect(pulse.dropFirst(3).allSatisfy { $0 == 0 })
+            // A full 23- or 25-hour day divided into 54 fractional buckets.
+            let fullDay = Stats.dayPulse([take], day: six, calendar: calendar, fromHour: 0)
+            let hours = six == date(29, hour: 6) ? 23.0 : 25.0
+            #expect(abs(fullDay.reduce(0, +) - 54 / hours) < 0.0001)
+        }
+    }
+
+    @Test func pulseEndsAtLocalMidnightAfterASkippedMidnight() throws {
+        var chile = Calendar(identifier: .gregorian)
+        chile.timeZone = try #require(TimeZone(identifier: "America/Santiago"))
+        let day = try #require(chile.date(from: DateComponents(year: 2024, month: 9, day: 8, hour: 23)))
+        let late = EntrySample(start: day, seconds: 7200, category: .fills, name: "x")
+        let following = EntrySample(start: day.addingTimeInterval(3600), seconds: 900, category: .fills, name: "y")
+        let pulse = Stats.dayPulse([late, following], day: day, calendar: chile)
+        #expect(Array(pulse.suffix(3)) == [1, 1, 1])
+        #expect(pulse.dropLast(3).allSatisfy { $0 == 0 })
+    }
+
     @Test func dailyTotalsFillEmptyDaysWithZero() {
         let totals = Stats.dailyTotals(
             [sample(day: 1, minutes: 30), sample(day: 1, minutes: 15), sample(day: 3, minutes: 20)],

@@ -686,11 +686,16 @@ extension View {
     /// would otherwise cut it to "Dec…".
     func dayAxis(from: Date, through: Date) -> some View {
         let lastThatFits = through.addingTimeInterval(-through.timeIntervalSince(from) * 0.12)
+        // Exercise history is unbounded. Annual ticks would all read "Jan 1".
+        let years = Calendar.current.dateComponents([.year], from: from, to: through).year ?? 0
+        let format: Date.FormatStyle = years > 0
+            ? .dateTime.month(.abbreviated).year()
+            : .dateTime.month(.abbreviated).day()
         return chartXAxis {
             AxisMarks { value in
                 AxisGridLine()
                 if let day = value.as(Date.self), day <= lastThatFits {
-                    AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                    AxisValueLabel(format: format)
                 }
             }
         }

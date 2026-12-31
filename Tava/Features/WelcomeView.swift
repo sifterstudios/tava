@@ -83,6 +83,11 @@ struct WelcomeView: View {
                     point(
                         "metronome", "Follow your tempo",
                         "Use the click, and the tempo you reached is logged. Each exercise gets a chart of its tempo over time.")
+                    if Listener.isAvailable {
+                        point(
+                            "ear", "Let Tava hear your timing",
+                            "With the click in headphones, Tava listens to your hits and shows how tightly you sit on it. Nothing is recorded.")
+                    }
                     point(
                         "scope", "See your drumming all round",
                         "A wheel shows how strong each area is, from rudiments to reading, and Tava suggests what to play next.")

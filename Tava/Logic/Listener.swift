@@ -145,13 +145,21 @@ final class Listener {
         isListening = true
     }
 
-    /// The take ends with the click: without it there is nothing to compare with.
+    /// The take ends with the click: without it there is nothing to compare with. It also
+    /// ends when the headphones go.
     private func watchClick(_ metronome: Metronome) {
         watch = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let self, !Task.isCancelled else { return }
                 if !metronome.isPlaying { self.stop() }
+                #if os(iOS)
+                // Headphones pulled out mid-take: the click is now in the room.
+                if !Self.isSimulated, Self.headphones() == nil {
+                    self.stop()
+                    self.problem = .needsHeadphones
+                }
+                #endif
             }
         }
     }

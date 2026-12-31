@@ -36,6 +36,11 @@ struct CheckInCard: View {
                 weatherRow
                 Divider()
                 sleepRow
+                if sleepProvider.storageFailed {
+                    Text("Sleep storage is unavailable. Changes may be lost when Tava closes.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Divider()
                 TextField("A line about the day (optional)", text: Binding(
                     get: { log?.note ?? "" },

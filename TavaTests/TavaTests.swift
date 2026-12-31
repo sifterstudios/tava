@@ -518,7 +518,10 @@ struct PracticeStoreTests {
     }
 
     @Test func demoDataFillsEveryScreen() throws {
-        DemoData.seed(into: context, now: start, calendar: calendar)
+        let sleep = SleepProvider(url: nil)
+        DemoData.seed(into: context, sleep: sleep, now: start, calendar: calendar)
+        #expect(sleep.nights.count == 75)
+        #expect(!sleep.storageFailed)
         #expect(try context.fetch(FetchDescriptor<Exercise>()).count == PracticeStore.starterExercises.count)
         #expect(try context.fetch(FetchDescriptor<DayLog>()).count == 75)
         #expect(try context.fetch(FetchDescriptor<PracticeEntry>()).count > 100)
@@ -1997,7 +2000,9 @@ struct CoachTests {
         defer { try? FileManager.default.removeItem(at: url) }
         let sleep = SleepProvider(url: url)
         sleep.set(6.5, on: date(5), calendar: calendar)
+        #expect(try URL(filePath: url.path).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
         sleep.set(8, on: date(6, hour: 23), calendar: calendar)
+        #expect(try URL(filePath: url.path).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
         // Health wins where it has a night and leaves the other days alone.
         sleep.merge([calendar.startOfDay(for: date(5)): 7.25, calendar.startOfDay(for: date(7)): 5], calendar: calendar)
         #expect(sleep.hours(on: date(5, hour: 3), calendar: calendar) == 7.25)
@@ -2005,12 +2010,64 @@ struct CoachTests {
         sleep.set(nil, on: date(7), calendar: calendar)
         #expect(sleep.hours(on: date(7), calendar: calendar) == nil)
 
+        #expect(!sleep.storageFailed)
         let reopened = SleepProvider(url: url)
         #expect(reopened.nights == ["2026-03-05": 7.25, "2026-03-06": 8])
         #expect(try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
         // Nothing about sleep is a field of the synced day log.
         #expect(!Mirror(reflecting: DayLog(day: date(5))).children.contains { $0.label?.contains("sleep") == true })
         #expect(SleepProvider(url: nil).nights.isEmpty)
+    }
+
+    @Test func localSleepDatesSurviveCalendarChangesAndTravel() throws {
+        let sleep = SleepProvider(url: nil)
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = calendar.timeZone
+        sleep.set(7, on: date(29, hour: 0), calendar: buddhist)
+        #expect(sleep.nights == ["2026-03-29": 7])
+        #expect(sleep.hours(on: date(29, hour: 23), calendar: calendar) == 7)
+        var west = calendar
+        west.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        #expect(sleep.hours(on: date(29, hour: 0), calendar: west) == nil)
+        let localDay = try #require(west.date(from: DateComponents(year: 2026, month: 3, day: 29)))
+        #expect(sleep.samples(merging: [], calendar: west) == [DaySample(day: localDay, sleepHours: 7)])
+        #expect(sleep.samples(merging: [], calendar: buddhist).first?.day == date(29, hour: 0))
+    }
+
+    @Test func unreadableSleepHistoryCannotBeOverwrittenByARefresh() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "sleep-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let damaged = Data("{".utf8)
+        try damaged.write(to: url)
+        let sleep = SleepProvider(url: url)
+        sleep.merge([date(5): 6], calendar: calendar)
+        #expect(sleep.storageFailed)
+        #expect(try Data(contentsOf: url) == damaged)
+    }
+
+    @Test func aFailedSleepWriteIsVisibleAndCanRecover() throws {
+        let parent = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let url = parent.appending(path: "sleep.json")
+        let sleep = SleepProvider(url: url)
+        try Data().write(to: parent)
+        sleep.set(7, on: date(1), calendar: calendar)
+        #expect(sleep.storageFailed)
+        try FileManager.default.removeItem(at: parent)
+        sleep.set(6, on: date(2), calendar: calendar)
+        #expect(!sleep.storageFailed)
+        #expect(SleepProvider(url: url).nights == ["2026-03-01": 7, "2026-03-02": 6])
+    }
+
+    @Test func reopeningRepairsAMissingBackupExclusion() throws {
+        var url = FileManager.default.temporaryDirectory.appending(path: "sleep-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("{}".utf8).write(to: url)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = false
+        try url.setResourceValues(values)
+        _ = SleepProvider(url: url)
+        #expect(try URL(filePath: url.path).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
     }
 
     @Test func nightsJoinTheCheckInsOfTheirDaysForComparison() {

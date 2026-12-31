@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Observation
 
@@ -20,24 +21,21 @@ final class SleepProvider {
     /// Hours asleep by the day the night ended on, keyed "2026-12-31".
     private(set) var nights: [String: Double] = [:]
 
-    @ObservationIgnored private let url: URL?
+    /// A file error is separate from an empty or unsuccessful Health query.
+    private(set) var storageFailed = false
+    @ObservationIgnored private var url: URL?
     #if os(iOS)
     @ObservationIgnored private let store = HKHealthStore()
     #endif
 
     /// The app's own store. With demo data it lives in memory and starts empty.
-    static let shared = SleepProvider(
-        url: ProcessInfo.processInfo.arguments.contains("-demoData") ? nil : defaultURL)
-
-    static var defaultURL: URL? {
-        try? FileManager.default
-            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appending(path: "sleep.json")
-    }
+    private static let isDemo = ProcessInfo.processInfo.arguments.contains("-demoData")
+    static let shared = SleepProvider(url: isDemo ? nil : URL.applicationSupportDirectory.appending(path: "sleep.json"))
 
     static var isAvailable: Bool {
         #if os(iOS)
-        HKHealthStore.isHealthDataAvailable()
+        // A previous non-demo launch may have enabled automatic reads.
+        !isDemo && HKHealthStore.isHealthDataAvailable()
         #else
         false
         #endif
@@ -46,17 +44,32 @@ final class SleepProvider {
     /// `url` nil keeps the nights in memory only.
     init(url: URL?) {
         self.url = url
-        if let url, let data = try? Data(contentsOf: url),
-            let saved = try? JSONDecoder().decode([String: Double].self, from: data)
-        {
-            nights = saved
+        guard let url else { return }
+        do {
+            let data = try Data(contentsOf: url)
+            try Self.excludeFromBackup(url)
+            nights = try JSONDecoder().decode([String: Double].self, from: data)
+        } catch CocoaError.fileReadNoSuchFile {
+            // First use. The first edit creates the file.
+        } catch {
+            // Never overwrite unreadable history with a partial refresh.
+            self.url = nil
+            storageFailed = true
         }
     }
 
     // MARK: The nights
 
+    // Keep the local date but use one calendar for the file and export even if the
+    // person changes system calendars. Leap months can otherwise share a key.
+    private static func storageCalendar(_ calendar: Calendar) -> Calendar {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        return gregorian
+    }
+
     static func key(_ day: Date, calendar: Calendar) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        let parts = storageCalendar(calendar).dateComponents([.year, .month, .day], from: day)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
@@ -92,24 +105,43 @@ final class SleepProvider {
             day.sleepHours = left.removeValue(forKey: Self.key(day.day, calendar: calendar))
             return day
         }
+        let gregorian = Self.storageCalendar(calendar)
         for (key, hours) in left {
             let parts = key.split(separator: "-").compactMap { Int($0) }
             guard parts.count == 3,
-                let day = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+                let day = gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
+                Self.key(day, calendar: calendar) == key
             else { continue }
             result.append(DaySample(day: day, sleepHours: hours))
         }
         return result
     }
 
-    private func save() {
-        guard var url else { return }
-        guard let data = try? JSONEncoder().encode(nights) else { return }
-        try? data.write(to: url, options: .atomic)
-        // An atomic write replaces the file, so the flag has to be set again each time.
+    private static func excludeFromBackup(_ file: URL) throws {
+        var file = file
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
-        try? url.setResourceValues(values)
+        try file.setResourceValues(values)
+    }
+
+    private func save() {
+        guard let url else { return }
+        do {
+            let files = FileManager.default
+            try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            // Stage in the non-backed-up temp directory. Publish the already excluded
+            // file atomically so even an interrupted save leaves no backup-eligible copy.
+            let staged = files.temporaryDirectory.appending(path: UUID().uuidString)
+            defer { try? files.removeItem(at: staged) }
+            try JSONEncoder().encode(nights).write(to: staged, options: .withoutOverwriting)
+            try Self.excludeFromBackup(staged)
+            guard rename(staged.path(percentEncoded: false), url.path(percentEncoded: false)) == 0 else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            storageFailed = false
+        } catch {
+            storageFailed = true
+        }
     }
 
     // MARK: Health
@@ -118,7 +150,7 @@ final class SleepProvider {
     /// permission sheet if it has not been answered yet.
     func refresh(askFirst: Bool = false, days: Int = 90, now: Date = .now, calendar: Calendar = .current) async {
         #if os(iOS)
-        guard Self.isAvailable, !isLoading else { return }
+        guard Self.isAvailable, url != nil, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         let type = HKCategoryType(.sleepAnalysis)

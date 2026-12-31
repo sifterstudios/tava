@@ -683,6 +683,16 @@ struct GuidedSessionTests {
         }
     }
 
+    @Test func testsMakeNoSound() {
+        let engine = AVAudioEngine()
+        #expect(Demo.isSilent)
+        guard Demo.isSilent else { return }
+        let metronome = Metronome(defaults: scratch(), engine: engine)
+        metronome.start()
+        #expect(engine.mainMixerNode.outputVolume == 0)
+        metronome.stop()
+    }
+
     @Test func nothingPlayedLeavesNothingBehind() async throws {
         let stage = try Stage()
         try await stage.start([block("Flam", 120)])

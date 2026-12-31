@@ -12,7 +12,7 @@ use the app.
 I sit down at the kit with the phone on a stand. I want to start in one tap, say what I'm
 working on, and not touch the phone again until I change exercise.
 
-- From Today, "Start practice" opens the session and asks what I'm practising.
+- From Today, "Practise freely" opens the session and asks what I'm practising.
   On iPhone and iPad I can cancel before picking anything without leaving an empty session.
 - Picking an exercise starts its clock. The tempo starts from the last one I used for that
   exercise. If I have never logged one, I can add a tempo when I am ready (S12).
@@ -56,7 +56,9 @@ After a few weeks I want to see where my time went and whether my tempos are goi
 
 - The Library lists exercises by category. A new one needs only a name and a category; a
   target tempo and notes are optional.
-- With an empty library I can add a starter set of common drum exercises in one tap.
+- With an empty library I can add warm-ups, grooves, fills, independence, reading and the
+  common rudiments in one tap, all written out in notation with a starting tempo and a
+  target. Later, the Add menu brings in the ones I lack.
 - I can favourite an exercise so it comes first when I pick what to practise, and archive one
   I no longer use without losing its history.
 - Deleting an exercise keeps the practice already logged.
@@ -97,6 +99,8 @@ about the clock.
 - When a step's time is up, a short signal plays and the next step starts, with its own
   tempo. Each step is logged with exactly its planned time, also if the phone was asleep
   when the change was due.
+- A routine that moves on by itself plays like a guided session (S26): counted in, with a
+  voice, and without the click stopping.
 - With "Move on automatically" off, nothing changes until I press Next, which goes straight
   to the next step.
 - I can leave the plan at any point with "Choose another exercise". That exercise is timed freely.
@@ -144,7 +148,7 @@ about the clock.
 ## S13. Come back tomorrow
 
 - The week on Today shows my streak in days and my best if this is not it. It follows
-  suggestions and routines on iPhone and iPad and leads the left column on the Mac.
+  the plan and routines on iPhone and iPad and leads the left column on the Mac.
 - The plot below the streak has one line per day. Peaks show when I practised. The duration sits
   beside the line with a check when I reached my goal. Today's line is heavier and days
   to come are dimmed.
@@ -158,7 +162,7 @@ about the clock.
 
 - On an iPad the four sections are in a sidebar I can hide. In a narrow split view the app
   falls back to the iPhone layout.
-- In wide Today the start button, suggestions, routines and week are on the left.
+- In wide Today the planned session, routines and week are on the left.
   The day's check-in and what I practised are on the right.
 - In wide Insights the four numbers sit in one row. The wheel and tempo are on the left,
   factors on the right, and "Where the time went" spans both columns below them.
@@ -171,8 +175,8 @@ about the clock.
   four sections and the journal is the same one through iCloud.
 - Today is a desk in three columns: my streak, week and goal on the left; the session in
   the middle; the day's check-in and what I practised on the right.
-- With no session running the middle is my exercise list with search. Clicking an exercise
-  starts timing it right there. No sheet opens and the window never closes.
+- With no session running the middle is today's session. "Practise freely" shows my exercise
+  list with search, and clicking an exercise starts timing it right there. No sheet opens and the window never closes.
 - While a session runs its clock and Finish stay at the top of the middle column, also while
   I choose what is next.
 - In Library and Journal the list is on the left and what I select opens beside it.
@@ -220,15 +224,25 @@ I want to know what I am strong at and what I keep avoiding, without doing the s
   days, or what to turn on.
 - The clearest differences come first.
 
-## S18. Be told what to practise next
+## S18. Find today's session already planned
 
-- Today shows up to three exercises under "Practise next", each with the reason, and one tap
-  starts timing it.
-- The reasons: an area that got under a twentieth of my time in four weeks; an exercise
-  within 8% of its target tempo; one whose timing is the loosest lately; one with no new best
-  in three sessions; one I used to play and have left for two weeks.
-- With under three days of practice there are no suggestions. These are fixed rules, with no
-  chat and no generated text.
+I open Tava and want to play, not to decide.
+
+- Today opens with a whole session: a warm-up, the exercises worth working on, each with its
+  tempo and the reason it is there, and something to end on. One tap plays it.
+- Minus and plus make it shorter or longer, from 5 to 90 minutes. The plan reshapes at once
+  and remembers the length I chose.
+- I can swap an exercise for another, leave one out, add one, change what I end on, skip the
+  warm-up, or choose the kind of session: balanced, pushing on, tidying up or easy. What I put
+  in stays when I change the length. "Save as routine" keeps the session.
+- What I play shapes the next plan: tempo goes up only on evidence and comes down when it was
+  loose. At most two things go up in one session and at most one is new.
+- After a short night, a rough day, tired hands or twice my usual playing, nothing goes up and
+  Today says why.
+- The rules in `docs/coaching.md` decide. On devices with Apple Intelligence its on-device
+  model picks between the kinds of session the rules allow and words the reason. Its sentence is shown only if it is
+  about an exercise in the plan and every number in it is right. Elsewhere the rules' own
+  sentence stands. Nothing leaves the device, and there is nowhere to type a question.
 
 ## S19. A library for drummers
 
@@ -267,7 +281,7 @@ I sit on it or scatter around it.
   the take.
 - Tightness shows on the entry in Today, the Journal and the session summary, and each
   exercise gets a chart of it over time. It counts towards form (S17), the wheel (S16) and
-  the loosest-timing suggestion (S18).
+  tomorrow's plan (S18).
 - Listen is on iPhone and iPad. The Mac shows the results.
 
 Not yet known, and only a drummer at a kit can tell:
@@ -297,7 +311,7 @@ Tava has one style, called Pulse, on iPhone, iPad and Mac. `DESIGN.md` describes
 - Today shows the week as a pulse plot: one line per day that rises where I practised, with
   the weekday on the left and the time on the right. Today's line is heavier, a day that
   reached the goal is ticked, and I can open a past day from its line.
-- On iPhone "Start practice" stays above the tab bar. In a session the exercise, its clock
+- On iPhone "Play" stays above the tab bar. In a session the exercise, its clock
   and its tempo are the largest things on the screen, and Next is the widest button.
 - How the day felt is five steps on one bar, from rough to great, and shows in the Journal
   as a signal strength. There are no emoji faces.
@@ -334,8 +348,8 @@ session on iPhone and iPad, because at the kit it should be the only thing there
   as how the day felt: rough, shaky, okay, solid, tight. I can also set it later in the
   entry. Stars mark favourites only.
 - On iPhone and iPad, Settings and the metronome are screens I go into and back out of.
-- On iPhone and iPad, Today starts with what to practise next and my routines; the week
-  and the check-in follow. "Start practice" stays pinned above the tab bar on iPhone.
+- On iPhone and iPad, Today starts with today's session and my routines; the week
+  and the check-in follow. "Play" stays pinned above the tab bar on iPhone.
 
 ## S23. Read the rudiment I am playing
 
@@ -390,3 +404,57 @@ reason in a sentence.
 - In a session the advice sits under the notation with a button that sets the click to the
   advised tempo. On the exercise's Library screen it is the section "Next".
 - Nothing is said about an exercise Tava has not listened to at a tempo.
+
+## S26. Be guided through one seamless session
+
+I put the phone on the stand, tap once, and play until it says "That's it."
+
+- The click never stops between exercises. A voice names the next one and its tempo and counts
+  it in on the beat. If the next exercise has another tempo, it is counted in at the new one.
+- Every change lands on a bar line.
+- The screen shows the exercise, its tempo, its notation with the note to play now lit, one
+  thing to think about, how tight I am, and what comes next and when.
+- Longer sessions come back to each exercise for another round. If round one was tight, round
+  two goes up a step; if it was loose, it goes down.
+- I never have to touch anything. If I want to: pause, skip, another minute, slower or faster.
+  Resuming counts me in from the start of the round of the pattern.
+- To me it is one session. In the journal each exercise is its own entry, with its own time,
+  tempo and timing.
+- The voice and the listening can each be turned off. Without headphones the session plays all
+  the same and is not listened to.
+- An exercise without notation says so and how to add its sticking.
+- Closing the app ends the exercise no later than it would have ended.
+
+## S27. Hear how good my flams are
+
+- For an exercise with flams, Tava hears both strokes of each flam and shows the gap between them, how much it varies,
+  and whether it is tight, medium or wide.
+- It says one thing to do: even them out, even out the hands when one is wider, or bring the
+  grace note down when it is as loud as the main note.
+- Too few flams heard as two strokes gives no figure instead of a guess.
+- The reading is in the session, its summary and the exercise's history.
+
+Not yet known: how well a phone microphone hears the two strokes at a real kit. On recorded
+snare samples 22 of 24 flams were heard as two, and 6 of 230 single strokes were wrongly.
+The words "tight", "medium" and "wide" are ours (assumption): under 25 ms, to 45 ms, above.
+
+## S28. Teach Tava my headphones
+
+- In Settings I hold one side of the headphones against the phone's microphone. Tava plays
+  a click, hears it leave them, and stores the delay under the headphones' name. It takes
+  seconds and is done once for each pair.
+- An uneven or missing click stores nothing and says what to try.
+- Every pair Tava knows is listed with its delay and can be forgotten. Playing along to
+  calibrate (S24) still works.
+- There is no built-in list of models. No current, trustworthy figures were found, and the
+  delay also depends on the phone and its software, so each pair is measured.
+
+## S29. Be asked only when the answer matters
+
+- After a guided session Tava may ask one question, and only when the session showed something it cannot explain and
+  my answer would change the next plan: an exercise much looser than usual, one I cut short
+  twice, one at the same tempo for three days with nothing measured, or two sessions stopped early.
+- I answer with one tap and see at once what it changes. Leaving it unanswered is fine.
+- Never more than one a day, and not the same thing again within ten days.
+- The summary shows where each exercise's tempo has been going and what comes next time.
+- Answers stay on this device and are included in the export.

@@ -351,6 +351,8 @@ final class Metronome {
                 isWired = true
             }
             engine.connect(player, to: engine.mainMixerNode, format: click.format)
+            // A test that listens to the output renders it without a speaker.
+            if Demo.isSilent, !engine.isInManualRenderingMode { engine.mainMixerNode.outputVolume = 0 }
             if !engine.isRunning {
                 try engine.start()
             }

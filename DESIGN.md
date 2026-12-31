@@ -243,7 +243,7 @@ The skill-area codes, from `ExerciseCategory.color`. Each is the same in every l
 - **Inline figure** (regular, monospaced, `title3`): a figure among others: the value in `StatFigure`, the day number in a Journal row.
 - **Title** (semibold, `title`, `title2` or `title3`): the exercise name in a session (`title`), a Mac pane heading (`title2` bold), the picker heading and prompts (`title3`). Screen titles are the navigation bar's own.
 - **Headline** (semibold, `headline`): the label of a main action, a point heading on Welcome, "day streak".
-- **Row title** (medium, `body`): the name in a log row, a routine row, a suggestion.
+- **Row title** (medium, `body`): the name in a log row, a routine row, a line of the plan.
 - **Body** (regular, `body`): field labels and plain rows.
 - **Supporting** (regular or semibold, `subheadline`, `footnote`, `caption`): reasons, empty notes, footers, in `tavaSecondary`. Labels of supporting buttons are `subheadline` semibold.
 - **Section label** (medium, monospaced `caption`, uppercase, tracking 1, `tavaSecondary`, header trait): the heading of a section, set with `sectionLabel()`. In a form or list header use `formHeading()`, which is the same and adds 12 pt above on the Mac.
@@ -283,13 +283,13 @@ Control sizes that differ by platform come from `Platform`, not from a view:
 Page shells:
 - **Dashboards** (Today on iPhone and iPad, Insights): `DashboardScrollView`. Content is at most 1100 wide and centred. It goes to two columns when the size class is regular and the width is at least 720 (scaled with text size). The top scroll edge is hard on iOS, because solid ink charts ghost through a soft edge.
 - **Lists and detail screens** (Journal, Library, a day, an exercise, a routine): `PanelList` with `.readableWidth()`, a centred column of at most 720.
-- **Session**: a centred column of at most 640, or 1100 in two columns (clock left, tempo right, 24 apart) on a wide screen. The summary is 640. The exercise chooser in the session cover or routine editor is at most 720 wide.
+- **Session**: a centred column of at most 640, or 1100 in two columns (clock left, tempo right, 24 apart) on a wide screen. The guided session uses 1280 in two columns (tempo left, notation right) with text at least at the first accessibility size, because a tablet stands on the far side of the kit. The summary is 640. The exercise chooser in the session cover or routine editor is at most 720 wide.
 - **Metronome**: a centred column of at most 560.
-- **Today on the Mac**: a desk of three columns, each scrolling on its own: the week, suggestions and routines (250 to 320), the session in the middle ruled off by vertical hairlines (at least 420, takes spare width), the check-in and today's entries (240 to 300). The main window is at least 1280 by 700.
+- **Today on the Mac**: a desk of three columns, each scrolling on its own: the week and routines (250 to 320), today's plan or the session in the middle ruled off by vertical hairlines (at least 420, takes spare width), the check-in and today's entries (240 to 300). The main window is at least 1280 by 700.
 - **Journal and Library on the Mac**: `TwoPane`, a 360 list beside the selected item, with the item's name as a `title2` bold heading above a 720 column.
 - **Settings on the Mac**: a 600 wide column form, as tall as its content.
 
-A phone pins the screen's one large action above the tab bar with `pinnedAction()`. On iPhone and iPad, Today starts with what to practise next and the routines; the week and the check-in follow. On the Mac the week leads its column.
+A phone pins the screen's one large action above the tab bar with `pinnedAction()`. On iPhone and iPad, Today starts with the planned session and the routines; the week and the check-in follow. On the Mac the week leads its column.
 
 ## Elevation & Depth
 
@@ -372,6 +372,15 @@ There are four, and no fifth.
 - **Timing lane** (`TimingLane`): a well 44 high. The band a tight player stays inside is ink at 14 %, the click is a 2 pt line of ink at 50 % in the middle, and each hit is a 4 pt tick: ink within ±10 ms, live outside. Older ticks get shorter; they do not fade.
 - **Notation** (`NotationView`): a rudiment drawn in a Canvas on one hairline: ink heads and 1.5 pt stems, 3 pt beams by the beat, accents, grace notes and tuplet numbers in ink, sticking letters in monospaced caption, secondary. With a take, a second hairline carries one mark per note: a bar 8 high running left (ahead) or right (behind) of the note's tick, 30 ms at full length; ink within ±10 ms, live outside, with the milliseconds under it in live. 100 high, 138 with marks.
 - **`TimingLabel`**: `waveform.path` and the score in ink, in a row of facts.
+
+### The guided session (signature)
+
+The page belongs to what is played now. From the top: the session as a strip of skill codes that fills, the exercise, its tempo as the largest figure, the beats of the bar, the notation, one cue, the timing. What comes next and three controls are pinned at the bottom, with Pause as the one solid button.
+
+- **Motion follows the sound.** The lit beat, the light on the note (`Playhead`) and the count are read from the audio clock, moved by the delay of the headphones. Nothing moves on a timer of its own.
+- The count-in takes the tempo's place in the skill colour. Between exercises the title rises 24 pt and fades over 0.35 s. With Reduce Motion it only fades.
+- A figure that is not known yet keeps its place, dimmed, so nothing jumps when it arrives.
+- At accessibility text sizes the controls are symbols alone, with names for VoiceOver.
 
 ### Navigation and platform
 - **Tabs**: a system `TabView` with `.sidebarAdaptable`: a tab bar on iPhone, a sidebar on iPad and Mac. The platform draws titles, toolbars, back buttons, search, swipe actions, menus, segmented pickers, sliders, Settings steppers and switches. Routine minutes and the trainer target use `ValueStepper`. Pulse adds only the ink tint and the live colour for a switch that is on.

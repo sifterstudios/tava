@@ -358,7 +358,7 @@ enum Cue {
 
     static func play() {
         Platform.successHaptic()
-        guard let url = Bundle.main.url(forResource: "digital", withExtension: "wav") else { return }
+        guard !Demo.isSilent, let url = Bundle.main.url(forResource: "digital", withExtension: "wav") else { return }
         player = try? AVAudioPlayer(contentsOf: url)
         player?.numberOfLoops = 2
         player?.play()

@@ -35,7 +35,8 @@ and sleep filled in automatically.
   reading. Hands are busy, so the next action must be one large target.
 - Away from the kit: reviewing the journal, the library and the insights on iPhone, iPad
   or Mac, and logging practice done elsewhere.
-- A session moves through exercises or a planned routine. The metronome runs alongside.
+- A guided session leads through the day's exercises with click, voice, count-ins and
+  notation. Practising freely and planned routines remain.
 - Vocabulary is the drummer's: rudiments, sticking, BPM, click, bar, subdivision, fills,
   independence.
 
@@ -49,7 +50,10 @@ and sleep filled in automatically.
   shows the results.
 - Balance is shown as a radar wheel. No letter grades or scores that read like a game
   rank (owner's decision).
-- Suggestions are rule based, at most three, each with its reason.
+- Today's session is planned by rules, each choice with its reason (`docs/coaching.md`). The
+  on-device model may pick between plans the rules allow and word the reason. No server and no
+  "ask the coach anything" box (owner's decision, December 2026).
+- One tap plays the plan as one seamless session. Each exercise is logged on its own.
 - Undecided: pricing, the App Store page, whether the iCloud production schema is deployed.
 
 ## Brand Commitments

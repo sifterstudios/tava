@@ -421,6 +421,9 @@ struct CoachQuestionTests {
         #expect(CoachWriter.checked(good, plan: plan) == good + ".")
         let dragged = "You dragged on Flam at 88 last time, so you take it at 80 today."
         #expect(CoachWriter.checked(dragged, plan: plan) == dragged)
+        // An exercise can be called anything, also a dash.
+        let dash = "– was shaky at 88 last time, so you take it at 80 today."
+        #expect(CoachWriter.checked(dash, plan: [block("–", 80, "Shaky at 88 last time")]) == dash)
         #expect(CoachWriter.checked("Drag was uneven last time, so play Flam at 80 today.", plan: [plan[0]]) == nil, "Drag is not in this plan")
         for bad in [
             "Drag was 7 BPM from your target of 160 last time, so you take it at 160 today.",
@@ -490,6 +493,154 @@ struct FlamTests {
         let hits = (0..<16).map { 0.2 + Double($0) * 0.4 }
         let heard = strokes(in: audio(hits.map { ($0, 0.6) }, seconds: 7))
         #expect(heard.count == 16 && heard.allSatisfy { $0.graceMs == nil })
+    }
+
+    /// Hits as the listener counts them for a rhythm on one drum, and without the filler.
+    private func rolls(in samples: [Float], written: Double) -> (filled: [Double], plain: [Double]) {
+        var onsets = OnsetDetector(sampleRate: Self.rate), attacks = FlamDetector(sampleRate: Self.rate), filler = RollFiller()
+        var filled: [Double] = [], plain: [Double] = []
+        for start in stride(from: 0, to: samples.count, by: 96) {
+            samples[start..<min(samples.count, start + 96)].withUnsafeBufferPointer { part in
+                onsets.process(part) { let time = Double($0) / Self.rate; plain.append(time); if filler.isNew(hit: time) { filled.append(time) } }
+                attacks.process(part) { let time = Double($0.sample) / Self.rate; if filler.isMissed(attack: time, strength: $0.strength, written: written) { filled.append(time) } }
+            }
+        }
+        return (filled, plain)
+    }
+
+    @Test(arguments: [140, 170, 200]) func aRingingSnareDoesNotHideFastSixteenths(bpm: Int) {
+        // Wires that go on hissing, as on a live snare.
+        var random = SeededGenerator(seed: 9)
+        let hits = (0..<64).map { 0.2 + Double($0) * 15 / Double(bpm) }
+        var samples = [Float](repeating: 0, count: Int((hits[63] + 0.5) * Self.rate))
+        for hit in hits {
+            let start = Int(hit * Self.rate)
+            for index in 0..<Int(0.4 * Self.rate) where start + index < samples.count {
+                let t = Double(index) / Self.rate
+                let wires = Float(0.3 * exp(-t / 0.09)) * Float.random(in: -1...1, using: &random)
+                let stick = Float(exp(-t / 0.006) * sin(2 * .pi * 1500 * t))
+                samples[start + index] += 0.5 * (wires + stick)
+            }
+        }
+        let heard = rolls(in: samples, written: 15 / Double(bpm))
+        #expect(heard.plain.count < 60, "or this roll is too easy to show anything")
+        #expect((62...64).contains(heard.filled.count), "\(heard.filled.count) of 64")
+        #expect(heard.filled.allSatisfy { time in hits.contains { abs($0 - time) < 0.005 } })
+    }
+
+    /// What the filler makes of attacks after a stroke at 0, with nothing from the main detector.
+    private func filled(_ attacks: [(time: Double, strength: Float)], written: Double) -> [Double] {
+        var filler = RollFiller()
+        _ = filler.isMissed(attack: 0, strength: 0.1, written: written)
+        _ = filler.isNew(hit: 0)
+        var filled: [Double] = []
+        for attack in attacks where filler.isMissed(attack: attack.time, strength: attack.strength, written: written) { filled.append(attack.time) }
+        return filled
+    }
+
+    @Test func aStickNoiseInSlowPlayingIsNotAStroke() {
+        #expect(filled([(0.5, 0.03)], written: 1).isEmpty, "halfway through a long rest")
+        #expect(filled([(0.125, 0.03)], written: 0.25).isEmpty, "halfway between eighths at 120")
+        #expect(filled([(0.5, 0.03)], written: 0.1).isEmpty, "long after a fast passage has stopped")
+        #expect(filled([(0.05, 0.09)], written: 0.1).isEmpty, "too soon to be the next one")
+        #expect(filled([(0.1, 0.09), (0.2, 0.08)], written: 0.1) == [0.1, 0.2], "a roll is still filled in")
+        var fresh = RollFiller()
+        let first = fresh.isMissed(attack: 3, strength: 0.03, written: 0.1)
+        #expect(!first, "nothing has been played yet")
+    }
+
+    @Test func onlyPlainStrokesOnOneDrumAreFilledIn() throws {
+        #expect(try #require(Score.pattern(named: "Single stroke roll", notes: "")).isPlainRoll)
+        for name in ["Single drag tap", "Flam", "Flam drag"] {
+            #expect(!(try #require(Score.pattern(named: name, notes: "")).isPlainRoll), "\(name)")
+        }
+        #expect(!(try #require(RhythmPattern(kit: ["h x-x-", "s --o-", "k o---"], stepsPerBeat: 2)).isPlainRoll))
+        #expect(try #require(RhythmPattern(typed: ">R L R R >L R L L")).shortestGap == 0.25)
+    }
+
+    @Test func aQuietPassageAfterALoudAccentIsHeard() {
+        var grouper = StrokeGrouper()
+        var heard = 0
+        for (index, strength) in ([0.5] + Array(repeating: 0.02, count: 20) as [Float]).enumerated()
+        where grouper.add(time: Double(index) * 0.5, strength: strength) != nil { heard += 1 }
+        // The first few pass for the room, until the ear has settled.
+        #expect(heard >= 14, "\(heard)")
+    }
+
+    @Test func soundsReportedOutOfOrderDoNotReopenTheExerciseBefore() {
+        #expect(Listener.move(to: 0, from: nil, sameSchedule: false) == .enter)
+        #expect(Listener.move(to: 2, from: 1, sameSchedule: true) == .enter)
+        #expect(Listener.move(to: 1, from: 2, sameSchedule: true) == .over, "and it is not heard as part of the new one")
+        #expect(Listener.move(to: 1, from: 2, sameSchedule: false) == .enter, "the drummer went back")
+        #expect(Listener.move(to: 2, from: 2, sameSchedule: false) == .stay)
+    }
+
+    @Test func aRollEndingOnALongNoteIsFilledInOnlyWhileItRolls() throws {
+        let roll = try #require(Score.pattern(named: "Nine stroke roll", notes: "")), beat = 0.5
+        #expect(roll.gap(before: 1) == 0.125 && roll.gap(before: 0) == 1 && roll.shortestGap == 0.125)
+        var filler = RollFiller(), next = 0
+        var heard: [Double] = []
+        let anchor = TimingHit(beat: 0, msPerBeat: beat * 1000, hostSeconds: 0)
+        func hit(_ time: Double) {
+            heard.append(time)
+            _ = roll.offset(of: TimingHit(beat: 0, msPerBeat: beat * 1000, hostSeconds: time), from: anchor, reliable: true, next: &next)
+        }
+        // The main detector hears the first stroke of each time round and nothing else.
+        for round in 0..<2 {
+            let start = Double(round) * roll.length * beat
+            _ = filler.isMissed(attack: start, strength: 0.1, written: roll.gap(before: next) * beat)
+            if filler.isNew(hit: start) { hit(start) }
+            // Eight more strokes, then a stick noise 150 ms into the long note.
+            for (time, strength) in (1...8).map({ (start + Double($0) * 0.0625, Float(0.1)) }) + [(start + 0.65, 0.03)] {
+                if filler.isMissed(attack: time, strength: strength, written: roll.gap(before: next) * beat) { hit(time) }
+            }
+        }
+        #expect(heard.count == 18, "\(heard)")
+    }
+
+    /// The ones below are what real recordings of flam rudiments got wrong.
+    @Test func aFaintSoundJustBeforeAStrokeIsPartOfIt() {
+        let hits = (0..<16).map { 0.2 + Double($0) * 0.4 }
+        let heard = strokes(in: audio(hits.flatMap { hit -> [(time: Double, level: Float)] in [(hit - 0.010, 0.05), (hit, 0.6)] }, seconds: 7))
+        #expect(heard.count == 16 && heard.allSatisfy { $0.graceMs == nil })
+        #expect(zip(heard, hits).allSatisfy { abs($0.time - $1) < 0.004 }, "timed where it is loud")
+    }
+
+    @Test func aGraceNoteAsLoudAsTheMainNoteIsHeardAndNamed() throws {
+        let hits = (0..<16).map { 0.2 + Double($0) * 0.5 }
+        let heard = strokes(in: audio(hits.flatMap { hit -> [(time: Double, level: Float)] in [(hit - 0.045, 0.6), (hit, 0.55)] }, seconds: 8.5))
+        let reading = try #require(FlamReading.read(heard.enumerated().map { (stroke: $1, hand: $0.isMultiple(of: 2) ? Hand.right : .left) }))
+        #expect(heard.count == 16 && reading.open == 16)
+        #expect(reading.summary.contains("Keep that stick lower"))
+    }
+
+    /// Closer than 30 ms, two sounds as loud as each other can be one stroke and its ring.
+    @Test(arguments: [(0.025, false), (0.035, true)]) func equallyLoudSoundsAreAFlamOnlyWhenWellApart(gap: Double, isFlam: Bool) {
+        var grouper = StrokeGrouper()
+        _ = grouper.add(time: 1, strength: 0.1)
+        _ = grouper.add(time: 1 + gap, strength: 0.1)
+        #expect((grouper.flush()?.graceMs != nil) == isFlam)
+    }
+
+    @Test func aSlowWideFlamIsOneStroke() {
+        let hits = (0..<12).map { 0.3 + Double($0) * 0.7 }
+        let heard = strokes(in: audio(hits.flatMap { hit -> [(time: Double, level: Float)] in [(hit - 0.090, 0.12), (hit, 0.6)] }, seconds: 9))
+        #expect(heard.count == 12 && heard.allSatisfy { abs(($0.graceMs ?? 0) - 90) < 4 })
+    }
+
+    @Test func theRoomIsNotAStroke() {
+        var grouper = StrokeGrouper()
+        var heard: [Stroke] = []
+        // A stroke every half second, a rustle between them and one right before each.
+        for beat in 0..<8 {
+            let time = Double(beat) * 0.5
+            for (at, strength) in [(time - 0.06, 0.003), (time, 0.1), (time + 0.25, 0.004)] as [(Double, Float)] {
+                if let stroke = grouper.add(time: at, strength: strength) { heard.append(stroke) }
+            }
+        }
+        if let last = grouper.flush() { heard.append(last) }
+        let played = heard.filter { $0.time >= 0 }
+        #expect(played.count == 8 && played.allSatisfy { $0.graceMs == nil }, "\(played)")
     }
 
     private func reading(_ gaps: [Double?], level: Double = 0.4) -> FlamReading {

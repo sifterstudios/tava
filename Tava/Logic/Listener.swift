@@ -77,7 +77,10 @@ final class Listener {
     @ObservationIgnored private weak var keeper: TakeKeeper?
     /// The exercise of the guided session this take belongs to.
     @ObservationIgnored private var block: Int?
+    /// The click's schedule when that was last checked.
+    @ObservationIgnored private var blockSchedule = 0
     @ObservationIgnored private var grouper = StrokeGrouper()
+    @ObservationIgnored private var filler = RollFiller()
     @ObservationIgnored private var flamStrokes: [(stroke: Stroke, hand: Hand)] = []
     /// The latest flam's gap, for the live display.
     private(set) var lastFlam: Stroke?
@@ -308,15 +311,29 @@ final class Listener {
     /// A rhythm with flams is heard attack by attack; everything else hit by hit.
     private var hearsFlams: Bool { !isCalibrating && pattern?.hasFlams == true }
 
+    /// One drum or pad: strokes its ring hides can be told from the ring of a kit.
+    private var fillsRolls: Bool { !isCalibrating && pattern?.isPlainRoll == true }
+
+    /// Beats in seconds at the present tempo.
+    private func seconds(_ beats: Double) -> Double? { metronome.map { beats * 60 / Double($0.bpm) } }
+
     private func hear(hit seconds: Double) {
-        enterBlock(at: seconds)
-        guard !hearsFlams else { return }
+        guard enterBlock(at: seconds) else { return }
+        guard !hearsFlams, !fillsRolls || filler.isNew(hit: seconds) else { return }
         record(atHostSeconds: seconds)
     }
 
     private func hear(attack seconds: Double, strength: Float) {
-        enterBlock(at: seconds)
-        guard hearsFlams else { return }
+        guard enterBlock(at: seconds) else { return }
+        guard hearsFlams else {
+            // Every hit is matched to a note, so the one expected next is known.
+            if fillsRolls, let pattern, let written = self.seconds(pattern.gap(before: nextNote)),
+                filler.isMissed(attack: seconds, strength: strength, written: written)
+            {
+                record(atHostSeconds: seconds)
+            }
+            return
+        }
         if let stroke = grouper.add(time: seconds, strength: strength) { take(stroke) }
     }
 
@@ -333,15 +350,34 @@ final class Listener {
     }
 
     /// In a guided session each exercise is a take of its own. The stroke that opens one can
-    /// land a little before its bar.
-    private func enterBlock(at seconds: Double) {
+    /// land a little before its bar. False for a sound from an exercise that is over.
+    @discardableResult private func enterBlock(at seconds: Double) -> Bool {
         guard keeper != nil, let metronome,
-            let bar = metronome.programPosition(atHostSeconds: seconds + Self.earlySeconds)?.bar, bar.block != block else { return }
+            let bar = metronome.programPosition(atHostSeconds: seconds + Self.earlySeconds)?.bar else { return true }
+        let schedule = metronome.scheduleCount
+        defer { blockSchedule = schedule }
+        switch Self.move(to: bar.block, from: block, sameSchedule: schedule == blockSchedule) {
+        case .over: return false
+        case .stay: return true
+        case .enter: break
+        }
         if block != nil { completeTake() }
         block = bar.block
         pattern = keeper?.pattern(forBlock: bar.block)
         begin()
+        return true
     }
+
+    /// The two detectors can report a few milliseconds out of order, so a sound from just
+    /// before the line may come after one from just past it. Only a new schedule, as when
+    /// the drummer goes back, leads to an earlier exercise.
+    static func move(to next: Int, from block: Int?, sameSchedule: Bool) -> Move {
+        guard let block else { return .enter }
+        if next == block { return .stay }
+        return next < block && sameSchedule ? .over : .enter
+    }
+
+    enum Move { case stay, enter, over }
 
     /// Where the written rhythm starts, from the click's own bars: a late entry does not
     /// turn the pattern round. Only with a delay that is known.
@@ -380,10 +416,8 @@ final class Listener {
         flamStrokes = []
         lastFlam = nil
         grouper = StrokeGrouper()
-        if let pattern, let ms = metronome.map({ 60_000 / Double($0.bpm) }) {
-            let gap = zip(pattern.notes, pattern.notes.dropFirst()).map { $1.start - $0.start }.min() ?? pattern.length
-            grouper.reach = min(StrokeGrouper.reach, gap * ms / 1000 * 0.6)
-        }
+        filler = RollFiller()
+        if let pattern, let gap = seconds(pattern.shortestGap) { grouper.reach = min(StrokeGrouper.reach, gap * 0.6) }
         initialSchedule = metronome?.scheduleCount ?? 0
         isListening = true
     }
@@ -750,8 +784,12 @@ private nonisolated final class Detector: @unchecked Sendable {
     }
 
     func process(_ samples: UnsafeBufferPointer<Float>, onset: (Int) -> Void, attack: (Attack) -> Void) {
-        detector.process(samples, onset: onset)
-        flams.process(samples, attack: attack)
+        // In steps this short the two report nearly in the order things happened.
+        for start in stride(from: 0, to: samples.count, by: 96) {
+            let part = UnsafeBufferPointer(rebasing: samples[start..<min(samples.count, start + 96)])
+            detector.process(part, onset: onset)
+            flams.process(part, attack: attack)
+        }
         fed += samples.count
     }
 }

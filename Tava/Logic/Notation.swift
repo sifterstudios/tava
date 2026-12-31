@@ -188,6 +188,19 @@ struct RhythmPattern: Equatable, Sendable {
 
     var hasFlams: Bool { notes.contains { $0.graces == 1 } }
 
+    /// One drum and nothing but whole strokes. Only here can a stroke hidden by the ring be
+    /// told from everything else: a drag's grace notes would count as strokes of their own.
+    var isPlainRoll: Bool { !isKit && !notes.contains { $0.graces > 0 } }
+
+    /// The time in beats from the note before this one, also from the last to the first.
+    func gap(before index: Int) -> Double {
+        guard notes.indices.contains(index) else { return length }
+        return index > 0 ? notes[index].start - notes[index - 1].start : length + notes[0].start - notes[notes.count - 1].start
+    }
+
+    /// The shortest of those.
+    var shortestGap: Double { notes.indices.map { gap(before: $0) }.min() ?? length }
+
     /// The pattern cut into lines of at most `beats`, each with the place of its first note.
     func rows(of beats: Double) -> [(pattern: RhythmPattern, first: Int, start: Double)] {
         guard length > beats + 0.001 else { return [(self, 0, 0)] }

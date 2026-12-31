@@ -130,11 +130,11 @@ struct TimingLane: View {
                     .frame(width: 2)
                 ForEach(Array(deviations.enumerated()), id: \.offset) { index, deviation in
                     let clamped = min(range, max(-range, deviation))
-                    let age = Double(deviations.count - 1 - index)
+                    // Shorten older ticks instead of fading them into the lane.
+                    let age = CGFloat(deviations.count - 1 - index) / CGFloat(max(1, deviations.count - 1))
                     Rectangle()
                         .fill(abs(deviation) <= 10 ? Color.tavaInk : Color.tavaLive)
-                        .frame(width: 4, height: geometry.size.height * 0.6)
-                        .opacity(max(0.12, 1 - age / 24))
+                        .frame(width: 4, height: geometry.size.height * (0.6 - 0.4 * age))
                         .position(x: middle + clamped / range * (middle - 2), y: geometry.size.height / 2)
                 }
             }

@@ -14,7 +14,7 @@ struct ListenPanel: View {
     var body: some View {
         VStack(spacing: 10) {
             if listener.isListening {
-                TimingLane(deviations: listener.recent)
+                TimingLane(deviations: listener.recent, showDirection: listener.offsetIsReliable)
                     .frame(height: 44)
                 if let result = listener.result {
                     reading(
@@ -38,7 +38,7 @@ struct ListenPanel: View {
                     reading(score: score, spread: spread, offset: entry.timingOffsetMs)
                 }
                 Button {
-                    Task { await listener.start(with: metronome, entry: entry, report: save) }
+                    Task { await listener.start(with: metronome, report: save) }
                 } label: {
                     Label(entry.timingScore == nil ? "Listen to my timing" : "Listen again", systemImage: "ear")
                         .frame(maxWidth: .infinity, minHeight: Platform.height(32))
@@ -112,6 +112,7 @@ struct ListenPanel: View {
 /// Each recent hit as a mark left (ahead) or right (behind) of the click in the middle.
 struct TimingLane: View {
     let deviations: [Double]
+    let showDirection: Bool
     /// Milliseconds from the middle to either edge.
     var range = 40.0
 
@@ -139,8 +140,8 @@ struct TimingLane: View {
                 }
             }
             .clipShape(Tava.shape)
-            .overlay(alignment: .bottomLeading) { edge("ahead") }
-            .overlay(alignment: .bottomTrailing) { edge("behind") }
+            .overlay(alignment: .bottomLeading) { if showDirection { edge("ahead") } }
+            .overlay(alignment: .bottomTrailing) { if showDirection { edge("behind") } }
         }
         .accessibilityHidden(true)
     }
@@ -159,13 +160,13 @@ struct TimingLabel: View {
     let score: Int
 
     var body: some View {
-HStack(spacing: 3) {
+        HStack(spacing: 3) {
             Image(systemName: "waveform.path")
             Text("\(score)")
         }
         .foregroundStyle(.tint)
         .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Tightness \(score) of 100")
+        .accessibilityLabel("Tightness \(score) of 100")
     }
 }
 

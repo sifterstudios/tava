@@ -700,6 +700,82 @@ struct MetronomeTests {
         }
     }
 
+    #if os(iOS)
+    @Test func stopWhileAwaitingPermissionInvalidatesOnlyTheOldRequest() async throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        let listener = Listener(simulated: false)
+        var prompts = 0
+        await listener.start(with: m, requestPermission: {
+            prompts += 1
+            await listener.start(with: m, requestPermission: { prompts += 1; return false })
+            m.stop()
+            await listener.start(with: m, requestPermission: { prompts += 1; return false })
+            return true
+        })
+        #expect(prompts == 2)
+        #expect(listener.problem == .microphoneDenied)
+        #expect(!m.isPlaying && !listener.isListening)
+        #expect(m.listener == nil)
+    }
+    #endif
+
+    @Test func stoppingClickFlushesTheWholeTakeBeforeTheSummary() async throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        let listener = Listener(simulated: true)
+        let container = AppContainer.inMemory()
+        let context = container.mainContext
+        let exercise = Exercise(name: "Roll", category: .rudiments)
+        context.insert(exercise)
+        let session = PracticeStore.startSession(in: context)
+        let entry = PracticeStore.startEntry(for: exercise, in: session, context: context)
+        var reports: [Int] = []
+        await listener.start(with: m, report: { result, _ in
+            reports.append(result.hits)
+            entry.timingScore = result.score
+        })
+        try #require(m.isPlaying && listener.isListening)
+        for _ in 0..<19 { listener.add(TimingHit(beat: 0, msPerBeat: 500)) }
+        m.stop()
+        #expect(!listener.isListening && listener.recent.isEmpty)
+        #expect(PracticeStore.finishSession(session, context: context, now: entry.startedAt.addingTimeInterval(8)))
+        #expect(SessionSummary(session: session).lines.first?.timing == 100)
+        #expect(reports == [19])
+        await listener.start(with: m, report: { result, _ in reports.append(result.hits) })
+        #expect(listener.hitCount == 0 && listener.result == nil)
+        for _ in 0..<35 { listener.add(TimingHit(beat: 0, msPerBeat: 500)) }
+        listener.stop()
+        #expect(m.isPlaying)
+        m.stop()
+        #expect(reports == [19, 32, 35])
+    }
+
+    @Test func aFullTimingWindowStillReportsOnlyEvery32Hits() async throws {
+        let click = try OfflineClick()
+        let listener = Listener(simulated: true)
+        defer { click.metronome.stop() }
+        var reports = 0
+        await listener.start(with: click.metronome, report: { _, _ in reports += 1 })
+        for _ in 0..<6016 { listener.add(TimingHit(beat: 0, msPerBeat: 500)) }
+        #expect(listener.hitCount == 6016)
+        #expect(listener.result?.hits == 6000)
+        #expect(reports == 6016 / 32)
+    }
+
+    @Test func listeningPreservesCompletedBarsOfTheRamp() throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        m.startTrainer(to: 140, step: 5, bars: 2)
+        try click.render(44100 + 100)
+        m.start(listening: true)
+        try click.render(44100)
+        m.updateTrainer()
+        #expect(m.bpm == 125)
+        #expect(m.trainer?.target == 140)
+    }
+
     @Test func changingMeterRechecksTheBudgetAndKeepsCompletedBars() throws {
         let click = try OfflineClick()
         let m = click.metronome
@@ -2214,6 +2290,9 @@ struct TimingTests {
         let late = try #require(Metronome.pulse(atFrame: 176_400 + fast * 6.5, in: segments))
         #expect(abs(late.beat - 2.5) < 0.001)
         #expect(abs(late.msPerBeat - 454.545) < 0.001)
+        // After an edit the dead zone starts at the new schedule, not the first hit.
+        #expect(Metronome.pulse(atFrame: 13229, in: segments, ignoringFirstFrames: 13230) == nil)
+        #expect(Metronome.pulse(atFrame: 44100, in: segments, ignoringFirstFrames: 13230)?.beat == 2)
         #expect(Metronome.pulse(atFrame: -1, in: segments) == nil)
         #expect(Metronome.pulse(atFrame: 10, in: []) == nil)
     }
@@ -2232,6 +2311,23 @@ struct TimingTests {
         #expect(listener.result?.grid == 4)
         #expect(listener.recent.count == 24)
         #expect(abs((listener.recent.last ?? 0) - 10) < 0.001)
+    }
+
+    @Test func theLiveLaneReplotsTheFirstTripletsWhenTheGridIsKnown() {
+        let listener = Listener()
+        for hit in hits((0..<16).map { Double($0 % 12) / 3 }) { listener.add(hit) }
+        #expect(listener.result?.grid == 3)
+        #expect(listener.recent.count == 16)
+        #expect(listener.recent.allSatisfy { abs($0) < 0.001 })
+    }
+
+    @Test func justBeforeALoopedBarIsStillEarlyAfterManyBars() throws {
+        let frames = 44100.0 * 60 / 131
+        let bar = AVAudioFramePosition((frames * 4).rounded())
+        let pulse = try #require(Metronome.pulse(
+            atFrame: Double(bar * 10000) - 441, in: [(0, frames, bar, 131)]))
+        let hit = TimingHit(beat: pulse.beat, msPerBeat: pulse.msPerBeat)
+        #expect(abs(Timing.deviations([hit], grid: 4)[0] + 10) < 0.012)
     }
 
     @Test func theBestTimingOfEachDayMakesTheChart() {

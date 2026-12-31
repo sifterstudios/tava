@@ -2,8 +2,8 @@ import AVFoundation
 import Observation
 
 /// Listens to the drummer through the microphone while the click plays, and measures how
-/// tightly the hits sit against it. Only the time of each hit is kept; no sound is stored
-/// and nothing leaves the device.
+/// tightly the hits sit against it. Sound stays on the device and is never saved.
+/// Only aggregate timing results go into the journal.
 @Observable
 final class Listener {
     enum Problem: Equatable {
@@ -25,10 +25,10 @@ final class Listener {
     private(set) var offsetIsReliable = true
 
     @ObservationIgnored private var hits: [TimingHit] = []
+    @ObservationIgnored private var pendingStart: UUID?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var watch: Task<Void, Never>?
-    @ObservationIgnored private var schedule = 0
-    @ObservationIgnored private var ignoreUntil = 0.0
+    @ObservationIgnored private var initialSchedule = 0
     @ObservationIgnored private weak var metronome: Metronome?
     @ObservationIgnored private var report: ((TimingResult, Bool) -> Void)?
     #if os(iOS)
@@ -36,7 +36,20 @@ final class Listener {
     #endif
 
     /// Screenshots and UI tests get a steady, slightly early drummer instead of a microphone.
-    static let isSimulated = ProcessInfo.processInfo.arguments.contains("-demoData")
+    private let isSimulated: Bool
+
+    init(simulated: Bool = ProcessInfo.processInfo.arguments.contains("-demoData")) {
+        isSimulated = simulated
+    }
+
+    private static func requestPermission() async -> Bool {
+        #if os(iOS)
+        await AVAudioApplication.requestRecordPermission()
+        #else
+        false
+        #endif
+    }
+
     static let isAvailable: Bool = {
         #if os(iOS)
         true
@@ -49,59 +62,69 @@ final class Listener {
     /// `report` gets the take as it grows and once more when it ends, with whether ahead
     /// and behind can be trusted.
     func start(
-        with metronome: Metronome, entry: PracticeEntry? = nil,
+        with metronome: Metronome, requestPermission: @MainActor () async -> Bool = Listener.requestPermission,
         report: ((TimingResult, Bool) -> Void)? = nil
     ) async {
-        guard !isListening else { return }
+        guard !isListening, pendingStart == nil, !Task.isCancelled else { return }
+        let request = UUID()
+        pendingStart = request
         problem = nil
         self.metronome = metronome
-        self.report = report
-        if Self.isSimulated {
+        metronome.listener = self
+        defer {
+            if pendingStart == request {
+                pendingStart = nil
+                if !isListening { metronome.listener = nil }
+            }
+        }
+        if isSimulated {
             if !metronome.isPlaying { metronome.start() }
+            guard metronome.isPlaying else { return }
+            self.report = report
             begin()
             simulate(metronome)
             return
         }
         #if os(iOS)
-        guard await AVAudioApplication.requestRecordPermission() else {
+        let allowed = await requestPermission()
+        // The session may have ended or another take started during the prompt.
+        guard pendingStart == request, !Task.isCancelled else { return }
+        guard allowed else {
             problem = .microphoneDenied
             return
         }
+        guard Self.headphones() != nil else {
+            problem = .needsHeadphones
+            return
+        }
+        metronome.start(listening: true)
+        guard metronome.isPlaying else {
+            problem = .noMicrophone
+            return
+        }
+        // Switching categories can change the route, particularly on Bluetooth.
         guard let wireless = Self.headphones() else {
             problem = .needsHeadphones
             return
         }
         offsetIsReliable = !wireless
-        // The audio session has to change, which means restarting the click.
-        let ramp = metronome.trainer
-        metronome.stop()
-        metronome.listens = true
-        metronome.start()
-        if let ramp {
-            metronome.startTrainer(to: ramp.target, step: ramp.step, bars: ramp.bars, entry: entry)
-        }
-        guard metronome.isPlaying else {
-            metronome.listens = false
-            return
-        }
         let node = input.inputNode
         let format = node.outputFormat(forBus: 0)
         guard format.channelCount > 0, format.sampleRate > 0 else {
-            metronome.listens = false
             problem = .noMicrophone
             return
         }
-        let (stream, continuation) = AsyncStream<Double>.makeStream()
+        let (stream, continuation) = AsyncStream<Double>.makeStream(bufferingPolicy: .bufferingNewest(64))
         node.removeTap(onBus: 0)
         node.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(format.sampleRate, continuation))
         do {
             try input.start()
         } catch {
             node.removeTap(onBus: 0)
-            metronome.listens = false
             problem = .noMicrophone
             return
         }
+        self.report = report
         begin()
         let session = AVAudioSession.sharedInstance()
         task = Task { [weak self] in
@@ -112,27 +135,31 @@ final class Listener {
                 self.record(atHostSeconds: captured - session.inputLatency - session.outputLatency)
             }
         }
+        watchRoute(wireless: wireless)
         #endif
-        watchClick(metronome)
     }
 
     func stop() {
+        pendingStart = nil
+        metronome?.listener = nil
         guard isListening else { return }
         task?.cancel()
         task = nil
         watch?.cancel()
         watch = nil
         #if os(iOS)
-        if !Self.isSimulated {
+        if !isSimulated {
             input.inputNode.removeTap(onBus: 0)
             input.stop()
         }
         #endif
-        // The click keeps its session until it next starts; restarting it now would be heard.
-        metronome?.listens = false
         isListening = false
+        // Include the last one to three hits since the most recent live reading.
+        if !hitCount.isMultiple(of: 4) { result = Timing.analyse(hits) }
         if let result { report?(result, offsetIsReliable) }
         report = nil
+        hits = []
+        recent = []
     }
 
     private func begin() {
@@ -140,38 +167,37 @@ final class Listener {
         recent = []
         result = nil
         hitCount = 0
-        ignoreUntil = 0
-        schedule = metronome?.scheduleCount ?? 0
+        initialSchedule = metronome?.scheduleCount ?? 0
         isListening = true
     }
 
-    /// The take ends with the click: without it there is nothing to compare with. It also
-    /// ends when the headphones go.
-    private func watchClick(_ metronome: Metronome) {
+    #if os(iOS)
+    private func watchRoute(wireless: Bool) {
         watch = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let self, !Task.isCancelled else { return }
-                if !metronome.isPlaying { self.stop() }
-                #if os(iOS)
-                // Headphones pulled out mid-take: the click is now in the room.
-                if !Self.isSimulated, Self.headphones() == nil {
+                guard let current = Self.headphones() else {
                     self.stop()
                     self.problem = .needsHeadphones
+                    return
                 }
-                #endif
+                // Do not mix two different latency estimates in one take.
+                if current != wireless || !self.input.isRunning {
+                    self.stop()
+                    return
+                }
             }
         }
     }
+    #endif
 
     private func record(atHostSeconds seconds: Double) {
         guard let metronome else { return }
-        // A tempo change restarts the click's clock. Hits around it cannot be placed.
-        if metronome.scheduleCount != schedule {
-            schedule = metronome.scheduleCount
-            ignoreUntil = seconds + 0.3
-        }
-        guard seconds >= ignoreUntil, let pulse = metronome.pulse(atHostSeconds: seconds) else { return }
+        // Ignore the first 300 ms of a restarted clock, even if the drummer
+        // waits several beats before playing again.
+        let skip = metronome.scheduleCount == initialSchedule ? 0.0 : 0.3
+        guard let pulse = metronome.pulse(atHostSeconds: seconds, ignoringFirst: skip) else { return }
         add(TimingHit(beat: pulse.beat, msPerBeat: pulse.msPerBeat))
     }
 
@@ -180,14 +206,14 @@ final class Listener {
         // Ten minutes of fast sixteenths. Beyond that the oldest hits make room.
         if hits.count > 6000 { hits.removeFirst(hits.count - 6000) }
         hitCount += 1
-        let grid = result?.grid ?? 4
-        if hits.count % 4 == 0 || result == nil {
+        if hitCount.isMultiple(of: 4) || result == nil {
             result = Timing.analyse(hits)
         }
         // Keep what has been measured even if the app is closed mid-take.
-        if hits.count % 32 == 0, let result { report?(result, offsetIsReliable) }
-        let centre = result?.offsetMs ?? 0
-        recent = Array((recent + [Timing.deviations([hit], grid: grid)[0] - (offsetIsReliable ? 0 : centre)]).suffix(24))
+        if hitCount.isMultiple(of: 32), let result { report?(result, offsetIsReliable) }
+        // Replot all visible marks when the grid or the wireless centre changes.
+        let centre = offsetIsReliable ? 0 : (result?.offsetMs ?? 0)
+        recent = Timing.deviations(Array(hits.suffix(24)), grid: result?.grid ?? 4).map { $0 - centre }
     }
 
     private func simulate(_ metronome: Metronome) {

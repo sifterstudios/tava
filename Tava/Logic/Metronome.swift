@@ -303,6 +303,30 @@ final class Metronome {
         }
     }
 
+    /// Puts a playing click back on a session that cannot record, keeping any tempo ramp.
+    func restartForPlaybackOnly() {
+        guard isPlaying else { return }
+        let completedBars = updateTrainer()
+        stopPlayback()
+        do {
+            #if os(iOS)
+            if !engine.isInManualRenderingMode {
+                let session = AVAudioSession.sharedInstance()
+                try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                try session.setActive(true)
+            }
+            #endif
+            let click = try loadClick()
+            if !engine.isRunning { try engine.start() }
+            try schedule(click, completedBars: completedBars)
+            player.play()
+            isPlaying = true
+            observeInterruptions()
+        } catch {
+            stop()
+        }
+    }
+
     func stop() {
         listener?.stop()
         updateTrainer()

@@ -2198,10 +2198,10 @@ struct TimingTests {
     }
 
     @Test func tripletsAndSextupletsAreJudgedOnTheirOwnGrid() throws {
-        let triplets = try #require(Timing.analyse(hits((0..<24).map { Double($0 % 12) / 3 })))
+        let triplets = try #require(Timing.analyse(hits((0..<24).map { Double($0 % 12) / 3 }), triplets: true))
         #expect(triplets.grid == 3)
         #expect(triplets.score == 100)
-        let sextuplets = try #require(Timing.analyse(hits((0..<48).map { Double($0 % 24) / 6 })))
+        let sextuplets = try #require(Timing.analyse(hits((0..<48).map { Double($0 % 24) / 6 }), triplets: true))
         #expect(sextuplets.grid == 6)
         #expect(sextuplets.score == 100)
         // Clean sixteenths, eighths and quarters stay on the sixteenth grid.
@@ -2216,6 +2216,28 @@ struct TimingTests {
         let result = try #require(Timing.analyse(played))
         #expect(result.grid == 4)
         #expect(result.score < 50)
+    }
+
+    @Test func theGridComesFromTheClickNotFromWhatFitsBest() throws {
+        // Sixteenths alternately 25 ms early and late would sit nicely on a sextuplet grid.
+        let sloppy = hits((0..<32).map { Double($0 % 16) / 4 }, lateMs: { $0 % 2 == 0 ? -25 : 25 })
+        let result = try #require(Timing.analyse(sloppy))
+        #expect(result.grid == 4)
+        #expect(result.score < 15)
+        // Clean triplets with the click on sixteenths are judged as sixteenths, and say so.
+        #expect(Timing.analyse(hits((0..<24).map { Double($0 % 12) / 3 }))?.grid == 4)
+        #expect(Timing.grid(for: [], triplets: true) == 3)
+    }
+
+    @Test func aSteadyPlayerHalfWayBetweenTwoLinesIsStillTight() throws {
+        // 62.5 ms is exactly between two sixteenths at 120 BPM.
+        let steady = hits((0..<64).map { Double($0 % 16) / 4 }, lateMs: { 62.5 + ($0 % 2 == 0 ? -1 : 1) })
+        let result = try #require(Timing.analyse(steady))
+        #expect(result.score > 90)
+        #expect(abs(abs(result.offsetMs) - 62.5) < 1.5)
+        // Every hit is placed on the same side as the offset, none a whole cell away.
+        let placed = Timing.deviations(steady, grid: 4, around: result.offsetMs)
+        #expect(placed.allSatisfy { abs($0 - result.offsetMs) < 2 })
     }
 
     @Test func fifteenHitsAreTooFewAndTheScoreStopsAtZero() {
@@ -2315,6 +2337,7 @@ struct TimingTests {
 
     @Test func theLiveLaneReplotsTheFirstTripletsWhenTheGridIsKnown() {
         let listener = Listener()
+        listener.subdivision = .triplet
         for hit in hits((0..<16).map { Double($0 % 12) / 3 }) { listener.add(hit) }
         #expect(listener.result?.grid == 3)
         #expect(listener.recent.count == 16)

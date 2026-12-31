@@ -31,6 +31,9 @@ final class Listener {
     @ObservationIgnored private var initialSchedule = 0
     @ObservationIgnored private weak var metronome: Metronome?
     @ObservationIgnored private var report: ((TimingResult, Bool) -> Void)?
+    /// What the click counts decides the grid. Set directly only where there is no click.
+    @ObservationIgnored var subdivision: Subdivision?
+    private var countsTriplets: Bool { (subdivision ?? metronome?.subdivision) == .triplet }
     #if os(iOS)
     @ObservationIgnored private let input = AVAudioEngine()
     #endif
@@ -104,6 +107,7 @@ final class Listener {
         }
         // Switching categories can change the route, particularly on Bluetooth.
         guard let wireless = Self.headphones() else {
+            metronome.restartForPlaybackOnly()
             problem = .needsHeadphones
             return
         }
@@ -111,6 +115,7 @@ final class Listener {
         let node = input.inputNode
         let format = node.outputFormat(forBus: 0)
         guard format.channelCount > 0, format.sampleRate > 0 else {
+            metronome.restartForPlaybackOnly()
             problem = .noMicrophone
             return
         }
@@ -121,6 +126,7 @@ final class Listener {
             try input.start()
         } catch {
             node.removeTap(onBus: 0)
+            metronome.restartForPlaybackOnly()
             problem = .noMicrophone
             return
         }
@@ -154,8 +160,14 @@ final class Listener {
         }
         #endif
         isListening = false
+        #if os(iOS)
+        // Give the click back its playback-only session, so the phone is not left set up
+        // to record. Costs a short gap in the click. If the click has stopped, its next
+        // start does the same.
+        if !isSimulated, let metronome, metronome.isPlaying { metronome.restartForPlaybackOnly() }
+        #endif
         // Include the last one to three hits since the most recent live reading.
-        if !hitCount.isMultiple(of: 4) { result = Timing.analyse(hits) }
+        if !hitCount.isMultiple(of: 4) { result = Timing.analyse(hits, triplets: countsTriplets) }
         if let result { report?(result, offsetIsReliable) }
         report = nil
         hits = []
@@ -207,13 +219,15 @@ final class Listener {
         if hits.count > 6000 { hits.removeFirst(hits.count - 6000) }
         hitCount += 1
         if hitCount.isMultiple(of: 4) || result == nil {
-            result = Timing.analyse(hits)
+            result = Timing.analyse(hits, triplets: countsTriplets)
         }
         // Keep what has been measured even if the app is closed mid-take.
         if hitCount.isMultiple(of: 32), let result { report?(result, offsetIsReliable) }
         // Replot all visible marks when the grid or the wireless centre changes.
-        let centre = offsetIsReliable ? 0 : (result?.offsetMs ?? 0)
-        recent = Timing.deviations(Array(hits.suffix(24)), grid: result?.grid ?? 4).map { $0 - centre }
+        let offset = result?.offsetMs ?? 0
+        recent = Timing.deviations(
+            Array(hits.suffix(24)), grid: result?.grid ?? Timing.grid(for: hits, triplets: countsTriplets), around: offset
+        ).map { offsetIsReliable ? $0 : $0 - offset }
     }
 
     private func simulate(_ metronome: Metronome) {

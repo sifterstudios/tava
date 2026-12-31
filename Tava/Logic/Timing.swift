@@ -64,7 +64,8 @@ struct TimingHit: Equatable, Sendable {
 
 struct TimingResult: Equatable, Sendable {
     var hits: Int
-    /// Notes per beat the playing fits best: 4 for sixteenths, 3 for triplets, 6 for sextuplets.
+    /// Notes per beat the hits are judged against: 4 for sixteenths and anything coarser,
+    /// 3 for triplets, 6 for sextuplets.
     var grid: Int
     /// Where the hits sit against the click, in milliseconds. Negative is ahead of it.
     var offsetMs: Double
@@ -77,33 +78,48 @@ struct TimingResult: Equatable, Sendable {
 enum Timing {
     /// Fewer hits than this say too little.
     static let minimumHits = 16
-    static let grids = [4, 3, 6]
 
-    /// How far each hit is from the nearest grid line, in milliseconds. Negative is early.
-    static func deviations(_ hits: [TimingHit], grid: Int) -> [Double] {
+    /// The grid to judge by. It comes from what the click is set to, never from which grid
+    /// the hits happen to fit: loose sixteenths fit a sextuplet grid rather well.
+    static func grid(for hits: [TimingHit], triplets: Bool) -> Int {
+        guard triplets else { return 4 }
+        // More than four and a half notes to the beat is sextuplets.
+        let gaps = zip(hits, hits.dropFirst()).map { $1.beat - $0.beat }.filter { $0 > 0 }.sorted()
+        return !gaps.isEmpty && median(gaps) < 1 / 4.5 ? 6 : 3
+    }
+
+    /// How far each hit is from its grid line, in milliseconds. Negative is early. A player
+    /// who sits steadily `around` some offset has every hit measured from the same line,
+    /// also when that offset is close to half-way between two lines.
+    static func deviations(_ hits: [TimingHit], grid: Int, around offsetMs: Double = 0) -> [Double] {
         hits.map { hit in
+            let cell = hit.msPerBeat / Double(grid)
             let steps = hit.beat * Double(grid)
-            return (steps - steps.rounded()) / Double(grid) * hit.msPerBeat
+            let nearest = (steps - steps.rounded()) * cell
+            return nearest - ((nearest - offsetMs) / cell).rounded() * cell
         }
     }
 
-    static func analyse(_ hits: [TimingHit]) -> TimingResult? {
+    /// `triplets` says the click is counting triplets, so that is what is being played.
+    static func analyse(_ hits: [TimingHit], triplets: Bool = false) -> TimingResult? {
         guard hits.count >= minimumHits else { return nil }
-        var best: (grid: Int, offset: Double, spread: Double)?
-        for grid in grids {
-            let all = deviations(hits, grid: grid).sorted()
-            let offset = median(all)
-            // The middle of the scatter, so a few stray hits do not decide the number.
-            let spread = 1.4826 * median(all.map { abs($0 - offset) }.sorted())
-            // A finer grid always fits a little better. It has to fit clearly better to win.
-            if best == nil || spread < best!.spread * 0.8 - 0.5 {
-                best = (grid, offset, spread)
-            }
+        let grid = grid(for: hits, triplets: triplets)
+        // Where in the cell the hits gather, found on a circle so that a steady player near
+        // the half-way point is not split between two grid lines.
+        var x = 0.0, y = 0.0
+        for hit in hits {
+            let angle = 2 * Double.pi * hit.beat * Double(grid)
+            x += cos(angle)
+            y += sin(angle)
         }
-        guard let best else { return nil }
+        let cell = median(hits.map(\.msPerBeat).sorted()) / Double(grid)
+        let centre = (x == 0 && y == 0 ? 0 : atan2(y, x) / (2 * .pi)) * cell
+        let all = deviations(hits, grid: grid, around: centre).sorted()
+        let offset = median(all)
+        // The middle of the scatter, so a few stray hits do not decide the number.
+        let spread = 1.4826 * median(all.map { abs($0 - offset) }.sorted())
         return TimingResult(
-            hits: hits.count, grid: best.grid, offsetMs: best.offset, spreadMs: best.spread,
-            score: score(spreadMs: best.spread))
+            hits: hits.count, grid: grid, offsetMs: offset, spreadMs: spread, score: score(spreadMs: spread))
     }
 
     static func score(spreadMs: Double) -> Int {

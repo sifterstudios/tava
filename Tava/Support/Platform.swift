@@ -3,11 +3,10 @@ import SwiftUI
 import UIKit
 #endif
 
-/// The few places where iPhone/iPad and Mac need different calls. Everything else is shared.
 /// Launch arguments for screenshots and tests. `-demoData` fills an in-memory journal;
 /// `-demoDataDark` and `-demoDataLight` do the same and force that appearance.
 enum Demo {
-    static let isOn = ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("-demoData") }
+    static let isOn = ProcessInfo.processInfo.arguments.contains("-demoData") || appearance != nil
 
     static var appearance: ColorScheme? {
         let arguments = ProcessInfo.processInfo.arguments
@@ -17,6 +16,7 @@ enum Demo {
     }
 }
 
+/// The few places where iPhone/iPad and Mac need different calls.
 enum Platform {
     /// Keeps the display on during a session. A Mac at a desk does not need it.
     static func keepScreenAwake(_ on: Bool) {
@@ -91,15 +91,6 @@ extension ToolbarItemPlacement {
         .topBarLeading
         #else
         .cancellationAction
-        #endif
-    }
-
-    /// The Mac sheet needs a confirmation action to show Done.
-    static var tavaDone: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarTrailing
-        #else
-        .confirmationAction
         #endif
     }
 

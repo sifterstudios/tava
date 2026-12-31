@@ -13,6 +13,7 @@ I sit down at the kit with the phone on a stand. I want to start in one tap, say
 working on, and not touch the phone again until I change exercise.
 
 - From Today, "Start practice" opens the session and asks what I'm practising.
+  On iPhone and iPad I can cancel before picking anything without leaving an empty session.
 - Picking an exercise starts its clock. The tempo starts from the last one I used for that
   exercise. If I have never logged one, I can add a tempo when I am ready (S12).
 - I can change the tempo with plus and minus, by holding either, or by tapping the beat.
@@ -62,8 +63,9 @@ After a few weeks I want to see where my time went and whether my tempos are goi
 
 - The Journal lists every day with practice or a check-in, newest first, with the month's
   total.
-- I can add practice I did away from the phone, and change the time, tempo, rating and note
-  of any entry, or delete it.
+- I can add practice I did away from the phone on the day it happened.
+- A finished entry opens under its own row. Changes to the time, tempo, rating and note
+  save immediately. I can also delete the entry there.
 
 ## S6. My data is mine
 
@@ -125,6 +127,7 @@ about the clock.
   and tempo.
 - A tempo above my previous best for that exercise is marked with how much it went up, and
   the summary says how many new bests there were.
+- I can rate each exercise on a five-step bar. "Done" closes the summary.
 - A session with nothing worth keeping shows no summary.
 
 ## S12. Open Tava for the first time
@@ -138,8 +141,9 @@ about the clock.
 
 ## S13. Come back tomorrow
 
-- Today opens on my streak: the number of days in a row, and my best if this is not it.
-- The week below it has one line per day. Peaks show when I practised. The duration sits
+- The week on Today shows my streak in days and my best if this is not it. It follows
+  suggestions and routines on iPhone and iPad and leads the left column on the Mac.
+- The plot below the streak has one line per day. Peaks show when I practised. The duration sits
   beside the line with a check when I reached my goal. Today's line is heavier and days
   to come are dimmed.
 - If I have not practised today the streak still stands and the screen says to practise
@@ -152,8 +156,8 @@ about the clock.
 
 - On an iPad the four sections are in a sidebar I can hide. In a narrow split view the app
   falls back to the iPhone layout.
-- Today puts the streak, the goal and the start button on the left and the day's check-in
-  and what I practised on the right.
+- In wide Today the start button, suggestions, routines and week are on the left.
+  The day's check-in and what I practised are on the right.
 - In wide Insights the four numbers sit in one row. The wheel and tempo are on the left,
   factors on the right, and "Where the time went" spans both columns below them.
 - Lists, the session and the metronome keep a readable width instead of stretching.
@@ -309,20 +313,21 @@ session on iPhone and iPad, because at the kit it should be the only thing there
 - "Add practice" on a day unfolds a row there: exercise, when, how long, tempo, how it went.
   "Log it" adds it and "Cancel" folds the row away.
 - The Journal has a date control. Picking a date opens that day, also a day with nothing in
-  it yet, so I can check in or add practice for any past date. The plus button opens today
-  with "Add practice" already unfolded.
+  it yet, so I can check in or add practice for any past date. The arrow opens the selected
+  date again. The plus button opens today with "Add practice" already unfolded.
 - Choosing an exercise happens in the session itself. One field searches my library and
   names a new exercise: when I type a name nothing has, I pick its skill area and add it,
   and it starts. There is no separate form for a new exercise.
 - In the Library, "New exercise" puts a name field at the top of the list. An exercise's
   name, skill area, target tempo and notes are edited on its own screen after "Edit".
 - Adding an exercise to a routine opens the exercise list as a screen I come back from.
+- On an exercise or routine screen I can confirm or cancel deletion in place.
 - When I finish, the session screen turns into its summary: the time, each exercise with
   its tempo, timing and any new best. "Done" leaves it. On the Mac the summary takes the
   session's place in the window.
 - How an exercise went is asked in the summary, not while I play, on the same five-step bar
   as how the day felt: rough, shaky, okay, solid, tight. I can also set it later in the
-  entry. There are no stars.
+  entry. Stars mark favourites only.
 - On iPhone and iPad, Settings and the metronome are screens I go into and back out of.
 - On iPhone and iPad, Today starts with what to practise next and my routines; the week
   and the check-in follow. "Start practice" stays pinned above the tab bar on iPhone.

@@ -9,9 +9,10 @@ struct TodayView: View {
     @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
     @Query(sort: \PracticeEntry.startedAt, order: .reverse) private var entries: [PracticeEntry]
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
+    #if os(iOS)
     @State private var isMetronomePresented = false
     @State private var isSettingsPresented = false
-    #if os(macOS)
+    #else
     @Environment(\.openWindow) private var openWindow
     #endif
 
@@ -195,9 +196,7 @@ struct TodayView: View {
         #endif
     }
 
-    /// Where the drummer is: the streak, the week's pulse plot, and today's
-    /// minutes against the goal. The first thing on the screen, because the point of the
-    /// app is to come back tomorrow.
+    /// The streak, the week's pulse plot and today's minutes against the goal.
     private func positionPanel(
         _ week: [DayTotal], samples: [EntrySample], today: Date, streak: Int, best: Int, todaySeconds: TimeInterval
     ) -> some View {

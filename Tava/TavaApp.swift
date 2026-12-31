@@ -13,7 +13,7 @@ struct TavaApp: App {
     var body: some Scene {
         #if os(macOS)
         // All scenes share one session presenter. A second journal window would
-        // also open its sheet and run the same routine timer.
+        // also run the same routine timer.
         Window("Tava", id: "journal") { journalView }
             .defaultSize(width: 1360, height: 840)
             .windowResizability(.contentMinSize)
@@ -66,7 +66,7 @@ struct TavaApp: App {
                 // the outer columns slide under the sidebar and past the window's edge.
                 .frame(minWidth: 1280, minHeight: 700)
                 #else
-                // Set outside RootView so its covers and sheets get them too. On the Mac
+                // Set outside RootView so the session cover gets them too. On the Mac
                 // this would also flatten the sidebar, so each tab sets it for itself.
                 .listStyle(.plain)
                 #endif

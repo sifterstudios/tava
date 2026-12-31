@@ -308,6 +308,7 @@ struct EntryEditFields: View {
 struct EntryRows: View {
     let entries: [PracticeEntry]
     let now: Date
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var open: UUID?
 
     var body: some View {
@@ -315,7 +316,7 @@ struct EntryRows: View {
             let isOpen = open == entry.id && entry.canEdit
             VStack(alignment: .leading, spacing: 0) {
                 Button {
-                    withAnimation(.snappy) { open = isOpen ? nil : entry.id }
+                    withAnimation(reduceMotion ? nil : .snappy) { open = isOpen ? nil : entry.id }
                 } label: {
                     EntryRow(entry: entry, now: now, isOpen: isOpen, isLast: true)
                 }
@@ -326,7 +327,7 @@ struct EntryRows: View {
                 .accessibilityHint(isOpen ? "Closes the editor" : "Opens this entry for editing")
                 if isOpen {
                     EntryEditFields(entry: entry) {
-                        withAnimation(.snappy) { open = nil }
+                        withAnimation(reduceMotion ? nil : .snappy) { open = nil }
                     }
                 }
                 if index < entries.count - 1 { Rule() }
@@ -427,7 +428,7 @@ struct LogPracticeFields: View {
                     .accessibilityLabel("Remove tempo")
                 } else {
                     Button("Add tempo") { bpm = suggestedBPM }
-                    .buttonStyle(.actionQuiet)
+                        .buttonStyle(.actionQuiet)
                 }
             }
             Text("How did it go?")
@@ -457,6 +458,31 @@ struct LogPracticeFields: View {
         }
         .onChange(of: exercises.map(\.id)) {
             if exercise == nil { selectedID = nil }
+        }
+    }
+}
+
+/// Keep the second, deliberate tap for deleting a library item in the same row.
+struct ConfirmDeleteRow: View {
+    let title: String
+    let question: String
+    let delete: () -> Void
+    @State private var confirming = false
+
+    var body: some View {
+        if confirming {
+            VStack(alignment: .leading, spacing: Metric.small) {
+                Text(question)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Cancel") { confirming = false }
+                    .buttonStyle(.actionQuiet)
+                Button(title, role: .destructive, action: delete)
+                    .buttonStyle(.actionQuiet)
+            }
+            .onDisappear { confirming = false }
+        } else {
+            Button(title, role: .destructive) { confirming = true }
+                .secondaryAction()
         }
     }
 }

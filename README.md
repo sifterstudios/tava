@@ -29,7 +29,8 @@ xcodebuild -project Tava.xcodeproj -scheme Tava \
 ```
 
 Launch with the argument `-demoData` to fill the app with 75 days of sample practice, kept in
-memory only. Add `-startTab journal`, `library` or `insights` to open on that tab.
+memory only. Use `-demoDataLight` or `-demoDataDark` to also choose the appearance.
+Add `-startTab journal`, `library` or `insights` to open on that tab.
 
 ## Release to TestFlight
 

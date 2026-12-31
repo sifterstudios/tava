@@ -198,6 +198,7 @@ struct JournalView: View {
 
 struct DayDetailView: View {
     @Query private var entries: [PracticeEntry]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isLogging = false
     @Binding private var loggingDay: Date?
 
@@ -229,11 +230,11 @@ struct DayDetailView: View {
                     if !entries.isEmpty { Rule() }
                     if isLogging {
                         LogPracticeFields(day: day) {
-                            withAnimation(.snappy) { isLogging = false }
+                            withAnimation(reduceMotion ? nil : .snappy) { isLogging = false }
                         }
                     } else {
                         Button("Add practice", systemImage: "plus") {
-                            withAnimation(.snappy) { isLogging = true }
+                            withAnimation(reduceMotion ? nil : .snappy) { isLogging = true }
                         }
                         .secondaryAction()
                         .padding(.vertical, Metric.medium)

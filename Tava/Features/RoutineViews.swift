@@ -142,8 +142,8 @@ struct RoutineEditorView: View {
     @State private var routine: PracticeRoutine
     @State private var isDraft: Bool
     @State private var isPickerPresented = false
-    @State private var isConfirmingDelete = false
     @FocusState private var isNameFocused: Bool
+    @State private var hasAppeared = false
 
     init(routine: PracticeRoutine? = nil, isDraft: Bool = false) {
         _routine = State(initialValue: routine ?? PracticeRoutine())
@@ -217,8 +217,13 @@ struct RoutineEditorView: View {
 
             if !isDraft {
                 Section {
-                    Button("Delete routine", role: .destructive) { isConfirmingDelete = true }
-                        .secondaryAction()
+                    ConfirmDeleteRow(title: "Delete routine", question: "Delete this routine?") {
+                        guard routine.modelContext != nil, !routine.isDeleted else { return }
+                        paneSelection?.wrappedValue = nil
+                        context.delete(routine)
+                        context.saveJournal()
+                        if paneSelection == nil { dismiss() }
+                    }
                 } footer: {
                     Text("Practice already logged stays in the journal.")
                         .font(.footnote)
@@ -261,15 +266,9 @@ struct RoutineEditorView: View {
                 PracticeStore.addStep(exercise, to: routine, context: context)
             }
         }
-        .confirmationDialog("Delete this routine?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-            Button("Delete routine", role: .destructive) {
-                paneSelection?.wrappedValue = nil
-                context.delete(routine)
-                context.saveJournal()
-                if paneSelection == nil { dismiss() }
-            }
-        }
         .onAppear {
+            guard !hasAppeared else { return }
+            hasAppeared = true
             if routine.name.isEmpty { isNameFocused = true }
         }
         .onChange(of: routine.autoAdvance) {

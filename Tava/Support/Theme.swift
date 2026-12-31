@@ -40,14 +40,9 @@ struct ReadableWidth: ViewModifier {
             // The ground shows between the groups, as it does between panels.
             .scrollContentBackground(.hidden)
             .listStyle(.plain)
-            #if os(macOS)
-            // A list in a Mac sheet has no height of its own and collapses to nothing.
-            .frame(minWidth: 320, minHeight: 380)
-            #endif
             .frame(maxWidth: width)
             .frame(maxWidth: .infinity)
             .background(Color.tavaGround)
-            .presentationBackground(Color.tavaGround)
     }
 }
 
@@ -68,33 +63,18 @@ struct PanelList<Content: View>: View {
     }
 }
 
-/// The fields of an editor sheet: a plain list under a finger, and on the Mac the system's
-/// column form, sized to what it holds.
-struct EditorForm<Content: View>: View {
-    var width: CGFloat = 460
-    /// Set for a long form, which then scrolls inside the sheet instead of outgrowing the window.
-    var height: CGFloat?
+/// Settings uses a native column form in its Mac window and a list in the iOS stack.
+struct SettingsForm<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
         #if os(macOS)
-        // The system's column form: labels and controls on the ground, with no boxes.
-        let form = Form { content }
+        Form { content }
             .formStyle(.columns)
             .padding(Metric.section)
-        Group {
-            if let height {
-                // Unlike grouped forms, a column form does not supply its own scrolling.
-                ScrollView {
-                    form.frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(width: width, height: height)
-            } else {
-                form.frame(width: width).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .background(Color.tavaGround)
-        .presentationBackground(Color.tavaGround)
+            .frame(width: 600)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(Color.tavaGround)
         #else
         PanelList { content }
             .readableWidth()

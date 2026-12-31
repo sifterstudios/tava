@@ -357,57 +357,67 @@ struct LibraryView: View {
         #endif
     }
 
-    private var list: some View {
-        NavigationStack {
-            PanelList {
-                if isCreating {
-                    // A new exercise is named right here, at the top of the list.
-                    Section {
-                        VStack(alignment: .leading, spacing: Metric.small) {
-                            TextField("Name of the new exercise", text: $newName)
-                                .textFieldStyle(.plain)
-                                .focused($isNewNameFocused)
-                                .padding(Metric.small)
-                                .background(Color.tavaWell, in: Surface.well)
-                            let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if !name.isEmpty {
-                                NewExerciseRow(name: name) { _ in closeNew() }
-                            }
-                            Button("Cancel") { closeNew() }
-                                .buttonStyle(.actionQuiet)
+    private var libraryRows: some View {
+        PanelList {
+            if isCreating {
+                // A new exercise is named right here, at the top of the list.
+                Section {
+                    VStack(alignment: .leading, spacing: Metric.small) {
+                        TextField("Name of the new exercise", text: $newName)
+                            .textFieldStyle(.plain)
+                            .focused($isNewNameFocused)
+                            .padding(Metric.small)
+                            .background(Color.tavaWell, in: Surface.well)
+                        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !name.isEmpty {
+                            NewExerciseRow(name: name) { _ in closeNew() }
                         }
-                        .padding(.vertical, Metric.small)
-                        .onAppear { isNewNameFocused = true }
+                        Button("Cancel") { closeNew() }
+                            .buttonStyle(.actionQuiet)
+                    }
+                    .padding(.vertical, Metric.small)
+                    .id("new-exercise")
+                    .onAppear { isNewNameFocused = true }
+                }
+            }
+            if search.isEmpty {
+                #if os(macOS)
+                LibraryRoutinesSection(routines: routines, draft: draft)
+                #else
+                LibraryRoutinesSection(routines: routines)
+                #endif
+            }
+            if exercises.isEmpty {
+                EmptyLibrary { isCreating = true }
+                    .listRowBackground(Color.clear)
+            } else {
+                ForEach(ExerciseCategory.allCases) { category in
+                    let rows = matches.filter { $0.category == category && !$0.isArchived }
+                    if !rows.isEmpty {
+                        TitledSection(category.title) {
+                            ForEach(rows) { row($0) }
+                        }
                     }
                 }
-                if search.isEmpty {
-                    #if os(macOS)
-                    LibraryRoutinesSection(routines: routines, draft: draft)
-                    #else
-                    LibraryRoutinesSection(routines: routines)
-                    #endif
-                }
-                if exercises.isEmpty {
-                    EmptyLibrary { isCreating = true }
-                        .listRowBackground(Color.clear)
-                } else {
-                    ForEach(ExerciseCategory.allCases) { category in
-                        let rows = matches.filter { $0.category == category && !$0.isArchived }
-                        if !rows.isEmpty {
-                            TitledSection(category.title) {
-                                ForEach(rows) { row($0) }
-                            }
-                        }
-                    }
-                    let archived = matches.filter(\.isArchived)
-                    if !archived.isEmpty {
-                        TitledSection("Archived") {
-                            ForEach(archived) { row($0) }
-                        }
+                let archived = matches.filter(\.isArchived)
+                if !archived.isEmpty {
+                    TitledSection("Archived") {
+                        ForEach(archived) { row($0) }
                     }
                 }
             }
-            .readableWidth()
+        }
+        .readableWidth()
+    }
+
+    private var list: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                libraryRows
+                    .onChange(of: isCreating) {
+                        if isCreating { proxy.scrollTo("new-exercise", anchor: .top) }
+                    }
+            }
             .searchable(text: $search, prompt: "Search exercises")
             .overlay {
                 if !isCreating && !search.isEmpty && matches.isEmpty {
@@ -476,7 +486,7 @@ struct ExerciseDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
     @State private var isEditing = false
-    @State private var isConfirmingDelete = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editingEntry: UUID?
 
     let exercise: Exercise
@@ -542,7 +552,7 @@ struct ExerciseDetailView: View {
                         let isOpen = editingEntry == entry.id && entry.canEdit
                         VStack(alignment: .leading, spacing: 0) {
                             Button {
-                                withAnimation(.snappy) { editingEntry = isOpen ? nil : entry.id }
+                                withAnimation(reduceMotion ? nil : .snappy) { editingEntry = isOpen ? nil : entry.id }
                             } label: {
                                 HStack {
                                     Text(entry.startedAt.formatted(.dateTime.day().month().year()))
@@ -564,7 +574,7 @@ struct ExerciseDetailView: View {
                             .accessibilityHint(isOpen ? "Closes the editor" : "Opens this entry for editing")
                             if isOpen {
                                 EntryEditFields(entry: entry) {
-                                    withAnimation(.snappy) { editingEntry = nil }
+                                    withAnimation(reduceMotion ? nil : .snappy) { editingEntry = nil }
                                 }
                             }
                         }
@@ -573,8 +583,13 @@ struct ExerciseDetailView: View {
             }
 
             Section {
-                Button("Delete exercise", role: .destructive) { isConfirmingDelete = true }
-                    .secondaryAction()
+                ConfirmDeleteRow(title: "Delete exercise", question: "Delete \(exercise.name)?") {
+                    guard exercise.modelContext != nil, !exercise.isDeleted else { return }
+                    paneSelection?.wrappedValue = nil
+                    context.delete(exercise)
+                    context.saveJournal()
+                    if paneSelection == nil { dismiss() }
+                }
             } footer: {
                 Text("Practice already logged stays in the journal.")
                     .font(.footnote)
@@ -588,7 +603,7 @@ struct ExerciseDetailView: View {
         .toolbar {
             ToolbarItem(placement: .tavaTrailing) {
                 Button(isEditing ? "Done" : "Edit") {
-                    withAnimation(.snappy) { isEditing.toggle() }
+                    withAnimation(reduceMotion ? nil : .snappy) { isEditing.toggle() }
                 }
             }
         }
@@ -603,17 +618,6 @@ struct ExerciseDetailView: View {
             }
             .buttonStyle(.action)
             .pinnedAction()
-        }
-        .confirmationDialog("Delete \(exercise.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-            Button("Delete exercise", role: .destructive) {
-                // In a two-pane window this screen stays up, so stop showing the exercise first.
-                paneSelection?.wrappedValue = nil
-                context.delete(exercise)
-                context.saveJournal()
-                if paneSelection == nil { dismiss() }
-            }
-        } message: {
-            Text("Practice already logged stays in the journal.")
         }
     }
 }

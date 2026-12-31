@@ -30,7 +30,7 @@ struct SettingsView: View {
     }
 
     private var form: some View {
-            EditorForm(width: 600) {
+            SettingsForm {
                 Section {
                     StepperField(
                         title: "Daily goal", text: Format.duration(TimeInterval(goalMinutes * 60)),

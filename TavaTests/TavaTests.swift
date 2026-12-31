@@ -1091,6 +1091,13 @@ struct RoutineTests {
         #expect(app.isSessionDeskVisible)
         let session = try #require(PracticeStore.activeSession(in: context))
         let boundary = session.startedAt.addingTimeInterval(60)
+        app.shownDay = start
+        #expect(!app.isSessionDeskVisible)
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: boundary, timerID: PracticeStore.runnerID) == 1)
+        // The session bar reveals the same session without starting another timer.
+        app.showSession()
+        #expect(app.isSessionDeskVisible)
+        #expect(PracticeStore.activeSession(in: context) === session)
         for tab in [AppModel.Tab.today, .journal, .library, .insights] {
             app.shownDay = start
             app.tab = tab
@@ -1100,8 +1107,9 @@ struct RoutineTests {
             #expect(app.shownDay == nil)
             #expect(PracticeStore.activeSession(in: context) === session)
         }
-        #expect(PracticeStore.catchUpRoutine(session, context: context, now: boundary, timerID: PracticeStore.runnerID) == 1)
-        #expect(PracticeStore.catchUpRoutine(session, context: context, now: boundary, timerID: PracticeStore.runnerID) == 0)
+        let end = boundary.addingTimeInterval(60)
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: end, timerID: PracticeStore.runnerID) == 1)
+        #expect(PracticeStore.catchUpRoutine(session, context: context, now: end, timerID: PracticeStore.runnerID) == 0)
     }
     #endif
 

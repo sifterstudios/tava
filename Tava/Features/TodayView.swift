@@ -23,9 +23,6 @@ struct TodayView: View {
         NavigationStack {
             ZStack {
                 dashboard
-                    .opacity(app.shownDay == nil ? 1 : 0)
-                    .allowsHitTesting(app.shownDay == nil)
-                    .accessibilityHidden(app.shownDay != nil)
                 if let day = app.shownDay {
                     DayDetailView(day: day)
                         // Keeps the day's card off the toolbar, as the desk's own cards are.
@@ -51,6 +48,14 @@ struct TodayView: View {
             content(now: now)
                 .navigationSubtitle(subtitle(now))
         }
+        #if os(macOS)
+        // A covered text field can still receive keyboard input. Keep the window toolbar
+        // outside this group so Metronome stays available on the day.
+        .disabled(app.shownDay != nil)
+        .opacity(app.shownDay == nil ? 1 : 0)
+        .allowsHitTesting(app.shownDay == nil)
+        .accessibilityHidden(app.shownDay != nil)
+        #endif
         .navigationTitle(title)
         #if os(iOS)
         // Declared outside the timeline, whose content is rebuilt every half minute.

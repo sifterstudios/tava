@@ -250,6 +250,9 @@ struct SessionView: View {
 }
 
 private struct CurrentEntryCard: View {
+    #if os(macOS)
+    @Environment(AppModel.self) private var app
+    #endif
     @Environment(\.modelContext) private var context
     @Environment(Metronome.self) private var metronome
     @AppStorage("trainer.step") private var step = 5
@@ -386,7 +389,12 @@ private struct CurrentEntryCard: View {
                     .accessibilityLabel("Tempo options")
                 }
                 BPMStepper(bpm: bpm) { setBPM($0) }
+                #if os(macOS)
+                // The desk stays mounted under a day. Only its visible dots need the audio clock.
+                BeatDots(paused: !app.isSessionDeskVisible)
+                #else
                 BeatDots()
+                #endif
                 HStack(spacing: 12) {
                     Button {
                         if let tapped = metronome.tapTempo() {

@@ -1,84 +1,5 @@
 import SwiftUI
 
-extension Color {
-    /// Tava's second brand colour, used for tempo and anything metronome-related.
-    static let tavaViolet = Color("Violet")
-    /// The page behind everything.
-    static let tavaCanvas = Color("Canvas")
-    /// Cards and rows that sit on the canvas.
-    static let tavaSurface = Color("Surface")
-    /// Tiles and wells inside a card.
-    static let tavaWell = Color("SurfaceRaised")
-}
-
-/// The shape language: corners are almost square and depth comes from shadow, not from
-/// rounding. System bars keep their own shape.
-enum Tava {
-    static let radius: CGFloat = 3
-    static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
-}
-
-/// A button that sits above the page on a shadow and sinks when pressed.
-struct RaisedButtonStyle: ButtonStyle {
-    var isProminent = true
-    var tint: Color = .accentColor
-    /// Set to false for a label that brings its own size, like a square icon button.
-    var padded = true
-
-    func makeBody(configuration: Configuration) -> some View {
-        Raised(configuration: configuration, style: self)
-    }
-
-    private struct Raised: View {
-        @Environment(\.isEnabled) private var isEnabled
-        @Environment(\.colorScheme) private var colorScheme
-        #if os(macOS)
-        @State private var isHovered = false
-        #endif
-        let configuration: Configuration
-        let style: RaisedButtonStyle
-
-        var body: some View {
-            let pressed = configuration.isPressed
-            // The dark variants of both brand tints are lighter, so they need dark text.
-            let onTint: Color = colorScheme == .dark ? .black : .white
-            configuration.label
-                .padding(.horizontal, style.padded ? 16 : 0)
-                .padding(.vertical, style.padded ? Platform.buttonPadding : 0)
-                .frame(minHeight: Platform.minimumTarget)
-                .foregroundStyle(style.isProminent ? onTint : Color.primary)
-                .background(style.isProminent ? style.tint : Color.tavaSurface, in: Tava.shape)
-                .overlay {
-                    if !style.isProminent {
-                        Tava.shape.strokeBorder(Color.primary.opacity(0.08))
-                    }
-                }
-                .shadow(
-                    color: (style.isProminent ? style.tint : Color.black)
-                        .opacity(pressed || !isEnabled ? 0.08 : (style.isProminent ? 0.38 : 0.14)),
-                    radius: pressed ? 2 : 9, y: pressed ? 1 : 5)
-                .offset(y: pressed ? 2 : 0)
-                .opacity(isEnabled ? 1 : 0.45)
-                .animation(.snappy(duration: 0.14), value: pressed)
-                .contentShape(.rect)
-                #if os(macOS)
-                .brightness(isHovered && isEnabled && !pressed ? (colorScheme == .dark ? 0.07 : -0.05) : 0)
-                .animation(.easeOut(duration: 0.12), value: isHovered)
-                .onHover { isHovered = $0 }
-                #endif
-        }
-    }
-}
-
-extension ButtonStyle where Self == RaisedButtonStyle {
-    /// The main action on a screen.
-    static var raised: RaisedButtonStyle { RaisedButtonStyle() }
-    static func raised(tint: Color) -> RaisedButtonStyle { RaisedButtonStyle(tint: tint) }
-    /// A supporting action next to a main one.
-    static var raisedQuiet: RaisedButtonStyle { RaisedButtonStyle(isProminent: false) }
-    static var raisedIcon: RaisedButtonStyle { RaisedButtonStyle(isProminent: false, padded: false) }
-}
-
 /// Today and Insights can be narrower than the window when the sidebar is visible.
 struct DashboardScrollView<Content: View>: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -102,7 +23,7 @@ struct DashboardScrollView<Content: View>: View {
                     #endif
             }
         }
-        .background(Color.tavaCanvas)
+        .background(Color.tavaGround)
 
     }
 }
@@ -113,17 +34,35 @@ struct ReadableWidth: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // Sheets inside a cover do not inherit the style set at the root.
-            .listStyle(.plain)
-            #if os(macOS)
-            // A list in a Mac sheet has no height of its own and collapses to nothing.
-            // Hiding its background lets the canvas run edge to edge in the window.
+            // The ground shows between the groups, as it does between panels.
             .scrollContentBackground(.hidden)
+            #if os(macOS)
+            .listStyle(.plain)
+            // A list in a Mac sheet has no height of its own and collapses to nothing.
             .frame(minWidth: 320, minHeight: 380)
+            #else
+            // Sheets inside a cover do not inherit the style set at the root.
+            .listStyle(.insetGrouped)
             #endif
             .frame(maxWidth: width)
             .frame(maxWidth: .infinity)
-            .background(Color.tavaCanvas)
+            .background(Color.tavaGround)
+    }
+}
+
+/// A list whose groups are panels: rounded and in the panel tone under a finger, plain
+/// rows on the ground in a Mac pane, where the selection fills the row instead.
+struct PanelList<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        List {
+            #if os(iOS)
+            content.listRowBackground(Color.tavaPanel)
+            #else
+            content
+            #endif
+        }
     }
 }
 
@@ -148,7 +87,7 @@ struct EditorForm<Content: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         #else
-        List { content }
+        PanelList { content }
             .readableWidth()
         #endif
     }
@@ -165,7 +104,7 @@ private struct RowHover: ViewModifier {
         content
             .background {
                 if isHovered && !isSelected {
-                    Tava.shape.fill(Color.primary.opacity(0.06))
+                    Surface.well.fill(Color.tavaInk.opacity(0.06))
                         .padding(.horizontal, inList ? -6 : -8)
                         .padding(.vertical, inList ? -3 : 0)
                 }
@@ -179,7 +118,7 @@ extension View {
     func hoverRow(isSelected: Bool = false) -> some View {
         #if os(macOS)
         modifier(RowHover(inList: true, isSelected: isSelected))
-            .listRowBackground(isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
+            .listRowBackground(isSelected ? Color.tavaSignal.opacity(0.18) : Color.clear)
         #else
         self
         #endif
@@ -195,53 +134,22 @@ extension View {
 
     func readableWidth(_ width: CGFloat = 720) -> some View { modifier(ReadableWidth(width: width)) }
 
-    /// The square tinted tile behind a row's symbol.
+    /// A row's symbol as a station: a disc ringed in its line's colour.
     func iconTile(_ color: Color, size: CGFloat = 34) -> some View {
-        frame(width: size, height: size)
-            .background(color.opacity(0.15), in: Tava.shape)
+        foregroundStyle(Color.tavaInk)
+            .frame(width: size, height: size)
+            .background { Circle().strokeBorder(color, lineWidth: Metric.line - 1) }
     }
 }
 
-extension ExerciseCategory {
-    /// A fixed colour per category so the same category looks the same in every chart.
-    var color: Color {
-        switch self {
-        case .warmup: .orange
-        case .rudiments: .teal
-        case .technique: .indigo
-        case .grooves: .pink
-        case .fills: .yellow
-        case .independence: .purple
-        case .reading: .brown
-        case .repertoire: .blue
-        case .improvisation: .mint
-        case .other: .gray
-        }
-    }
-}
-
-extension WeatherKind {
-    var color: Color {
-        switch self {
-        case .clear: .orange
-        case .partlyCloudy: .yellow
-        case .cloudy, .fog, .wind: .gray
-        case .rain: .blue
-        case .snow: .cyan
-        case .thunder: .indigo
-        }
-    }
-}
-
-/// The weather symbol in one colour per kind. The system's multicolour clouds are white
-/// and vanish on a light card.
+/// The weather symbol, drawn in ink like every other symbol in a row.
 struct WeatherIcon: View {
     let kind: WeatherKind
 
     var body: some View {
         Image(systemName: kind.symbol)
             .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(kind.color)
+            .foregroundStyle(Color.tavaInk)
             .accessibilityLabel(kind.title)
     }
 }
@@ -288,20 +196,6 @@ enum Format {
     }
 }
 
-/// The card used for grouped content outside lists.
-struct Card<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        content
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.tavaSurface, in: Tava.shape)
-            .overlay { Tava.shape.strokeBorder(Color.primary.opacity(0.06)) }
-            .shadow(color: .black.opacity(0.10), radius: 12, y: 6)
-    }
-}
-
 /// Five tappable dots for rating how an exercise went.
 struct RatingPicker: View {
     @Binding var rating: Int?
@@ -314,7 +208,7 @@ struct RatingPicker: View {
                 } label: {
                     Image(systemName: (rating ?? 0) >= value ? "star.fill" : "star")
                         .font(.title2)
-                        .foregroundStyle((rating ?? 0) >= value ? Color.yellow : Color.secondary)
+                        .foregroundStyle((rating ?? 0) >= value ? Color.tavaInk : Color.tavaRule)
                         .frame(width: Platform.height(44, mac: 32), height: Platform.height(44, mac: 32))
                         .contentShape(.rect)
                 }
@@ -337,8 +231,8 @@ struct BPMStepper: View {
             stepButton("minus", by: -1)
             VStack(spacing: 0) {
                 Text("\(bpm)")
-                    .font(.system(size: 56, weight: .bold, design: .default))
-                    .monospacedDigit()
+                    .font(.figure(56))
+                    .foregroundStyle(Color.tavaTempo)
                     .contentTransition(.numericText(value: Double(bpm)))
                     .animation(.snappy, value: bpm)
                 Text("BPM")
@@ -359,7 +253,7 @@ struct BPMStepper: View {
                 .font(.title2.weight(.semibold))
                 .frame(width: Platform.height(56, mac: 36), height: Platform.height(56, mac: 36))
         }
-        .buttonStyle(.raisedIcon)
+        .buttonStyle(.actionIcon)
         .buttonRepeatBehavior(.enabled)
         .accessibilityLabel(delta > 0 ? "Faster" : "Slower")
     }

@@ -105,7 +105,7 @@ struct SessionView: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("Finish session") { finishSession() }
-                            .buttonStyle(.raisedQuiet)
+                            .buttonStyle(.actionQuiet)
                             .disabled(PracticeStore.hasRemoteTimer(session))
                     }
                     .padding(.horizontal, 16)
@@ -144,7 +144,7 @@ struct SessionView: View {
                     if current.plannedSeconds != nil, session.advancesAutomatically,
                         session.routineRunnerID != PracticeStore.runnerID
                     {
-                        Card {
+                        Panel {
                             VStack(spacing: 8) {
                                 Text("To control this routine here, first stop using the timer on your other device.")
                                     .font(.subheadline)
@@ -164,11 +164,11 @@ struct SessionView: View {
                     )
                     .disabled(PracticeStore.hasRemoteTimer(session))
                 } else {
-                    Card {
+                    Panel {
                         VStack(spacing: 14) {
                             Image(systemName: "music.note.list")
                                 .font(.largeTitle)
-                                .foregroundStyle(.tint)
+                                .foregroundStyle(Color.tavaSignal)
                             Text(prompt(for: session, hasFinished: !finished.isEmpty))
                                 .font(.title3.weight(.semibold))
                             Button {
@@ -178,7 +178,7 @@ struct SessionView: View {
                                     .font(.headline)
                                     .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                             }
-                            .buttonStyle(.raised)
+                            .buttonStyle(.action)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
@@ -186,13 +186,17 @@ struct SessionView: View {
                 }
 
                 if !finished.isEmpty {
-                    Card {
-                        VStack(alignment: .leading, spacing: 4) {
+                    Panel {
+                        VStack(alignment: .leading, spacing: 0) {
                             Text("Done this session")
-                                .font(.headline)
-                                .padding(.bottom, 6)
-                            ForEach(Array(finished)) { entry in
-                                EntryRow(entry: entry, now: .now, showsChevron: false)
+                                .font(.panelTitle)
+                                .padding(.bottom, Metric.small)
+                            let done = Array(finished)
+                            ForEach(Array(done.enumerated()), id: \.element.id) { index, entry in
+                                EntryRow(
+                                    entry: entry, now: .now, showsChevron: false,
+                                    place: RoutePlace(index: index, count: done.count),
+                                    nextColor: done.dropFirst(index + 1).first?.category.color)
                             }
                         }
                     }
@@ -202,7 +206,7 @@ struct SessionView: View {
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
         }
-        .background(Color.tavaCanvas)
+        .background(Color.tavaGround)
     }
 
     /// "Step 2 of 5" while the current entry is one of the routine's planned steps.
@@ -265,34 +269,36 @@ private struct CurrentEntryCard: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Card {
-                VStack(spacing: 10) {
-                    Label(entry.category.title, systemImage: entry.category.symbol)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(entry.category.color)
+            Panel {
+                VStack(alignment: .leading, spacing: Metric.medium) {
+                    // The station you are at: its line, its name, and the clock.
+                    HStack(spacing: Metric.small) {
+                        Station(state: .current, color: entry.category.color)
+                        Label(entry.category.title, systemImage: entry.category.symbol)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.secondary)
+                    }
                     Text(entry.exerciseName)
-                        .font(.title2.weight(.bold))
-                        .multilineTextAlignment(.center)
+                        .font(.title.weight(.heavy))
+                        .fixedSize(horizontal: false, vertical: true)
                     // The sticking, or whatever else the drummer wrote down to have at the kit.
                     if let notes = entry.exercise?.notes, !notes.isEmpty {
                         Text(notes)
                             .font(.callout.monospaced())
                             .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
                             .lineLimit(3)
                     }
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
                         Text(Format.clock(entry.elapsed(at: timeline.date)))
-                            .font(.system(size: 64, weight: .bold, design: .default))
-                            .monospacedDigit()
+                            .font(.figure(76))
                             .minimumScaleFactor(0.6)
                             .lineLimit(1)
                             .opacity(entry.isRunning ? 1 : 0.45)
                             .accessibilityLabel("Exercise time \(Format.duration(entry.elapsed(at: timeline.date)))")
                         if let planned = entry.plannedSeconds, let stepLabel {
                             let elapsed = entry.elapsed(at: timeline.date)
-                            VStack(spacing: 6) {
-                                ProgressView(value: min(elapsed, planned), total: planned)
+                            VStack(alignment: .leading, spacing: Metric.small) {
+                                LineMeter(value: elapsed / planned, color: entry.category.color)
                                 Text("\(stepLabel) · \(Format.clock(max(0, planned - elapsed))) left of \(Format.duration(planned))")
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(.secondary)
@@ -301,7 +307,7 @@ private struct CurrentEntryCard: View {
                             .accessibilityLabel("\(stepLabel), \(Format.duration(max(0, planned - elapsed))) left")
                         }
                     }
-                    HStack(spacing: 12) {
+                    HStack(spacing: Metric.medium) {
                         Button {
                             if entry.isRunning, let session = entry.session {
                                 PracticeStore.pauseCurrent(in: session, context: context)
@@ -313,44 +319,40 @@ private struct CurrentEntryCard: View {
                         } label: {
                             Label(entry.isRunning ? "Pause" : "Resume", systemImage: entry.isRunning ? "pause.fill" : "play.fill")
                                 .font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: Platform.height(36))
+                                .lineLimit(1)
+                                .fixedSize()
+                                .frame(minHeight: Platform.height(40))
                         }
-                        .buttonStyle(.raisedQuiet)
+                        .buttonStyle(.actionQuiet)
 
                         Button(action: onNext) {
-                            Label("Next", systemImage: "forward.fill")
+                            // Sticks in hand: the way onwards is the largest target on the screen.
+                            Label(nextName.map { "Next: \($0)" } ?? "Next", systemImage: "forward.fill")
                                 .font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: Platform.height(36))
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, minHeight: Platform.height(40))
                         }
-                        .buttonStyle(.raised)
+                        .buttonStyle(.action)
                     }
                     if entry.plannedSeconds != nil {
-                        HStack {
-                            if let nextName {
-                                Text("Next: \(nextName)")
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Button("Choose another", action: onChoose)
-                        }
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        Button("Choose another exercise", action: onChoose)
+                            .font(.footnote.weight(.semibold))
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
                 .frame(maxWidth: .infinity)
             }
 
-            Card {
+            Panel {
                 tempo
             }
 
-            Card {
-                VStack(spacing: 6) {
+            Panel {
+                VStack(alignment: .leading, spacing: Metric.tight) {
                     Text("How is it going?")
-                        .font(.headline)
+                        .font(.panelTitle)
                     RatingPicker(rating: $entry.rating)
                 }
-                .frame(maxWidth: .infinity)
             }
         }
         .onChange(of: entry.rating) { context.saveJournal() }
@@ -362,12 +364,12 @@ private struct CurrentEntryCard: View {
             VStack(spacing: 14) {
                 HStack {
                     Text("Tempo")
-                        .font(.headline)
+                        .font(.panelTitle)
                     Spacer()
                     if let target = entry.exercise?.targetBPM {
-                        Text("Target \(target)")
-                            .font(.subheadline)
-                            .foregroundStyle(bpm >= target ? Color.green : Color.secondary)
+                        Label("Target \(target)", systemImage: bpm >= target ? "checkmark" : "flag")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(bpm >= target ? Color.tavaGain : Color.secondary)
                     }
                     Menu {
                         Picker("Clicks per beat", selection: Binding(
@@ -405,7 +407,7 @@ private struct CurrentEntryCard: View {
                         Label("Tap", systemImage: "hand.tap")
                             .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                     }
-                    .buttonStyle(.raisedQuiet)
+                    .buttonStyle(.actionQuiet)
 
                     Button {
                         if !metronome.isPlaying { metronome.setBPM(bpm) }
@@ -417,7 +419,7 @@ private struct CurrentEntryCard: View {
                         )
                         .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                     }
-                    .buttonStyle(.raised(tint: .tavaViolet))
+                    .buttonStyle(.action(fill: .tavaTempoFill))
                 }
                 .font(.subheadline.weight(.semibold))
                 trainerRow(bpm: bpm)
@@ -442,7 +444,7 @@ private struct CurrentEntryCard: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.tavaViolet)
+            .foregroundStyle(Color.tavaTempo)
         }
     }
 
@@ -452,7 +454,7 @@ private struct CurrentEntryCard: View {
         if let trainer = metronome.trainer {
             HStack {
                 Label("Speeding up to \(trainer.target) (+\(trainer.step) BPM)", systemImage: "chart.line.uptrend.xyaxis")
-                    .foregroundStyle(Color.tavaViolet)
+                    .foregroundStyle(Color.tavaTempo)
                 Spacer()
                 Button("Stay here") { metronome.holdTempo() }
             }
@@ -468,7 +470,7 @@ private struct CurrentEntryCard: View {
                     .frame(maxWidth: .infinity, minHeight: 28)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.tavaViolet)
+            .foregroundStyle(Color.tavaTempo)
         }
     }
 

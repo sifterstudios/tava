@@ -5,6 +5,7 @@ struct TodayView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @ScaledMetric(relativeTo: .caption2) private var largeTileWidth: CGFloat = 52
     @AppStorage("dailyGoalMinutes") private var goalMinutes = 60
     @Query(sort: \PracticeEntry.startedAt, order: .reverse) private var entries: [PracticeEntry]
@@ -27,7 +28,7 @@ struct TodayView: View {
                     DayDetailView(day: day)
                         // Keeps the day's card off the toolbar, as the desk's own cards are.
                         .padding(.top, 12)
-                        .background(Color.tavaCanvas)
+                        .background(Color.tavaGround)
                         .toolbar {
                             ToolbarItem(placement: .navigation) {
                                 Button("Today", systemImage: "chevron.left") { app.shownDay = nil }
@@ -130,8 +131,7 @@ struct TodayView: View {
         return HStack(alignment: .top, spacing: 16) {
             ScrollView {
                 VStack(spacing: 16) {
-                    streakCard(week, today: today, streak: streak, best: best, practisedToday: todaySeconds > 0)
-                    goalCard(todaySeconds: todaySeconds, showsStart: false)
+                    positionPanel(week, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
                     SuggestionsCard(samples: samples, now: now)
                     TodayRoutinesCard()
                 }
@@ -159,7 +159,7 @@ struct TodayView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
-        .background(Color.tavaCanvas)
+        .background(Color.tavaGround)
         #else
         return DashboardScrollView(widePadding: 24) { wide in
             // Changing the layout keeps the note field and its focus alive during a resize.
@@ -168,8 +168,9 @@ struct TodayView: View {
                 : AnyLayout(VStackLayout(spacing: 16))
             layout {
                 VStack(spacing: 16) {
-                    streakCard(week, today: today, streak: streak, best: best, practisedToday: todaySeconds > 0)
-                    goalCard(todaySeconds: todaySeconds)
+                    positionPanel(week, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
+                    // A phone pins the one large target above the tab bar instead.
+                    if sizeClass != .compact { startButton }
                     SuggestionsCard(samples: samples, now: now)
                     TodayRoutinesCard()
                 }
@@ -182,40 +183,47 @@ struct TodayView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            if sizeClass == .compact {
+                startButton
+                    .padding(.horizontal, Metric.large)
+                    .padding(.bottom, Metric.small)
+            }
+        }
         #endif
     }
 
-    /// The streak and the week it runs through. This is the first thing on the screen:
-    /// the point of the app is to come back tomorrow.
-    private func streakCard(
-        _ week: [DayTotal], today: Date, streak: Int, best: Int, practisedToday: Bool
+    /// Where the drummer is: the streak, the week as a line of seven stations, and today's
+    /// minutes against the goal. The first thing on the screen, because the point of the
+    /// app is to come back tomorrow.
+    private func positionPanel(
+        _ week: [DayTotal], today: Date, streak: Int, best: Int, todaySeconds: TimeInterval
     ) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .center, spacing: 10) {
-                    Image(systemName: "flame.fill")
-                        .font(.title)
-                        .foregroundStyle(streak > 0 ? Color.orange : Color.secondary)
-                        .symbolEffect(.bounce, value: streak)
+        let note = streakNote(streak: streak, best: best, practisedToday: todaySeconds > 0)
+        let progress = min(todaySeconds / goalSeconds, 1)
+        return Panel {
+            VStack(alignment: .leading, spacing: Metric.large) {
+                HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
                     Text("\(streak)")
-                        .font(.system(size: 52, weight: .heavy))
-                        .monospacedDigit()
+                        .font(.figure(52))
                         .contentTransition(.numericText(value: Double(streak)))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("day streak")
-                            .font(.headline)
-                        Text(streakNote(streak: streak, best: best, practisedToday: practisedToday))
+                            .font(.panelTitle)
+                        Text(note)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(streak)-day streak. \(streakNote(streak: streak, best: best, practisedToday: practisedToday))")
+                .accessibilityLabel("\(streak)-day streak. \(note)")
 
-                let strip = HStack(spacing: 6) {
-                    ForEach(week) { day in
-                        DayTile(day: day, today: today, goalSeconds: goalSeconds)
+                let strip = HStack(spacing: 0) {
+                    ForEach(Array(week.enumerated()), id: \.element.id) { index, day in
+                        DayStop(
+                            day: day, today: today, goalSeconds: goalSeconds,
+                            place: RoutePlace(index: index, count: week.count))
                             .frame(width: typeSize.isAccessibilitySize ? largeTileWidth : nil)
                     }
                 }
@@ -224,6 +232,28 @@ struct TodayView: View {
                         .defaultScrollAnchor(.init(x: CGFloat(week.prefix { $0.day < today }.count) / 6, y: 0))
                 } else {
                     strip
+                }
+
+                VStack(alignment: .leading, spacing: Metric.small) {
+                    let layout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metric.tight))
+                        : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                    layout {
+                        Text(Format.duration(todaySeconds))
+                            .font(.figure(28))
+                            .contentTransition(.numericText())
+                        Text("of \(Format.duration(goalSeconds)) today")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                        if progress >= 1 {
+                            Label("Goal reached", systemImage: "checkmark")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(Color.tavaSignal)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    LineMeter(value: progress)
                 }
             }
         }
@@ -238,90 +268,53 @@ struct TodayView: View {
         return streak >= best ? "Your longest so far." : "Best \(best)."
     }
 
-    private func goalCard(todaySeconds: TimeInterval, showsStart: Bool = true) -> some View {
-        let goal = goalSeconds
-        let progress = min(todaySeconds / goal, 1)
-        return Card {
-            VStack(alignment: .leading, spacing: 14) {
-                let layout = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
-                layout {
-                    Text(Format.duration(todaySeconds))
-                        .font(.system(size: 34, weight: .bold))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                    Text("of \(Format.duration(goal)) today")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                    if progress >= 1 {
-                        Label("Goal reached", systemImage: "checkmark")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.tint)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-
-                GeometryReader { geometry in
-                    ZStack(alignment: .leading) {
-                        Rectangle().fill(Color.tavaWell)
-                        Rectangle().fill(.tint)
-                            .frame(width: geometry.size.width * progress)
-                            .animation(.smooth, value: progress)
-                    }
-                }
-                .frame(height: 8)
-                .clipShape(Tava.shape)
-                .accessibilityHidden(true)
-
-                if showsStart {
-                    Button {
-                        app.showPractice(in: context)
-                    } label: {
-                        Label(
-                            activeSessions.isEmpty ? "Start practice" : "Continue practice",
-                            systemImage: activeSessions.isEmpty ? "play.fill" : "arrow.up.forward"
-                        )
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                    }
-                    .buttonStyle(.raised)
-                }
-            }
+    /// The one large target: start, or get back to what is running.
+    private var startButton: some View {
+        Button {
+            app.showPractice(in: context)
+        } label: {
+            Label(
+                activeSessions.isEmpty ? "Start practice" : "Continue practice",
+                systemImage: activeSessions.isEmpty ? "play.fill" : "arrow.up.forward"
+            )
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: 36)
         }
+        .buttonStyle(.action)
     }
 
     private func practiceCard(_ todayEntries: [PracticeEntry], now: Date) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 4) {
+        Panel {
+            VStack(alignment: .leading, spacing: 0) {
                 Text("Practised today")
-                    .font(.headline)
-                    .padding(.bottom, 6)
-                ForEach(todayEntries) { entry in
+                    .font(.panelTitle)
+                    .padding(.bottom, Metric.small)
+                ForEach(Array(todayEntries.enumerated()), id: \.element.id) { index, entry in
                     Button {
                         editing = entry
                     } label: {
-                        EntryRow(entry: entry, now: now)
+                        EntryRow(
+                            entry: entry, now: now,
+                            place: .init(index: index, count: todayEntries.count),
+                            nextColor: todayEntries.dropFirst(index + 1).first?.category.color)
                     }
                     .buttonStyle(.plain)
                     .disabled(!entry.isFinished)
                     .hoverCardRow()
-                    if entry.id != todayEntries.last?.id {
-                        Divider()
-                    }
                 }
             }
         }
     }
 }
 
-/// One day of the week strip: the weekday, a square that fills with the share of the goal
-/// reached, and the time practised.
-private struct DayTile: View {
+/// One day of the week as a station on the week's line: the weekday above, the time
+/// practised below. A day with practice is filled, a day that reached the goal carries a
+/// tick, and today is the station you are standing at.
+private struct DayStop: View {
     let day: DayTotal
     let today: Date
     let goalSeconds: Double
+    let place: RoutePlace
     #if os(macOS)
     @Environment(AppModel.self) private var app
     #endif
@@ -342,9 +335,9 @@ private struct DayTile: View {
     @ViewBuilder
     private var link: some View {
         #if os(macOS)
-        Button { app.shownDay = day.day } label: { tile }
+        Button { app.shownDay = day.day } label: { stop }
         #else
-        NavigationLink(value: day.day) { tile }
+        NavigationLink(value: day.day) { stop }
         #endif
     }
 
@@ -358,40 +351,23 @@ private struct DayTile: View {
         return percent == 0 ? "\(duration), less than 1% of goal" : "\(duration), \(percent)% of goal"
     }
 
-    private var tile: some View {
-        VStack(spacing: 6) {
+    private var stop: some View {
+        VStack(spacing: Metric.small) {
             Text(day.day.formatted(.dateTime.weekday(.abbreviated)))
-                .font(.caption2.weight(isToday ? .bold : .medium))
-                .foregroundStyle(isToday ? Color.primary : Color.secondary)
+                .font(.caption2.weight(isToday ? .heavy : .medium))
+                .foregroundStyle(isToday ? Color.tavaInk : Color.secondary)
             ZStack {
-                Rectangle().fill(Color.tavaWell)
-                if isToday && share < 1 {
-                    Image(systemName: "flame.fill")
-                        .foregroundStyle(share > 0 ? Color.accentColor : Color.orange)
+                // The line is travelled up to today and ruled after it.
+                HStack(spacing: 0) {
+                    Rectangle().fill(isFuture ? Color.tavaRule : Color.tavaSignal)
+                        .opacity(place == .first || place == .only ? 0 : 1)
+                    Rectangle().fill(isFuture || isToday ? Color.tavaRule : Color.tavaSignal)
+                        .opacity(place == .last || place == .only ? 0 : 1)
                 }
-                // Keep the part of the flame over the fill white, even at half a goal.
-                Rectangle().fill(.tint)
-                    .overlay {
-                        if share >= 1 {
-                            Image(systemName: "checkmark")
-                        } else if isToday {
-                            Image(systemName: "flame.fill")
-                        }
-                    }
-                    .foregroundStyle(.white)
-                    .mask { Rectangle().scaleEffect(y: share, anchor: .bottom) }
-                    .animation(.smooth, value: share)
+                .frame(height: Metric.line)
+                station
             }
-            .font(.subheadline.weight(.bold))
-            .clipShape(Tava.shape)
-            .padding(isToday ? 4 : 0)
-            .aspectRatio(1, contentMode: .fit)
-            .overlay {
-                if isToday {
-                    Tava.shape.strokeBorder(Color.accentColor, lineWidth: 2)
-                }
-            }
-            .opacity(isFuture ? 0.45 : 1)
+            .frame(height: 30)
             Text(day.seconds > 0 ? Format.duration(day.seconds) : "–")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -401,55 +377,86 @@ private struct DayTile: View {
         .frame(maxWidth: .infinity)
         .contentShape(.rect)
     }
+
+    @ViewBuilder
+    private var station: some View {
+        if isToday {
+            ZStack {
+                Circle().fill(Color.tavaInk)
+                Circle().strokeBorder(Color.tavaSignal, lineWidth: Metric.line)
+                if share >= 1 {
+                    Image(systemName: "checkmark")
+                        .font(.caption2.weight(.heavy))
+                        .foregroundStyle(Color.tavaOnInk)
+                }
+            }
+            .frame(width: 30, height: 30)
+        } else if day.seconds > 0 {
+            ZStack {
+                Circle().fill(Color.tavaSignal)
+                if share >= 1 {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .heavy))
+                        .foregroundStyle(Color.tavaOnInk)
+                }
+            }
+            // A short day is a small station; a day at the goal is a full one.
+            .frame(width: share >= 1 ? 22 : 14, height: share >= 1 ? 22 : 14)
+        } else {
+            Station(state: .ahead, color: .tavaRule)
+        }
+    }
 }
 
-/// One line of practice history: what, how long, and the tempo and rating if given.
+/// One line of practice history: a station on its skill area's line, with what, how long,
+/// and the tempo, timing and rating if given.
 struct EntryRow: View {
     let entry: PracticeEntry
     let now: Date
     var showsChevron = true
+    var place: RoutePlace = .only
+    /// The colour of the next entry's line, so the route changes colour between them.
+    var nextColor: Color?
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: entry.category.symbol)
-                .font(.subheadline)
-                .foregroundStyle(entry.category.color)
-                .iconTile(entry.category.color)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.exerciseName)
-                    .font(.body)
-                    .lineLimit(1)
-                HStack(spacing: 8) {
-                    Text(entry.isFinished ? Format.duration(entry.elapsed(at: now)) : "In progress")
-                    if let bpm = entry.bpm {
-                        Text("\(bpm) BPM")
-                            .foregroundStyle(Color.tavaViolet)
-                    }
-                    if let timing = entry.timingScore {
-                        TimingLabel(score: timing)
-                    }
-                    if let rating = entry.rating {
-                        // Only the star is yellow: yellow digits cannot be read on a light card.
-                        HStack(spacing: 3) {
-                            Image(systemName: "star.fill")
-                                .foregroundStyle(.yellow)
-                            Text("\(rating)")
+        RouteStop(
+            place: place, state: entry.isFinished ? .passed : .current,
+            color: entry.category.color, nextColor: nextColor
+        ) {
+            HStack(spacing: Metric.medium) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.exerciseName)
+                        .font(.body.weight(.semibold))
+                        .lineLimit(1)
+                    HStack(spacing: Metric.small) {
+                        Text(entry.isFinished ? Format.duration(entry.elapsed(at: now)) : "In progress")
+                        if let bpm = entry.bpm {
+                            Text("\(bpm) BPM")
+                                .foregroundStyle(Color.tavaTempo)
                         }
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Rated \(rating) of 5")
+                        if let timing = entry.timingScore {
+                            TimingLabel(score: timing)
+                        }
+                        if let rating = entry.rating {
+                            HStack(spacing: 3) {
+                                Image(systemName: "star.fill")
+                                Text("\(rating)")
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Rated \(rating) of 5")
+                        }
                     }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
                 }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-            if entry.isFinished, showsChevron {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                Spacer(minLength: 0)
+                if entry.isFinished, showsChevron {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
             }
         }
-        .padding(.vertical, 6)
         .contentShape(.rect)
     }
 }

@@ -37,7 +37,7 @@ struct InsightsView: View {
                         description: Text("Once you've practised, your time, your tempo and what helps your playing show up here."))
                     #if os(macOS)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.tavaCanvas)
+                    .background(Color.tavaGround)
                     #endif
                 } else {
                     content
@@ -108,13 +108,13 @@ struct InsightsView: View {
 
     private func timeCard(_ totals: [DayTotal]) -> some View {
         let unit: Calendar.Component = period == .year ? .weekOfYear : .day
-        return Card {
+        return Panel {
             VStack(alignment: .leading, spacing: 12) {
                 Text(period == .year ? "Time per week" : "Time per day")
                     .font(.headline)
                 Chart(totals) { day in
                     BarMark(x: .value("Day", day.day, unit: unit), y: .value("Hours", day.seconds / 3600))
-                        .foregroundStyle(.tint)
+                        .foregroundStyle(Color.tavaSignal)
                         .clipShape(.rect(cornerRadius: 1))
                 }
                 .chartYAxis {
@@ -136,7 +136,7 @@ struct InsightsView: View {
     // MARK: Categories
 
     private func categoryCard(_ categories: [CategoryTotal], total: TimeInterval) -> some View {
-        Card {
+        Panel {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Where the time went")
                     .font(.headline)
@@ -154,12 +154,7 @@ struct InsightsView: View {
                                     .font(.subheadline.monospacedDigit())
                                     .foregroundStyle(.secondary)
                             }
-                            GeometryReader { geometry in
-                                Rectangle()
-                                    .fill(item.category.color)
-                                    .frame(width: max(6, geometry.size.width * item.seconds / largest))
-                            }
-                            .frame(height: 8)
+                            LineMeter(value: item.seconds / largest, color: item.category.color)
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -177,7 +172,7 @@ struct InsightsView: View {
         let latest = all.last { $0.bpm != nil && $0.exerciseID != nil }?.exerciseID
         let chosen = options.first { $0.id == chosenExerciseID } ?? options.first { $0.id == latest } ?? options.first
 
-        return Card {
+        return Panel {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text("Tempo")
@@ -213,7 +208,7 @@ struct InsightsView: View {
                             let change = last.bpm - first.bpm
                             Text("\(first.bpm) → \(last.bpm) BPM (\(change >= 0 ? "+" : "")\(change))")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(change >= 0 ? Color.green : Color.secondary)
+                                .foregroundStyle(change >= 0 ? Color.tavaGain : Color.secondary)
                         }
                         BPMChart(series: series, target: chosen.targetBPM)
                             .frame(height: 190)

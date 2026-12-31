@@ -90,7 +90,7 @@ struct TwoPane<Master: View, Detail: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .environment(\.paneSelection, $selection)
-        .background(Color.tavaCanvas)
+        .background(Color.tavaGround)
     }
 }
 
@@ -101,7 +101,7 @@ struct PanePlaceholder: View {
     var body: some View {
         ContentUnavailableView(title, systemImage: symbol)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.tavaCanvas)
+            .background(Color.tavaGround)
     }
 }
 #endif

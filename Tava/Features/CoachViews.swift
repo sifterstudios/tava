@@ -19,51 +19,47 @@ struct SuggestionsCard: View {
             samples, exercises: exercises.map(\.info), now: now, calendar: .current
         ).filter { $0.exerciseID != playing }
         if !suggestions.isEmpty {
-            Card {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Practise next")
-                        .font(.headline)
-                        .padding(.bottom, 6)
-                    ForEach(suggestions) { suggestion in
+            Panel {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Next stops")
+                        .font(.panelTitle)
+                        .padding(.bottom, Metric.small)
+                    ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, suggestion in
                         Button {
                             if let exercise = exercises.first(where: { $0.id == suggestion.exerciseID }) {
                                 app.practise(exercise, context: context)
                             }
                         } label: {
-                            row(suggestion)
+                            row(suggestion, place: RoutePlace(index: index, count: suggestions.count))
                         }
                         .buttonStyle(.plain)
+                        .hoverCardRow()
                         .accessibilityHint("Starts timing this exercise")
-                        if suggestion.id != suggestions.last?.id {
-                            Divider()
-                        }
                     }
                 }
             }
         }
     }
 
-    private func row(_ suggestion: Suggestion) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: suggestion.symbol)
-                .font(.subheadline)
-                .foregroundStyle(suggestion.category.color)
-                .iconTile(suggestion.category.color)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(suggestion.name)
-                    .font(.body)
-                    .lineLimit(1)
-                Text(suggestion.reason)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+    /// A stop still ahead, on its skill area's line.
+    private func row(_ suggestion: Suggestion, place: RoutePlace) -> some View {
+        RouteStop(place: place, state: .ahead, color: suggestion.category.color) {
+            HStack(spacing: Metric.medium) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(suggestion.name)
+                        .font(.body.weight(.semibold))
+                        .lineLimit(1)
+                    Text(suggestion.reason)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "play.fill")
+                    .font(.caption)
+                    .foregroundStyle(Color.tavaInk)
             }
-            Spacer(minLength: 0)
-            Image(systemName: "play.fill")
-                .font(.caption)
-                .foregroundStyle(.tint)
         }
-        .padding(.vertical, 6)
         .contentShape(.rect)
     }
 }
@@ -84,7 +80,7 @@ struct SkillWheelCard: View {
     let wheel: SkillWheel?
 
     var body: some View {
-        Card {
+        Panel {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Your playing, all round")
                     .font(.headline)
@@ -145,7 +141,7 @@ struct SkillWheelChart: View {
             ZStack {
                 ForEach(1...4, id: \.self) { ring in
                     polygon(center, areas.map { _ in radius * Double(ring) / 4 })
-                        .stroke(Color.primary.opacity(ring == 4 ? 0.22 : 0.10), lineWidth: 1)
+                        .stroke(ring == 4 ? Color.tavaRule : Color.tavaRule.opacity(0.5), lineWidth: 1)
                 }
                 Path { path in
                     for index in areas.indices {
@@ -153,18 +149,18 @@ struct SkillWheelChart: View {
                         path.addLine(to: point(center, radius, index))
                     }
                 }
-                .stroke(Color.primary.opacity(0.10), lineWidth: 1)
+                .stroke(Color.tavaRule.opacity(0.5), lineWidth: 1)
 
                 // A spoke at zero still shows as a small shape instead of a line.
                 let reach = areas.map { radius * max($0.level, 0.04) }
                 polygon(center, reach)
-                    .fill(Color.accentColor.opacity(0.30))
+                    .fill(Color.tavaSignal.opacity(0.30))
                 polygon(center, reach)
-                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                    .stroke(Color.tavaSignal, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 ForEach(areas.indices, id: \.self) { index in
-                    Rectangle()
-                        .fill(Color.accentColor)
-                        .frame(width: 6, height: 6)
+                    Circle()
+                        .fill(Color.tavaSignal)
+                        .frame(width: 8, height: 8)
                         .position(point(center, reach[index], index))
                 }
 
@@ -217,7 +213,7 @@ struct FactorsCard: View {
     let effects: [FactorEffect]
 
     var body: some View {
-        Card {
+        Panel {
             VStack(alignment: .leading, spacing: 14) {
                 Text("What affects your playing")
                     .font(.headline)
@@ -239,10 +235,10 @@ struct FactorsCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(effect.kind.title, systemImage: effect.kind.symbol)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(effect.isClear ? Color.primary : Color.secondary)
+                .foregroundStyle(effect.isClear ? Color.tavaInk : Color.secondary)
             Text(Self.verdict(effect))
                 .font(effect.isClear ? .body.weight(.semibold) : .subheadline)
-                .foregroundStyle(effect.isClear ? Color.primary : Color.secondary)
+                .foregroundStyle(effect.isClear ? Color.tavaInk : Color.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if effect.canCompare {
                 ForEach(effect.groups) { group in
@@ -255,15 +251,9 @@ struct FactorsCard: View {
                                 .foregroundStyle(.secondary)
                         }
                         .font(.caption)
-                        GeometryReader { geometry in
-                            ZStack(alignment: .leading) {
-                                Rectangle().fill(Color.tavaWell)
-                                Rectangle()
-                                    .fill(group.form == effect.groups.first?.form && effect.isClear ? Color.accentColor : Color.secondary.opacity(0.5))
-                                    .frame(width: geometry.size.width * min(1, max(0, group.form / 100)))
-                            }
-                        }
-                        .frame(height: 6)
+                        LineMeter(
+                            value: group.form / 100,
+                            color: group.form == effect.groups.first?.form && effect.isClear ? .tavaSignal : .tavaRule)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(group.label): form \(Int(group.form.rounded())), \(group.days) days")

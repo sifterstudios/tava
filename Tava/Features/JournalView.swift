@@ -83,10 +83,10 @@ struct JournalView: View {
                         Text("Days you practise or check in show up here.")
                     } actions: {
                         Button("Log past practice") { isLogging = true }
-                            .buttonStyle(.raised)
+                            .buttonStyle(.action)
                     }
                 } else {
-                    List {
+                    PanelList {
                         ForEach(months) { month in
                             Section {
                                 ForEach(month.days) { day in
@@ -185,8 +185,9 @@ struct JournalView: View {
                 WeatherIcon(kind: weather)
             }
             if let mood = day.mood {
-                Text(Mood.emoji(mood))
-                    .font(.title3)
+                // The day's mood as a signal strength, one bar per step from rough to great.
+                Image(systemName: "cellularbars", variableValue: Double(mood) / Double(Mood.range.upperBound))
+                    .foregroundStyle(Color.tavaInk)
                     .accessibilityLabel("Felt \(Mood.title(mood))")
             }
         }
@@ -213,7 +214,7 @@ struct DayDetailView: View {
 
     var body: some View {
         let now = Date.now
-        List {
+        PanelList {
             Section {
                 CheckInCard(day: day)
                     .listRowInsets(EdgeInsets())

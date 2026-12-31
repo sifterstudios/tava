@@ -31,7 +31,7 @@ struct ListenPanel: View {
                     Label("Stop listening", systemImage: "stop.fill")
                         .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                 }
-                .buttonStyle(.raisedQuiet)
+                .buttonStyle(.actionQuiet)
                 .font(.subheadline.weight(.semibold))
             } else {
                 if let score = entry.timingScore, let spread = entry.timingSpreadMs {
@@ -43,7 +43,7 @@ struct ListenPanel: View {
                     Label(entry.timingScore == nil ? "Listen to my timing" : "Listen again", systemImage: "ear")
                         .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                 }
-                .buttonStyle(.raisedQuiet)
+                .buttonStyle(.actionQuiet)
                 .font(.subheadline.weight(.semibold))
                 if let problem = listener.problem {
                     Text(Self.explanation(problem))
@@ -124,22 +124,22 @@ struct TimingLane: View {
                 Rectangle().fill(Color.tavaWell)
                 // The band a tight player stays inside.
                 Rectangle()
-                    .fill(Color.accentColor.opacity(0.14))
+                    .fill(Color.tavaSignal.opacity(0.14))
                     .frame(width: width * 10 / range)
                 Rectangle()
-                    .fill(Color.primary.opacity(0.5))
+                    .fill(Color.tavaInk.opacity(0.5))
                     .frame(width: 2)
                 ForEach(Array(deviations.enumerated()), id: \.offset) { index, deviation in
                     let clamped = min(range, max(-range, deviation))
                     let age = Double(deviations.count - 1 - index)
                     Rectangle()
-                        .fill(abs(deviation) <= 10 ? Color.accentColor : Color.orange)
+                        .fill(abs(deviation) <= 10 ? Color.tavaSignal : Color.tavaAlert)
                         .frame(width: 4, height: geometry.size.height * 0.6)
                         .opacity(max(0.12, 1 - age / 24))
                         .position(x: middle + clamped / range * (middle - 2), y: geometry.size.height / 2)
                 }
             }
-            .clipShape(Tava.shape)
+            .clipShape(Surface.well)
             .overlay(alignment: .bottomLeading) { if showDirection { edge("ahead") } }
             .overlay(alignment: .bottomTrailing) { if showDirection { edge("behind") } }
         }
@@ -164,7 +164,7 @@ struct TimingLabel: View {
             Image(systemName: "waveform.path")
             Text("\(score)")
         }
-        .foregroundStyle(.tint)
+        .foregroundStyle(Color.tavaSignal)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Tightness \(score) of 100")
     }
@@ -183,12 +183,12 @@ struct TimingChart: View {
         Chart(series) { point in
             LineMark(x: .value("Day", point.day, unit: .day), y: .value("Tightness", point.bpm))
                 .interpolationMethod(.monotone)
-                .foregroundStyle(.tint)
+                .foregroundStyle(Color.tavaSignal)
                 .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
             if series.count <= 40 {
                 PointMark(x: .value("Day", point.day, unit: .day), y: .value("Tightness", point.bpm))
                     .symbolSize(28)
-                    .foregroundStyle(.tint)
+                    .foregroundStyle(Color.tavaSignal)
             }
         }
         .chartYScale(domain: 0...100)

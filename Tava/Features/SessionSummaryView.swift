@@ -60,7 +60,7 @@ struct SessionSummaryView: View {
                     VStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 44))
-                            .foregroundStyle(.tint)
+                            .foregroundStyle(Color.tavaSignal)
                         Text(Format.duration(summary.seconds))
                             .font(.system(size: 44, weight: .bold, design: .default))
                             .monospacedDigit()
@@ -89,7 +89,7 @@ struct SessionSummaryView: View {
                                     Text(Format.duration(line.seconds))
                                     if let bpm = line.bpm {
                                         Text("\(bpm) BPM")
-                                            .foregroundStyle(Color.tavaViolet)
+                                            .foregroundStyle(Color.tavaTempo)
                                     }
                                     if let timing = line.timing {
                                         TimingLabel(score: timing)
@@ -102,7 +102,7 @@ struct SessionSummaryView: View {
                             if let gain = line.gain {
                                 Label("+\(gain)", systemImage: "arrow.up.right")
                                     .font(.subheadline.weight(.bold))
-                                    .foregroundStyle(.green)
+                                    .foregroundStyle(Color.tavaGain)
                                     .accessibilityLabel("\(gain) BPM above your previous best")
                             }
                         }

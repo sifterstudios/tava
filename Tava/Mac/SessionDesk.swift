@@ -22,10 +22,8 @@ struct SessionDesk: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.tavaSurface, in: Tava.shape)
-        .clipShape(Tava.shape)
-        .overlay { Tava.shape.strokeBorder(Color.primary.opacity(0.06)) }
-        .shadow(color: .black.opacity(0.10), radius: 12, y: 6)
+        .background(Color.tavaPanel, in: Surface.panel)
+        .clipShape(Surface.panel)
         .sheet(item: $summary) { summary in
             SessionSummaryView(summary: summary)
         }

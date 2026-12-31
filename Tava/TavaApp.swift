@@ -22,6 +22,7 @@ struct TavaApp: App {
         // A small window of its own, so the click can sit beside a score or a video.
         Window("Metronome", id: "metronome") {
             MetronomeView()
+                .tavaStyle()
                 .environment(metronome)
                 .frame(minWidth: 360, idealWidth: 420, minHeight: 600, idealHeight: 640)
         }
@@ -40,6 +41,7 @@ struct TavaApp: App {
         Settings {
             if let journal {
                 SettingsView()
+                    .tavaStyle()
                     .modelContainer(journal.store)
                     .environment(\.localJournalOnly, journal.localOnly)
                     .environment(app)
@@ -57,6 +59,7 @@ struct TavaApp: App {
     private var journalView: some View {
         if let journal {
             RootView()
+                .tavaStyle()
                 #if os(macOS)
                 // Today's three columns beside the sidebar need this much. Narrower, and
                 // the outer cards slide under the sidebar and past the window's edge.

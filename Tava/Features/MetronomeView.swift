@@ -17,7 +17,7 @@ struct MetronomeView: View {
                         ),
                         in: Double(Metronome.bpmRange.lowerBound)...Double(Metronome.bpmRange.upperBound)
                     )
-                    .tint(.tavaViolet)
+                    .tint(.tavaTempo)
                     .accessibilityLabel("Tempo")
                     .accessibilityValue("\(metronome.bpm) beats per minute")
 
@@ -30,7 +30,7 @@ struct MetronomeView: View {
                             Label("Tap", systemImage: "hand.tap")
                                 .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                         }
-                        .buttonStyle(.raisedQuiet)
+                        .buttonStyle(.actionQuiet)
 
                         Menu {
                             Picker("Beats per bar", selection: Binding(
@@ -45,7 +45,7 @@ struct MetronomeView: View {
                             Label("\(metronome.beatsPerBar) per bar", systemImage: "square.grid.3x1.below.line.grid.1x2")
                                 .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                         }
-                        .buttonStyle(.raisedQuiet)
+                        .buttonStyle(.actionQuiet)
                     }
                     .font(.subheadline.weight(.semibold))
 
@@ -56,7 +56,7 @@ struct MetronomeView: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity, minHeight: Platform.height(36))
                     }
-                    .buttonStyle(.raised(tint: .tavaViolet))
+                    .buttonStyle(.action(fill: .tavaTempoFill))
 
                     TrainerCard(suggestedTarget: nil)
                 }
@@ -137,7 +137,7 @@ struct BeatDots: View {
 
     @ViewBuilder
     private func dot(_ accent: BeatAccent, isSounding: Bool) -> some View {
-        let color = isSounding ? Color.tavaViolet : Color.secondary
+        let color = isSounding ? Color.tavaTempo : Color.secondary
         switch accent {
         case .accent:
             Circle().fill(color).frame(width: 18, height: 18)
@@ -192,7 +192,7 @@ struct TrainerCard: View {
                 ProgressView(
                     value: Double(min(metronome.bpm, trainer.target)),
                     total: Double(trainer.target))
-                    .tint(.tavaViolet)
+                    .tint(.tavaTempo)
                 Button("Stay at this tempo") { metronome.holdTempo() }
                     .font(.subheadline.weight(.semibold))
             } else {
@@ -220,7 +220,7 @@ struct TrainerCard: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                 }
-                .buttonStyle(.raisedQuiet)
+                .buttonStyle(.actionQuiet)
                 .disabled(target <= metronome.bpm)
                 if target <= metronome.bpm {
                     Text("The tempo is already at or above \(target).")
@@ -231,6 +231,6 @@ struct TrainerCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.tavaWell, in: Tava.shape)
+        .background(Color.tavaWell, in: Surface.well)
     }
 }

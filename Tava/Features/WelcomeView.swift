@@ -70,7 +70,7 @@ struct WelcomeView: View {
         .frame(maxWidth: 520)
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.tavaCanvas)
+        .background(Color.tavaGround)
         #else
         ScrollView {
             intro
@@ -92,7 +92,7 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: "music.note")
                     .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Color.tavaSignal)
                     .accessibilityHidden(true)
                 Text("Welcome to Tava")
                     .font(.largeTitle.bold())
@@ -133,7 +133,7 @@ struct WelcomeView: View {
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 36)
             }
-            .buttonStyle(.raised)
+            .buttonStyle(.action)
 
             Button("Start with an empty library") { finish() }
                 .font(.subheadline.weight(.semibold))
@@ -149,7 +149,7 @@ struct WelcomeView: View {
         HStack(alignment: .top, spacing: 16) {
             Image(systemName: symbol)
                 .font(.title2)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Color.tavaSignal)
                 .frame(width: 36)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {

@@ -12,28 +12,31 @@ struct TodayRoutinesCard: View {
     var body: some View {
         let startable = routines.filter { !$0.sortedSteps.isEmpty }
         if !startable.isEmpty {
-            Card {
-                VStack(alignment: .leading, spacing: 4) {
+            Panel {
+                VStack(alignment: .leading, spacing: Metric.medium) {
                     Text("Routines")
-                        .font(.headline)
-                        .padding(.bottom, 6)
+                        .font(.panelTitle)
                     ForEach(startable) { routine in
                         Button {
                             app.practise(routine, context: context)
                         } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "play.fill")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.tint)
-                                    .iconTile(.accentColor)
-                                RoutineSummary(routine: routine)
-                                Spacer(minLength: 0)
+                            VStack(alignment: .leading, spacing: Metric.small) {
+                                HStack(spacing: Metric.medium) {
+                                    RoutineSummary(routine: routine)
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "play.fill")
+                                        .font(.caption)
+                                }
+                                // The routine as a route: a station per exercise, on its line.
+                                RouteStrip(stops: routine.sortedSteps.enumerated().map { index, step in
+                                    .init(id: index, state: .passed, color: step.exercise?.category.color ?? .tavaRule)
+                                })
                             }
-                            .padding(.vertical, 6)
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .disabled(!activeSessions.isEmpty)
+                        .hoverCardRow()
                         .accessibilityHint("Starts the routine")
                         if routine.id != startable.last?.id {
                             Divider()
@@ -43,7 +46,6 @@ struct TodayRoutinesCard: View {
                         Text("Finish the running session to start a routine.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .padding(.top, 4)
                     }
                 }
             }
@@ -57,6 +59,7 @@ struct RoutineSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(routine.name.isEmpty ? "Untitled routine" : routine.name)
+                .font(.body.weight(.semibold))
                 .lineLimit(1)
             let count = routine.sortedSteps.count
             Text("\(count) \(count == 1 ? "exercise" : "exercises"), \(Format.duration(TimeInterval(routine.totalMinutes * 60)))")
@@ -93,14 +96,14 @@ struct LibraryRoutinesSection: View {
             if let draft {
                 PaneLink(value: draft) {
                     Label("New routine", systemImage: "plus")
-                        .foregroundStyle(.tint)
+                        .foregroundStyle(Color.tavaSignal)
                 }
             } else {
                 NavigationLink {
                     RoutineEditorView()
                 } label: {
                     Label("New routine", systemImage: "plus")
-                        .foregroundStyle(.tint)
+                        .foregroundStyle(Color.tavaSignal)
                 }
             }
             #if os(macOS)
@@ -152,7 +155,7 @@ struct RoutineEditorView: View {
 
     var body: some View {
         let steps = routine.sortedSteps
-        List {
+        PanelList {
             Section {
                 TextField("Name, for example Morning warm-up", text: name)
                     .focused($isNameFocused)
@@ -236,7 +239,7 @@ struct RoutineEditorView: View {
                     .font(.headline)
                     .frame(maxWidth: Platform.actionWidth, minHeight: Platform.actionHeight)
             }
-            .buttonStyle(.raised)
+            .buttonStyle(.action)
             .disabled(steps.isEmpty || !activeSessions.isEmpty)
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
@@ -244,7 +247,7 @@ struct RoutineEditorView: View {
             .padding(.top, 8)
             // A bar of its own, so the button never sits on top of the rows.
             .frame(maxWidth: .infinity)
-            .background(Color.tavaCanvas)
+            .background(Color.tavaGround)
             .overlay(alignment: .top) { Divider() }
             #endif
         }
@@ -283,9 +286,7 @@ private struct StepRow: View {
         Stepper(value: $step.minutes, in: 1...180) {
             HStack(spacing: 12) {
                 if let exercise = step.exercise {
-                    Image(systemName: exercise.category.symbol)
-                        .font(.subheadline)
-                        .foregroundStyle(exercise.category.color)
+                    Station(state: .passed, color: exercise.category.color)
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(exercise.name)

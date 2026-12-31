@@ -27,10 +27,10 @@ struct CheckInCard: View {
     private var isToday: Bool { Calendar.current.isDateInToday(day) }
 
     var body: some View {
-        Card {
+        Panel {
             VStack(alignment: .leading, spacing: 14) {
                 Text(isToday ? "How is today?" : "How was the day?")
-                    .font(.headline)
+                    .font(.panelTitle)
                 moodRow
                 Divider()
                 weatherRow
@@ -69,17 +69,22 @@ struct CheckInCard: View {
                 Button {
                     edit { $0.mood = isSelected ? nil : value }
                 } label: {
-                    VStack(spacing: 4) {
-                        Text(Mood.emoji(value))
-                            .font(.system(size: 34))
-                            .scaleEffect(isSelected ? 1.2 : 1)
-                            .saturation(log?.mood == nil || isSelected ? 1 : 0.15)
-                            .opacity(log?.mood == nil || isSelected ? 1 : 0.6)
+                    VStack(spacing: Metric.small) {
+                        // Five stations from rough to great, on one line.
+                        ZStack {
+                            HStack(spacing: 0) {
+                                Rectangle().fill(Color.tavaRule).opacity(value == Mood.range.lowerBound ? 0 : 1)
+                                Rectangle().fill(Color.tavaRule).opacity(value == Mood.range.upperBound ? 0 : 1)
+                            }
+                            .frame(height: Metric.line)
+                            Station(state: isSelected ? .current : .ahead, color: isSelected ? .tavaSignal : .tavaRule)
+                        }
+                        .frame(height: Metric.currentStation)
                         Text(Mood.title(value))
-                            .font(.caption2.weight(isSelected ? .bold : .regular))
-                            .foregroundStyle(isSelected ? .primary : .secondary)
+                            .font(.caption.weight(isSelected ? .heavy : .medium))
+                            .foregroundStyle(isSelected ? Color.tavaInk : Color.secondary)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 64)
+                    .frame(maxWidth: .infinity, minHeight: Platform.height(56, mac: 48))
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -175,7 +180,6 @@ struct CheckInCard: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "bed.double.fill")
-                        .foregroundStyle(slept == nil ? Color.accentColor : Color.indigo)
                         .accessibilityHidden(true)
                     if let hours = slept {
                         Text("Slept \(Format.sleep(hours))")

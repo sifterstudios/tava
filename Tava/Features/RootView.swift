@@ -105,7 +105,7 @@ struct SessionAccessory: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "record.circle")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.tavaAlert)
                     .symbolEffect(.pulse)
                 Text(PracticeStore.currentEntry(of: session)?.exerciseName ?? "Practice in progress")
                     .font(.subheadline.weight(.semibold))

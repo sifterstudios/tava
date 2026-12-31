@@ -82,7 +82,7 @@ struct ExercisePicker: View {
                 if exercises.isEmpty {
                     EmptyLibrary { isCreating = true }
                 } else {
-                    List {
+                    PanelList {
                         let favourites = matches.filter(\.isFavorite)
                         if !favourites.isEmpty {
                             Section("Favourites") {
@@ -161,7 +161,7 @@ struct ExerciseRow: View {
             if exercise.isFavorite {
                 Image(systemName: "star.fill")
                     .font(.caption)
-                    .foregroundStyle(.yellow)
+                    .foregroundStyle(Color.tavaInk)
                     .accessibilityLabel("Favourite")
             }
         }
@@ -208,7 +208,7 @@ struct EmptyLibrary: View {
         Button("Add starter exercises") {
             PracticeStore.addStarterExercises(to: context)
         }
-        .buttonStyle(.raised)
+        .buttonStyle(.action)
         Button("Add the 40 rudiments") {
             Rudiments.add(to: context)
         }
@@ -369,7 +369,7 @@ struct LibraryView: View {
 
     private var list: some View {
         NavigationStack {
-            List {
+            PanelList {
                 if search.isEmpty {
                     #if os(macOS)
                     LibraryRoutinesSection(routines: routines, draft: draft)
@@ -475,7 +475,7 @@ struct ExerciseDetailView: View {
         let series = Stats.bpmSeries(samples, exerciseID: exercise.id, calendar: .current)
         let total = samples.reduce(0) { $0 + $1.seconds }
 
-        List {
+        PanelList {
             Section {
                 HStack {
                     StatTile(title: "Total time", value: Format.duration(total))
@@ -529,7 +529,7 @@ struct ExerciseDetailView: View {
                                 Spacer()
                                 if let bpm = entry.bpm {
                                     Text("\(bpm) BPM")
-                                        .foregroundStyle(Color.tavaViolet)
+                                        .foregroundStyle(Color.tavaTempo)
                                 }
                                 Text(Format.duration(entry.elapsed(at: now)))
                                     .foregroundStyle(.secondary)
@@ -570,14 +570,14 @@ struct ExerciseDetailView: View {
                     .font(.headline)
                     .frame(maxWidth: Platform.actionWidth, minHeight: Platform.actionHeight)
             }
-            .buttonStyle(.raised)
+            .buttonStyle(.action)
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
             #if os(macOS)
             .padding(.top, 8)
             // A bar of its own, so the button never sits on top of the rows.
             .frame(maxWidth: .infinity)
-            .background(Color.tavaCanvas)
+            .background(Color.tavaGround)
             .overlay(alignment: .top) { Divider() }
             #endif
         }
@@ -619,7 +619,7 @@ struct StatTile: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.tavaSurface, in: Tava.shape)
+        .background(Color.tavaPanel, in: Surface.well)
         .accessibilityElement(children: .combine)
     }
 }
@@ -644,12 +644,12 @@ struct BPMChart: View {
             ForEach(series) { point in
                 LineMark(x: .value("Day", point.day, unit: .day), y: .value("BPM", point.bpm))
                     .interpolationMethod(.monotone)
-                    .foregroundStyle(Color.tavaViolet)
+                    .foregroundStyle(Color.tavaTempo)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 if series.count <= 40 {
                     PointMark(x: .value("Day", point.day, unit: .day), y: .value("BPM", point.bpm))
                         .symbolSize(28)
-                        .foregroundStyle(Color.tavaViolet)
+                        .foregroundStyle(Color.tavaTempo)
                 }
             }
             if let target {

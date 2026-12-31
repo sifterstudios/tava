@@ -76,7 +76,7 @@ struct SettingsView: View {
                             #endif
                         if let weatherLegalURL {
                             Link("Weather data from \u{F8FF} Weather. Data sources", destination: weatherLegalURL)
-                                .foregroundStyle(.tint)
+                                .foregroundStyle(Color.tavaSignal)
                         }
                     }
                     .font(.footnote)
@@ -102,10 +102,10 @@ struct SettingsView: View {
                 Section {
                     if let exportURL {
                         ShareLink("Share export", item: exportURL)
-                            .foregroundStyle(.tint)
+                            .foregroundStyle(Color.tavaSignal)
                     } else {
                         Button("Export all data") { export() }
-                            .foregroundStyle(.tint)
+                            .foregroundStyle(Color.tavaSignal)
                     }
                 } header: {
                     Text("Your data")

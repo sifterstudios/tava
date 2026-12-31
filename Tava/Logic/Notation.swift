@@ -192,11 +192,14 @@ struct RhythmPattern: Equatable, Sendable {
     /// told from everything else: a drag's grace notes would count as strokes of their own.
     var isPlainRoll: Bool { !isKit && !notes.contains { $0.graces > 0 } }
 
-    /// The shortest time between two notes, in beats, also from the last to the first.
-    var shortestGap: Double {
-        let starts = notes.map(\.start) + [length + (notes.first?.start ?? 0)]
-        return zip(starts, starts.dropFirst()).map { $1 - $0 }.min() ?? length
+    /// The time in beats from the note before this one, also from the last to the first.
+    func gap(before index: Int) -> Double {
+        guard notes.indices.contains(index) else { return length }
+        return index > 0 ? notes[index].start - notes[index - 1].start : length + notes[0].start - notes[notes.count - 1].start
     }
+
+    /// The shortest of those.
+    var shortestGap: Double { notes.indices.map { gap(before: $0) }.min() ?? length }
 
     /// The pattern cut into lines of at most `beats`, each with the place of its first note.
     func rows(of beats: Double) -> [(pattern: RhythmPattern, first: Int, start: Double)] {

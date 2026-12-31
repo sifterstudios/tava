@@ -128,9 +128,9 @@ nonisolated struct RollFiller: Sendable {
     /// Further from the last hit than this the drum has stopped ringing and `OnsetDetector`
     /// needs no help: a sound of its own there is a stick or the room.
     static let reach = 0.250
-    /// The written rhythm has to be at least this fast for anything to be hidden.
+    /// The next written stroke has to come at least this soon for anything to hide it.
     static let fast = 0.200
-    /// Nearer to the last hit than this share of the fastest written stroke, it is none.
+    /// Nearer to the last hit than this share of the written time, it is not that stroke.
     static let early = 0.6
     /// The same stroke, heard by both.
     static let same = 0.035
@@ -145,8 +145,8 @@ nonisolated struct RollFiller: Sendable {
         return true
     }
 
-    /// True when this attack is a stroke that was missed. `written` is the shortest time
-    /// between two strokes of the rhythm at the present tempo.
+    /// True when this attack is a stroke that was missed. `written` is the time from
+    /// the last stroke to the next one in the notation: a roll can end on a long note.
     mutating func isMissed(attack time: Double, strength: Float, written: Double) -> Bool {
         defer { level = max(strength, level * 0.9) }
         guard written <= Self.fast, time - last >= max(Self.gap, written * Self.early), time - last <= Self.reach,

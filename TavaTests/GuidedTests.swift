@@ -568,11 +568,34 @@ struct FlamTests {
     }
 
     @Test func soundsReportedOutOfOrderDoNotReopenTheExerciseBefore() {
-        #expect(Listener.enters(0, from: nil, sameSchedule: false))
-        #expect(Listener.enters(2, from: 1, sameSchedule: true))
-        #expect(!Listener.enters(1, from: 2, sameSchedule: true))
-        #expect(Listener.enters(1, from: 2, sameSchedule: false), "the drummer went back")
-        #expect(!Listener.enters(2, from: 2, sameSchedule: false))
+        #expect(Listener.move(to: 0, from: nil, sameSchedule: false) == .enter)
+        #expect(Listener.move(to: 2, from: 1, sameSchedule: true) == .enter)
+        #expect(Listener.move(to: 1, from: 2, sameSchedule: true) == .over, "and it is not heard as part of the new one")
+        #expect(Listener.move(to: 1, from: 2, sameSchedule: false) == .enter, "the drummer went back")
+        #expect(Listener.move(to: 2, from: 2, sameSchedule: false) == .stay)
+    }
+
+    @Test func aRollEndingOnALongNoteIsFilledInOnlyWhileItRolls() throws {
+        let roll = try #require(Score.pattern(named: "Nine stroke roll", notes: "")), beat = 0.5
+        #expect(roll.gap(before: 1) == 0.125 && roll.gap(before: 0) == 1 && roll.shortestGap == 0.125)
+        var filler = RollFiller(), next = 0
+        var heard: [Double] = []
+        let anchor = TimingHit(beat: 0, msPerBeat: beat * 1000, hostSeconds: 0)
+        func hit(_ time: Double) {
+            heard.append(time)
+            _ = roll.offset(of: TimingHit(beat: 0, msPerBeat: beat * 1000, hostSeconds: time), from: anchor, reliable: true, next: &next)
+        }
+        // The main detector hears the first stroke of each time round and nothing else.
+        for round in 0..<2 {
+            let start = Double(round) * roll.length * beat
+            _ = filler.isMissed(attack: start, strength: 0.1, written: roll.gap(before: next) * beat)
+            if filler.isNew(hit: start) { hit(start) }
+            // Eight more strokes, then a stick noise 150 ms into the long note.
+            for (time, strength) in (1...8).map({ (start + Double($0) * 0.0625, Float(0.1)) }) + [(start + 0.65, 0.03)] {
+                if filler.isMissed(attack: time, strength: strength, written: roll.gap(before: next) * beat) { hit(time) }
+            }
+        }
+        #expect(heard.count == 18, "\(heard)")
     }
 
     /// The ones below are what real recordings of flam rudiments got wrong.

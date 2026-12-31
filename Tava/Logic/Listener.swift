@@ -314,22 +314,22 @@ final class Listener {
     /// One drum or pad: strokes its ring hides can be told from the ring of a kit.
     private var fillsRolls: Bool { !isCalibrating && pattern?.isPlainRoll == true }
 
-    /// The shortest time between two written strokes at the present tempo.
-    private var writtenGap: Double? {
-        guard let pattern, let metronome else { return nil }
-        return pattern.shortestGap * 60 / Double(metronome.bpm)
-    }
+    /// Beats in seconds at the present tempo.
+    private func seconds(_ beats: Double) -> Double? { metronome.map { beats * 60 / Double($0.bpm) } }
 
     private func hear(hit seconds: Double) {
-        enterBlock(at: seconds)
+        guard enterBlock(at: seconds) else { return }
         guard !hearsFlams, !fillsRolls || filler.isNew(hit: seconds) else { return }
         record(atHostSeconds: seconds)
     }
 
     private func hear(attack seconds: Double, strength: Float) {
-        enterBlock(at: seconds)
+        guard enterBlock(at: seconds) else { return }
         guard hearsFlams else {
-            if fillsRolls, let writtenGap, filler.isMissed(attack: seconds, strength: strength, written: writtenGap) {
+            // Every hit is matched to a note, so the one expected next is known.
+            if fillsRolls, let pattern, let written = self.seconds(pattern.gap(before: nextNote)),
+                filler.isMissed(attack: seconds, strength: strength, written: written)
+            {
                 record(atHostSeconds: seconds)
             }
             return
@@ -350,26 +350,34 @@ final class Listener {
     }
 
     /// In a guided session each exercise is a take of its own. The stroke that opens one can
-    /// land a little before its bar.
-    private func enterBlock(at seconds: Double) {
+    /// land a little before its bar. False for a sound from an exercise that is over.
+    @discardableResult private func enterBlock(at seconds: Double) -> Bool {
         guard keeper != nil, let metronome,
-            let bar = metronome.programPosition(atHostSeconds: seconds + Self.earlySeconds)?.bar else { return }
+            let bar = metronome.programPosition(atHostSeconds: seconds + Self.earlySeconds)?.bar else { return true }
         let schedule = metronome.scheduleCount
         defer { blockSchedule = schedule }
-        guard Self.enters(bar.block, from: block, sameSchedule: schedule == blockSchedule) else { return }
+        switch Self.move(to: bar.block, from: block, sameSchedule: schedule == blockSchedule) {
+        case .over: return false
+        case .stay: return true
+        case .enter: break
+        }
         if block != nil { completeTake() }
         block = bar.block
         pattern = keeper?.pattern(forBlock: bar.block)
         begin()
+        return true
     }
 
     /// The two detectors can report a few milliseconds out of order, so a sound from just
     /// before the line may come after one from just past it. Only a new schedule, as when
     /// the drummer goes back, leads to an earlier exercise.
-    static func enters(_ next: Int, from block: Int?, sameSchedule: Bool) -> Bool {
-        guard let block else { return true }
-        return sameSchedule ? next > block : next != block
+    static func move(to next: Int, from block: Int?, sameSchedule: Bool) -> Move {
+        guard let block else { return .enter }
+        if next == block { return .stay }
+        return next < block && sameSchedule ? .over : .enter
     }
+
+    enum Move { case stay, enter, over }
 
     /// Where the written rhythm starts, from the click's own bars: a late entry does not
     /// turn the pattern round. Only with a delay that is known.
@@ -409,7 +417,7 @@ final class Listener {
         lastFlam = nil
         grouper = StrokeGrouper()
         filler = RollFiller()
-        if let writtenGap { grouper.reach = min(StrokeGrouper.reach, writtenGap * 0.6) }
+        if let pattern, let gap = seconds(pattern.shortestGap) { grouper.reach = min(StrokeGrouper.reach, gap * 0.6) }
         initialSchedule = metronome?.scheduleCount ?? 0
         isListening = true
     }

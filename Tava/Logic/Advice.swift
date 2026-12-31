@@ -45,6 +45,9 @@ extension Coach {
         let takes = takes.sorted { $0.start < $1.start }
         guard let latest = takes.last else { return nil }
         let bpm = latest.bpm
+        guard Metronome.bpmRange.contains(bpm) else { return nil }
+        let atLimit = bpm == Metronome.bpmRange.upperBound
+        let reached = target.map { bpm >= $0 } ?? false
         // The run of takes at this tempo, back to the last time it changed.
         let here = Array(takes.reversed().prefix { $0.bpm == bpm }.reversed())
         let tight = here.reversed().prefix { $0.score >= tightScore }.count
@@ -52,6 +55,10 @@ extension Coach {
 
         if here.count >= 2, here.suffix(2).allSatisfy({ $0.score < looseScore }) {
             let slower = max(Metronome.bpmRange.lowerBound, bpm - lowerStep)
+            if slower == bpm {
+                return Advice(move: .hold, bpm: bpm,
+                              reason: "Two loose takes at the lowest tempo. Practise a shorter phrase.", focus: focus)
+            }
             return Advice(
                 move: .lower, bpm: slower,
                 reason: "Two loose takes in a row at \(bpm). Get it even at \(slower) first.", focus: focus)
@@ -60,7 +67,11 @@ extension Coach {
             if let target, bpm >= target {
                 return Advice(
                     move: .atTarget, bpm: bpm,
-                    reason: "Tight at your target of \(target). Set a higher target when you want more.", focus: focus)
+                    reason: bpm == target ? "Tight at your target of \(target)."
+                        : "Tight at \(bpm), above your target of \(target).", focus: focus)
+            }
+            if atLimit {
+                return Advice(move: .hold, bpm: bpm, reason: "Tight at the highest tempo of \(bpm).", focus: focus)
             }
             let faster = min(target ?? Metronome.bpmRange.upperBound, bpm + raiseStep, Metronome.bpmRange.upperBound)
             return Advice(
@@ -68,9 +79,10 @@ extension Coach {
                 reason: "\(tight) tight takes in a row at \(bpm). Time to move up.", focus: focus)
         }
         let missing = tightTakesToRaise - tight
+        let finish = reached || atLimit ? "more for a tight run." : "more and you move up."
         let reason = tight == 0
             ? "Stay at \(bpm) until \(tightTakesToRaise) takes in a row score \(tightScore) or more."
-            : "\(tight) of \(tightTakesToRaise) tight takes at \(bpm). \(missing) more and you move up."
+            : "\(tight) of \(tightTakesToRaise) tight takes at \(bpm). \(missing) \(finish)"
         return Advice(move: .hold, bpm: bpm, reason: reason, focus: focus)
     }
 
@@ -85,21 +97,29 @@ extension Coach {
             let (slow, other) = first > 0 ? ("left", "right") : ("right", "left")
             return "Your \(slow) hand lands \(lag) ms after your \(other). Start the pattern with the \(slow) for a few minutes."
         }
-        if let pattern, read.count == 2, let worst = read[1].worst(), let now = worst.offsetMs,
-            read[0].notes.indices.contains(worst.note), let before = read[0].notes[worst.note].offsetMs,
-            before.sign == now.sign, abs(before) > NoteTiming.tolerance, pattern.notes.indices.contains(worst.note)
-        {
-            let note = pattern.notes[worst.note]
-            let side = now < 0 ? "early" : "late"
-            return "Note \(worst.note + 1) of \(pattern.notes.count), a \(note.hand == .right ? "right" : "left"), "
-                + "comes \(Int(abs(now).rounded())) ms \(side). Play it alone with the note before it."
-        }
         let offsets = takes.suffix(2).compactMap(\.offsetMs)
         if offsets.count == 2, offsets[0].sign == offsets[1].sign, offsets.map(abs).min() ?? 0 >= steadyOffsetMs {
             let size = Int(((abs(offsets[0]) + abs(offsets[1])) / 2).rounded())
             return offsets[0] < 0
                 ? "You sit \(size) ms ahead of the click. Let it lead and lay back on it."
                 : "You sit \(size) ms behind the click. Aim to land with it, not after it."
+        }
+        if let pattern, read.count == 2, (read[0].isRelative == true) == (read[1].isRelative == true) {
+            // Find the strongest *repeated* issue, even if a different note was
+            // further out on this take alone.
+            let repeated = zip(read[0].notes, read[1].notes).compactMap { old, new -> NoteResult? in
+                guard old.note == new.note, pattern.notes.indices.contains(new.note),
+                    let before = old.offsetMs, let now = new.offsetMs, before.sign == now.sign,
+                    min(abs(before), abs(now)) > NoteTiming.tolerance else { return nil }
+                return new
+            }
+            if let worst = repeated.max(by: { abs($0.offsetMs ?? 0) < abs($1.offsetMs ?? 0) }), let now = worst.offsetMs {
+                let note = pattern.notes[worst.note]
+                let side = now < 0 ? "early" : "late"
+                let reference = read[1].isRelative == true ? " relative to the take’s average" : ""
+                return "Note \(worst.note + 1) of \(pattern.notes.count), a \(note.hand == .right ? "right" : "left"), "
+                    + "comes \(Int(abs(now).rounded())) ms \(side)\(reference). Play it alone with the note before it."
+            }
         }
         return nil
     }

@@ -521,8 +521,10 @@ struct ExerciseDetailView: View {
                 .listRowBackground(Color.clear)
             }
 
-            if let pattern = Rudiments.pattern(named: exercise.name) {
-                let latest = entries.first { $0.timingNotes != nil }?.noteTiming
+            let pattern = Rudiments.pattern(named: exercise.name)
+            let guidance = exercise.guidance(for: pattern)
+            if let pattern {
+                let latest = guidance.timing
                 TitledSection("Notation") {
                     VStack(alignment: .leading, spacing: Metric.small) {
                         NotationView(pattern: pattern, timing: latest)
@@ -534,7 +536,7 @@ struct ExerciseDetailView: View {
                 }
             }
 
-            if let advice = exercise.advice {
+            if let advice = guidance.advice {
                 TitledSection("Next") {
                     AdvicePanel(advice: advice)
                         .padding(.vertical, Metric.small)

@@ -86,6 +86,8 @@ struct TimingHit: Equatable, Sendable {
 
 struct TimingResult: Equatable, Sendable {
     var hits: Int
+    /// Zero for a reading that spans more than one tempo.
+    var bpm: Int
     /// Notes per beat the hits are judged against: 4 for sixteenths and anything coarser,
     /// 3 for triplets, 6 for sextuplets.
     var grid: Int
@@ -136,9 +138,12 @@ enum Timing {
         guard hits.count >= minimumHits else { return nil }
         let grid = notesPerBeat ?? grid(for: hits, triplets: triplets)
         let centre: Double
+        let bpm: Int
         if let slowest = hits.map(\.msPerBeat).max(), hits.contains(where: { $0.msPerBeat != slowest }) {
+            bpm = 0
             centre = rampCentre(hits, grid: grid, slowestCell: slowest / Double(grid))
         } else {
+            bpm = Int((60_000 / hits[0].msPerBeat).rounded())
             centre = circularCentre(hits, grid: grid)
         }
         let all = deviations(hits, grid: grid, around: centre).sorted()
@@ -146,7 +151,7 @@ enum Timing {
         // The middle of the scatter, so a few stray hits do not decide the number.
         let spread = 1.4826 * median(all.map { abs($0 - offset) }.sorted())
         return TimingResult(
-            hits: hits.count, grid: grid, offsetMs: offset, spreadMs: spread, score: score(spreadMs: spread))
+            hits: hits.count, bpm: bpm, grid: grid, offsetMs: offset, spreadMs: spread, score: score(spreadMs: spread))
     }
 
     /// At one tempo a circle keeps hits near the midpoint together.

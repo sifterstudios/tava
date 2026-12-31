@@ -22,15 +22,27 @@ final class Exercise {
     @Relationship(deleteRule: .cascade, inverse: \RoutineStep.exercise)
     var routineSteps: [RoutineStep]? = []
 
-    /// The latest takes Tava listened to, newest first. A handful is all the coach reads.
-    @MainActor var recentTakes: [Take] {
-        (entries ?? []).filter { $0.timingScore != nil && $0.bpm != nil }
-            .sorted { $0.startedAt > $1.startedAt }.prefix(6).compactMap(\.take)
+    /// Only the last three scores can change the advice. Keep that many in order
+    /// without sorting the journal or decoding the older takes on every update.
+    @MainActor private var recentEntries: [PracticeEntry] {
+        var latest: [PracticeEntry] = []
+        for entry in entries ?? [] where entry.timingScore != nil {
+            let index = latest.firstIndex { $0.startedAt < entry.startedAt } ?? latest.count
+            if index < Coach.tightTakesToRaise {
+                latest.insert(entry, at: index)
+                if latest.count > Coach.tightTakesToRaise { latest.removeLast() }
+            }
+        }
+        return latest
     }
 
-    /// What to play next, from those takes.
-    @MainActor var advice: Advice? {
-        Coach.advice(recentTakes, target: targetBPM, pattern: Rudiments.pattern(named: name))
+    /// A rename to a different rudiment or a ramp breaks a same-tempo streak.
+    /// An older marked take must not reappear after a newer, shorter reading.
+    @MainActor func guidance(for pattern: RhythmPattern?) -> (timing: NoteTiming?, advice: Advice?) {
+        let latest = recentEntries.prefix { Rudiments.pattern(named: $0.exerciseName) == pattern }
+        let takes = latest.prefix { $0.measuredBPM != nil }.compactMap(\.take)
+        let reading = takes.first?.notes ?? latest.first?.noteTiming
+        return (reading, Coach.advice(takes, target: targetBPM, pattern: pattern))
     }
 
     init(name: String, category: ExerciseCategory, targetBPM: Int? = nil, notes: String = "") {
@@ -116,6 +128,9 @@ final class PracticeEntry {
     /// How much the hits scattered around that average, in milliseconds.
     var timingSpreadMs: Double?
     var timingHits: Int?
+    /// Tempo actually heard. Zero for a mixed-tempo score, nil on legacy entries
+    /// where only the journal tempo was recorded.
+    var timingBPM: Int?
     /// The take read against the exercise's notation, note by note, as JSON.
     var timingNotes: Data?
 
@@ -142,9 +157,14 @@ final class PracticeEntry {
         set { timingNotes = newValue.flatMap { try? JSONEncoder().encode($0) } }
     }
 
+    var measuredBPM: Int? {
+        guard let value = timingBPM ?? bpm, value > 0 else { return nil }
+        return value
+    }
+
     /// The take as the coach reads it. Nil when Tava did not listen to this entry.
     @MainActor var take: Take? {
-        guard let timingScore, let bpm else { return nil }
+        guard let timingScore, let bpm = measuredBPM else { return nil }
         return Take(start: startedAt, bpm: bpm, score: timingScore, offsetMs: timingOffsetMs, notes: noteTiming)
     }
 

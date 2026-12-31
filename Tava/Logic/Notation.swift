@@ -146,12 +146,17 @@ extension Rudiments {
         return pattern
     }
 
+    private static let namedPatterns: [String: RhythmPattern] = {
+        var patterns: [String: RhythmPattern] = [:]
+        for rudiment in all {
+            let rhythm = pattern(for: rudiment)
+            for name in [rudiment.name] + rudiment.aliases { patterns[name.lowercased()] = rhythm }
+        }
+        return patterns
+    }()
+
     /// The written rhythm of the rudiment an exercise is named after, if it is one.
     static func pattern(named name: String) -> RhythmPattern? {
-        let wanted = name.trimmingCharacters(in: .whitespaces).lowercased()
-        guard let rudiment = all.first(where: { rudiment in
-            ([rudiment.name] + rudiment.aliases).contains { $0.lowercased() == wanted }
-        }) else { return nil }
-        return pattern(for: rudiment)
+        namedPatterns[name.trimmingCharacters(in: .whitespaces).lowercased()]
     }
 }

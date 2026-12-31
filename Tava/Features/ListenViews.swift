@@ -150,6 +150,7 @@ struct ListenPanel: View {
         { [entry, context, listener] result, offsetIsReliable in
             guard entry.modelContext != nil, !entry.isDeleted else { return }
             entry.noteTiming = listener.notes
+            entry.timingBPM = result.bpm
             entry.timingScore = result.score
             entry.timingSpreadMs = result.spreadMs
             entry.timingOffsetMs = offsetIsReliable ? result.offsetMs : nil

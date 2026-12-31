@@ -253,18 +253,16 @@ struct NotationView: View {
 /// hand did. Shows nothing for an exercise Tava has no notation for.
 struct NotationPanel: View {
     @Environment(Listener.self) private var listener
-    let name: String
+    let pattern: RhythmPattern
     /// The stored reading, shown when no take is running.
     var stored: NoteTiming?
 
     var body: some View {
-        if let pattern = Rudiments.pattern(named: name) {
-            let timing = listener.isListening && !listener.isCalibrating ? listener.notes : stored
-            VStack(alignment: .leading, spacing: Metric.small) {
-                NotationView(pattern: pattern, timing: timing)
-                if let timing, timing.notes.count == pattern.notes.count {
-                    NoteSummary(timing: timing)
-                }
+        let timing = listener.isListening && !listener.isCalibrating ? listener.notes : stored
+        VStack(alignment: .leading, spacing: Metric.small) {
+            NotationView(pattern: pattern, timing: timing)
+            if let timing, timing.notes.count == pattern.notes.count {
+                NoteSummary(timing: timing)
             }
         }
     }
@@ -323,7 +321,7 @@ struct AdvicePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metric.small) {
-            if let apply, let current {
+            if let apply {
                 // In a session the tempo is already on screen: say only what to do with it.
                 HStack(alignment: .firstTextBaseline) {
                     Text("Coach")
@@ -368,7 +366,7 @@ struct AdvicePanel: View {
         case .raise: "Move up to"
         case .lower: "Drop back to"
         case .hold: "Stay at"
-        case .atTarget: "At your target"
+        case .atTarget: "Target reached"
         }
     }
 }

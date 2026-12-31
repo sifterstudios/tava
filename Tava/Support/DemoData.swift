@@ -66,6 +66,7 @@ enum DemoData {
                     // Tighter over the weeks, looser after a short night.
                     let trend = 48 + 30 * Double(75 - offset) / 75
                     let score = Int(trend) + rested * 8 + Int.random(in: -6...6, using: &random)
+                    entry.timingBPM = entry.bpm
                     entry.timingScore = min(98, max(20, score))
                     entry.timingSpreadMs = Double(100 - (entry.timingScore ?? 0)) * 0.4
                     entry.timingOffsetMs = Double(Int.random(in: -12...4, using: &random))

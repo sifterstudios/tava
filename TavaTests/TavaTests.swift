@@ -672,6 +672,34 @@ struct PracticeStoreTests {
         #expect(log.temperatureC == 17)
     }
 
+    @Test func coachUsesHeardTempoAndLatestMatchingPatternOnly() throws {
+        let item = exercise()
+        let pattern = try #require(Rudiments.pattern(named: item.name))
+        let reading = NoteTiming(notes: pattern.notes.map { NoteResult(note: $0.id, hits: 9, offsetMs: 2) },
+                                 rightMs: 2, leftMs: 2, cycles: 9)
+        let entry = PracticeStore.logPast(
+            exercise: item, start: start, minutes: 10, bpm: 120, rating: 3, context: context)
+        entry.timingScore = 90
+        entry.noteTiming = reading
+        #expect(item.guidance(for: pattern).advice?.bpm == 120)
+        entry.timingBPM = 120
+        entry.bpm = 124
+        item.name = "Single paradiddle"
+        #expect(item.guidance(for: Rudiments.pattern(named: item.name)).timing == reading)
+        #expect(item.guidance(for: pattern).advice?.bpm == 120)
+        item.name = "Single stroke roll"
+        let roll = try #require(Rudiments.pattern(named: item.name))
+        #expect(pattern.notes.count == roll.notes.count)
+        #expect(item.guidance(for: roll).timing == nil && item.guidance(for: roll).advice == nil)
+        let short = PracticeStore.logPast(
+            exercise: item, start: date(2), minutes: 10, bpm: 120, rating: 3, context: context)
+        short.timingScore = 92
+        short.exerciseName = "Paradiddle"
+        #expect(item.guidance(for: pattern).timing == nil)
+        short.timingBPM = 0
+        #expect(item.guidance(for: pattern).advice == nil)
+    }
+
     @Test func exportIncludesEverything() throws {
         let paradiddle = exercise()
         let entry = PracticeStore.logPast(
@@ -680,6 +708,9 @@ struct PracticeStoreTests {
         entry.timingOffsetMs = -2.5
         entry.timingSpreadMs = 4.75
         entry.timingHits = 24
+        entry.timingBPM = 100
+        entry.noteTiming = NoteTiming(notes: [NoteResult(note: 0, hits: 9, offsetMs: 0)],
+                                      rightMs: 0, leftMs: nil, cycles: 9, isRelative: true)
         let day = PracticeStore.dayLogForEditing(start, in: context, calendar: calendar)
         day.weather = .snow
         try context.save()
@@ -700,6 +731,9 @@ struct PracticeStoreTests {
         #expect(decoded.entries.first?.timingOffsetMs == -2.5)
         #expect(decoded.entries.first?.timingSpreadMs == 4.75)
         #expect(decoded.entries.first?.timingHits == 24)
+        #expect(decoded.entries.first?.timingBPM == 100)
+        #expect(decoded.entries.first?.timingNotes == entry.noteTiming)
+        #expect(decoded.entries.first?.timingNotes?.isRelative == true)
         #expect(decoded.sleep == ["2026-03-01": 7.5])
         #expect(try JournalExport(context: context, now: start).sleep == nil)
     }
@@ -3116,6 +3150,24 @@ struct AdviceTests {
         #expect(Coach.advice([take(1, score: 90), take(2, score: 40)], target: 160)?.move == .hold)
     }
 
+    @Test func tempoAdviceRespectsClickAndTargetLimits() throws {
+        let high = try #require(Coach.advice((1...3).map { take($0, bpm: 300, score: 80) }, target: nil))
+        #expect(high.move == .hold && high.bpm == 300)
+        let low = try #require(Coach.advice((1...2).map { take($0, bpm: 30, score: 54) }, target: nil))
+        #expect(low.move == .hold && low.bpm == 30)
+        let near = try #require(Coach.advice([take(1, score: 90)], target: 120))
+        #expect(!near.reason.contains("move up"))
+        let above = try #require(Coach.advice((1...3).map { take($0, score: 90) }, target: 110))
+        #expect(above.reason.contains("above your target"))
+    }
+
+    @Test func scoreRemembersTheMeasuredTempoAndFlagsRamps() throws {
+        let slow = Array(repeating: TimingHit(beat: 0, msPerBeat: 600), count: 16)
+        let fast = Array(repeating: TimingHit(beat: 0, msPerBeat: 500), count: 16)
+        #expect(Timing.analyse(slow)?.bpm == 100)
+        #expect(Timing.analyse(slow + fast)?.bpm == 0)
+    }
+
     @Test func tightAtTheTargetSaysSo() throws {
         let advice = try #require(Coach.advice((1...3).map { take($0, bpm: 160, score: 90) }, target: 160))
         #expect(advice.move == .atTarget)
@@ -3141,9 +3193,10 @@ struct AdviceTests {
                 notes: pattern.notes.map { NoteResult(note: $0.id, hits: 9, offsetMs: $0.id == 3 ? third : 1) },
                 rightMs: 3, leftMs: 1, cycles: 9)
         }
-        let takes = [18.0, 22].enumerated().map {
+        var takes = [18.0, 22].enumerated().map {
             Take(start: date($0.offset + 1), bpm: 120, score: 70, offsetMs: 2, notes: read($0.element))
         }
+        takes[1].notes?.notes[5].offsetMs = -33
         #expect(Coach.advice(takes, target: nil, pattern: pattern)?.focus
             == "Note 4 of 8, a right, comes 22 ms late. Play it alone with the note before it.")
     }

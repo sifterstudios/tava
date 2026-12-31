@@ -257,9 +257,12 @@ I sit on it or scatter around it.
 
 Not yet known, and only a drummer at a kit can tell:
 - whether hits are picked out reliably on a real kit, with cymbals, ghost notes and a loud room.
-  On six recordings of snare rudiments the detector found 263 of 264 strokes with one false
-  hit, within about two milliseconds of an independent detector. Cymbals are untested: made-up
-  cymbal sound suggests strokes on a ringing cymbal are often missed, though never invented;
+  On six snare recordings at 48 kHz, an independent detector marked 264 strokes after
+  excluding a common transient 29 ms into each recording. Tava matched 263 within 15 ms
+  and reported one hit with no match. Tava marked the matched hits
+  5.8 ms later on average, with a standard deviation of 1.7 ms. This comparison cannot
+  establish the timing accuracy of a phone microphone. In synthetic cymbal tests Tava
+  often missed strokes on a ringing cymbal. Real cymbals remain untested;
 - whether a click leaking from the headphones is heard as hits;
 - how accurate ahead and behind are, since they rest on the delays the phone reports.
 - whether a wireless speaker is taken for headphones: the phone cannot tell them apart.

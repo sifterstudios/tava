@@ -12,6 +12,7 @@ nonisolated struct OnsetDetector: Sendable {
     private let refractory: Int
     private let decay: Float
     private let rise: Float
+    private let levelScale: Float
 
     private var previous: Float = 0
     private var window: [Float] = []
@@ -23,10 +24,14 @@ nonisolated struct OnsetDetector: Sendable {
     /// - Parameters:
     ///   - rise: how many times louder than what is still ringing a new attack must be.
     ///   - decaySeconds: how fast the memory of the last attack fades. Set from recordings
-    ///     of snare rudiments: at 60 ms one in ten strokes of fast doubles was missed.
+    ///     of snare rudiments where a 60 ms decay hid the second stroke of fast doubles.
     init(sampleRate: Double, rise: Float = 2, decaySeconds: Double = 0.03, refractorySeconds: Double = 0.035) {
         self.sampleRate = sampleRate
         self.rise = rise
+        // Above the 48 kHz calibration rate the same attack spans more, smaller
+        // sample differences. Keep its level at the calibrated scale. At lower
+        // rates the input has already lost high frequencies, so keep the sensitivity.
+        levelScale = Float(max(1, sampleRate / 48_000))
         hop = max(16, Int(sampleRate * 0.002))
         refractory = Int(sampleRate * refractorySeconds)
         decay = Float(exp(-Double(max(16, Int(sampleRate * 0.002))) / (sampleRate * decaySeconds)))
@@ -54,7 +59,7 @@ nonisolated struct OnsetDetector: Sendable {
             // The average over the step, not its peak: steadier on noisy sound such as a
             // snare's wires or a cymbal, so the next stroke is judged against the sound
             // itself and not against one stray spike.
-            let level = window.reduce(0, +) / Float(hop)
+            let level = window.reduce(0, +) / Float(hop) * levelScale
             if level > max(0.004, floor * 4), level > envelope * rise, sinceOnset >= refractory {
                 let peak = window.max() ?? 0
                 let first = window.firstIndex { $0 >= peak * 0.3 } ?? 0

@@ -437,6 +437,94 @@ struct PracticeStoreTests {
         #expect(try context.fetch(FetchDescriptor<PracticeSession>()).isEmpty)
     }
 
+    @Test func editingTimeKeepsExactSecondsAndFollowsSyncedChanges() {
+        let entry = PracticeStore.logPast(
+            exercise: exercise(), start: start, minutes: 1, bpm: nil, rating: nil, context: context)
+        entry.accumulated = 23.5
+        var time = EntryTimeEdit()
+        time.set(0, on: entry)
+        #expect(entry.accumulated == 23.5)
+        time.set(1, on: entry)
+        #expect(entry.accumulated == 60)
+        #expect(time.minimum(for: entry.accumulated) == 0)
+        time.set(0, on: entry)
+        #expect(entry.accumulated == 23.5)
+        entry.accumulated = 152.75
+        #expect(time.minimum(for: entry.accumulated) == 1)
+        time.set(3, on: entry)
+        #expect(entry.accumulated == 180)
+        time.set(2, on: entry)
+        #expect(entry.accumulated == 152.75)
+    }
+
+    @Test func entryBindingsIgnoreRunningAndDeletedEntries() throws {
+        let session = PracticeStore.startSession(in: context, now: start)
+        let entry = PracticeStore.startEntry(for: exercise(), in: session, context: context, now: start)
+        let rating = entry.edit(\.rating, fallback: nil)
+        rating.wrappedValue = 2
+        #expect(entry.rating == nil)
+        try #require(PracticeStore.finishSession(session, context: context, now: start.addingTimeInterval(30)))
+        let summary = SessionSummary(session: session)
+        #expect(summary.lines.first?.id == entry.id)
+        rating.wrappedValue = 4
+        #expect(entry.rating == 4)
+        #expect(!context.hasChanges)
+        rating.wrappedValue = nil
+        #expect(entry.rating == nil)
+        let note = entry.edit(\.note, fallback: "")
+        note.wrappedValue = "Looser grip"
+        #expect(entry.note == "Looser grip")
+        #expect(entry.accumulated == 30)
+        PracticeStore.delete(entry, context: context)
+        rating.wrappedValue = 5
+        note.wrappedValue = "stale"
+        #expect(rating.wrappedValue == nil)
+        #expect(note.wrappedValue.isEmpty)
+        #expect(try context.fetch(FetchDescriptor<PracticeEntry>()).isEmpty)
+    }
+
+    @Test func editingAnExercisePreservesItsNameAndHistory() {
+        let item = exercise()
+        let entry = PracticeStore.logPast(
+            exercise: item, start: start, minutes: 1, bpm: nil, rating: nil, context: context)
+        var name = ExerciseNameEdit()
+        name.set("P", on: item)
+        name.set("   ", on: item)
+        #expect(item.name == "Paradiddle")
+        #expect(name.text(for: item.name) == "   ")
+        name.set("  Singles  ", on: item)
+        #expect(item.name == "Singles")
+        item.category = .technique
+        #expect(item.categoryRaw == ExerciseCategory.technique.rawValue)
+        #expect(entry.category == .rudiments)
+        #expect(entry.exerciseName == "Paradiddle")
+        item.name = "Synced"
+        #expect(name.text(for: item.name) == "Synced")
+        name.set("", on: item)
+        #expect(item.name == "Synced")
+    }
+
+    @Test func practiceTimesStayInsideTheSelectedLocalDay() throws {
+        let now = date(3, hour: 0)
+        let today = try #require(PracticeDay(day: now, now: now, calendar: calendar))
+        #expect(today.initial == now)
+        #expect(today.bounds == now...now)
+        #expect(PracticeDay(day: date(4), now: now, calendar: calendar) == nil)
+        for day in [date(29), date(25, month: 10)] {
+            let next = try #require(calendar.dateInterval(of: .day, for: day)?.end)
+            let window = try #require(PracticeDay(day: day, now: next, calendar: calendar))
+            #expect(calendar.component(.hour, from: window.initial) == 17)
+            #expect(window.bounds.lowerBound == calendar.startOfDay(for: day))
+            #expect(window.bounds.upperBound == next.addingTimeInterval(-1))
+            #expect(!window.bounds.contains(next))
+        }
+    }
+
+    @Test func ratingsAndMoodUseDifferentWordsOnTheSameScale() {
+        #expect(Mood.range.map(Rating.title) == ["Rough", "Shaky", "Okay", "Solid", "Tight"])
+        #expect(Mood.range.map(Mood.title) == ["Rough", "Low", "Okay", "Good", "Great"])
+    }
+
     @Test func loggingPastPracticeCreatesAFinishedSession() throws {
         let entry = PracticeStore.logPast(
             exercise: exercise(), start: start, minutes: 25, bpm: 120, rating: 4, context: context)

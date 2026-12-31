@@ -12,7 +12,6 @@ struct SessionSummary: Equatable, Identifiable {
         var timing: Int?
         /// The best tempo logged for this exercise before this session, if any.
         var previousBest: Int?
-        var rating: Int?
 
         /// How far above the previous best this tempo is. Nil when it is not a new best
         /// or there is nothing to compare with.
@@ -41,8 +40,7 @@ struct SessionSummary: Equatable, Identifiable {
                 .compactMap(\.bpm)
             return Line(
                 id: entry.id, name: entry.exerciseName, category: entry.category,
-                seconds: entry.elapsed(at: now), bpm: entry.bpm, timing: entry.timingScore, previousBest: earlier.max(),
-                rating: entry.rating)
+                seconds: entry.elapsed(at: now), bpm: entry.bpm, timing: entry.timingScore, previousBest: earlier.max())
         }
     }
 }
@@ -50,7 +48,6 @@ struct SessionSummary: Equatable, Identifiable {
 /// What the session came to, shown where the session was: the time, then each exercise
 /// with its tempo, its timing, any new best, and a bar to say how it went.
 struct SessionSummaryView: View {
-    @Environment(\.modelContext) private var context
     @Query private var entries: [PracticeEntry]
     let summary: SessionSummary
     let onDone: () -> Void
@@ -111,15 +108,10 @@ struct SessionSummaryView: View {
                         }
                         .accessibilityElement(children: .combine)
                         // Rated here, once the playing is over, instead of during it.
-                        if let entry = entries.first(where: { $0.id == line.id }) {
+                        if let entry = entries.first(where: { $0.canEdit && $0.id == line.id }) {
                             LevelPicker(
-                                level: Binding(
-                                    get: { entry.rating },
-                                    set: { value in
-                                        entry.rating = value
-                                        context.saveJournal()
-                                    }),
-                                title: Rating.title)
+                                level: entry.edit(\.rating, fallback: nil),
+                                title: Rating.title, label: line.name + " rating")
                         }
                     }
                     .padding(.vertical, Metric.medium)

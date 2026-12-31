@@ -103,19 +103,23 @@ struct ExercisePicker: View {
 /// notes are set on the exercise itself afterwards.
 struct NewExerciseRow: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("newExerciseCategory") private var category = ExerciseCategory.rudiments
     let name: String
     let onCreate: (Exercise) -> Void
 
     var body: some View {
-        HStack(spacing: Metric.medium) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metric.small))
+            : AnyLayout(HStackLayout(spacing: Metric.small))
+        layout {
             Picker("Skill area", selection: $category) {
                 ForEach(ExerciseCategory.allCases) { category in
                     Label(category.title, systemImage: category.symbol).tag(category)
                 }
             }
             .labelsHidden()
-            Spacer(minLength: Metric.small)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
             Button {
                 let exercise = Exercise(name: name, category: category)
                 context.insert(exercise)
@@ -209,16 +213,43 @@ struct EmptyLibrary: View {
 
 // MARK: Editing an exercise
 
+/// Allow temporary whitespace in the field, never in the stored name. Clearing the
+/// whole field restores the name from before typing, including after repeated backspaces.
+struct ExerciseNameEdit {
+    private var original: String?
+    private var lastWrite: String?
+    private var draft: String?
+
+    func text(for name: String) -> String {
+        lastWrite == name ? draft ?? name : name
+    }
+
+    mutating func set(_ text: String, on exercise: Exercise) {
+        guard let context = exercise.modelContext, !exercise.isDeleted else { return }
+        if lastWrite != exercise.name { original = exercise.name }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmed.isEmpty ? original ?? exercise.name : trimmed
+        draft = text
+        lastWrite = name
+        guard exercise.name != name else { return }
+        exercise.name = name
+        context.saveJournal()
+    }
+}
+
 /// The fields of an exercise, edited where the exercise is shown. Every change is saved
 /// as it is made.
 struct ExerciseFields: View {
     @Environment(\.modelContext) private var context
     @Bindable var exercise: Exercise
+    @State private var name = ExerciseNameEdit()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metric.small) {
             FieldRow(label: "Name") {
-                TextField("Name", text: $exercise.name)
+                TextField("Name", text: Binding(
+                    get: { name.text(for: exercise.name) },
+                    set: { name.set($0, on: exercise) }))
                     .labelsHidden()
                     .textFieldStyle(.plain)
                     .multilineTextAlignment(.trailing)
@@ -234,7 +265,7 @@ struct ExerciseFields: View {
             FieldRow(label: "Target tempo") {
                 if let target = exercise.targetBPM {
                     ValueStepper(
-                        text: "\(target) BPM", value: Binding(get: { target }, set: { exercise.targetBPM = $0 }),
+                        text: "\(target) BPM", value: Binding(get: { exercise.targetBPM ?? target }, set: { exercise.targetBPM = $0 }),
                         range: Metronome.bpmRange, step: 5, label: "Target tempo")
                     Button { exercise.targetBPM = nil } label: {
                         Image(systemName: "xmark")
@@ -259,7 +290,6 @@ struct ExerciseFields: View {
             .background(Color.tavaWell, in: Surface.well)
         }
         .padding(.vertical, Metric.small)
-        .onChange(of: exercise.name) { context.saveJournal() }
         .onChange(of: exercise.categoryRaw) { context.saveJournal() }
         .onChange(of: exercise.targetBPM) { context.saveJournal() }
         .onChange(of: exercise.notes) { context.saveJournal() }
@@ -329,13 +359,6 @@ struct LibraryView: View {
     private var list: some View {
         NavigationStack {
             PanelList {
-                if search.isEmpty {
-                    #if os(macOS)
-                    LibraryRoutinesSection(routines: routines, draft: draft)
-                    #else
-                    LibraryRoutinesSection(routines: routines)
-                    #endif
-                }
                 if isCreating {
                     // A new exercise is named right here, at the top of the list.
                     Section {
@@ -346,17 +369,22 @@ struct LibraryView: View {
                                 .padding(Metric.small)
                                 .background(Color.tavaWell, in: Surface.well)
                             let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-                            HStack {
-                                Button("Cancel") { closeNew() }
-                                    .buttonStyle(.actionQuiet)
-                                if !name.isEmpty {
-                                    NewExerciseRow(name: name) { _ in closeNew() }
-                                }
+                            if !name.isEmpty {
+                                NewExerciseRow(name: name) { _ in closeNew() }
                             }
+                            Button("Cancel") { closeNew() }
+                                .buttonStyle(.actionQuiet)
                         }
                         .padding(.vertical, Metric.small)
                         .onAppear { isNewNameFocused = true }
                     }
+                }
+                if search.isEmpty {
+                    #if os(macOS)
+                    LibraryRoutinesSection(routines: routines, draft: draft)
+                    #else
+                    LibraryRoutinesSection(routines: routines)
+                    #endif
                 }
                 if exercises.isEmpty {
                     EmptyLibrary { isCreating = true }
@@ -381,7 +409,7 @@ struct LibraryView: View {
             .readableWidth()
             .searchable(text: $search, prompt: "Search exercises")
             .overlay {
-                if !search.isEmpty && matches.isEmpty {
+                if !isCreating && !search.isEmpty && matches.isEmpty {
                     ContentUnavailableView.search(text: search)
                 }
             }
@@ -390,7 +418,10 @@ struct LibraryView: View {
                 ToolbarItem(placement: .tavaTrailing) {
                     let missing = Rudiments.missing(from: exercises.map(\.name)).count
                     Menu("Add", systemImage: "plus") {
-                        Button("New exercise", systemImage: "plus") { isCreating = true }
+                        Button("New exercise", systemImage: "plus") {
+                            search = ""
+                            isCreating = true
+                        }
                         if missing > 0 {
                             Button(
                                 missing == Rudiments.all.count ? "Add the 40 rudiments" : "Add the \(missing) missing rudiments",
@@ -507,7 +538,7 @@ struct ExerciseDetailView: View {
             if !entries.isEmpty {
                 TitledSection("History") {
                     ForEach(entries.prefix(30)) { entry in
-                        let isOpen = editingEntry == entry.id
+                        let isOpen = editingEntry == entry.id && entry.canEdit
                         VStack(alignment: .leading, spacing: 0) {
                             Button {
                                 withAnimation(.snappy) { editingEntry = isOpen ? nil : entry.id }
@@ -528,6 +559,7 @@ struct ExerciseDetailView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(!entry.isFinished)
+                            .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
                             .accessibilityHint(isOpen ? "Closes the editor" : "Opens this entry for editing")
                             if isOpen {
                                 EntryEditFields(entry: entry) {

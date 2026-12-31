@@ -12,8 +12,6 @@ struct CheckInPanel: View {
     @Query private var logs: [DayLog]
     @FocusState private var isNoteFocused: Bool
 
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let day: Date
     /// False where the panel is the first thing under a bar.
     let ruled: Bool
@@ -71,7 +69,7 @@ struct CheckInPanel: View {
     private var moodRow: some View {
         LevelPicker(
             level: Binding(get: { log?.mood }, set: { value in edit { $0.mood = value } }),
-            title: Mood.title)
+            title: Mood.title, label: "Mood")
     }
 
     private var weatherRow: some View {

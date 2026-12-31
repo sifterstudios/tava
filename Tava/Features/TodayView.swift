@@ -427,8 +427,6 @@ struct EntryRow: View {
                         }
                         if let rating = entry.rating {
                             LevelGlyph(level: rating)
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityLabel("Went \(Rating.title(rating).lowercased())")
                         }
                     }
                     .font(.system(.caption, design: .monospaced))

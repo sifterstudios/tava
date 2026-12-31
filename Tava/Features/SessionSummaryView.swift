@@ -71,12 +71,11 @@ struct SessionSummaryView: View {
                     .accessibilityElement(children: .combine)
                 }
 
-                Section("What you practised") {
+                TitledSection("What you practised") {
                     ForEach(summary.lines) { line in
                         HStack(spacing: 12) {
                             Image(systemName: line.category.symbol)
                                 .font(.subheadline)
-                                .foregroundStyle(line.category.color)
                                 .iconTile(line.category.color)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(line.name)

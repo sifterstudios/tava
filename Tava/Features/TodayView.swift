@@ -146,7 +146,7 @@ struct TodayView: View {
                 .padding(.bottom, 16)
             ScrollView {
                 VStack(spacing: 16) {
-                    CheckInCard(day: today)
+                    CheckInCard(day: today, ruled: false)
                         .id(today)
                     if !todayEntries.isEmpty {
                         practiceCard(todayEntries, now: now)
@@ -201,7 +201,7 @@ struct TodayView: View {
     ) -> some View {
         let note = streakNote(streak: streak, best: best, practisedToday: todaySeconds > 0)
         let progress = min(todaySeconds / goalSeconds, 1)
-        return Panel {
+        return Panel(ruled: false) {
             VStack(alignment: .leading, spacing: Metric.large) {
                 HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
                     Text("\(streak)")

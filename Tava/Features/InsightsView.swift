@@ -111,7 +111,7 @@ struct InsightsView: View {
         return Panel {
             VStack(alignment: .leading, spacing: 12) {
                 Text(period == .year ? "Time per week" : "Time per day")
-                    .font(.headline)
+                    .sectionLabel()
                 Chart(totals) { day in
                     BarMark(x: .value("Day", day.day, unit: unit), y: .value("Hours", day.seconds / 3600))
                         .foregroundStyle(Color.tavaInk)
@@ -139,7 +139,7 @@ struct InsightsView: View {
         Panel {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Where the time went")
-                    .font(.headline)
+                    .sectionLabel()
                 if categories.isEmpty {
                     emptyNote("No practice in this period.")
                 } else {
@@ -176,7 +176,7 @@ struct InsightsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text("Tempo")
-                        .font(.headline)
+                        .sectionLabel()
                     Spacer()
                     if let chosen {
                         Menu {

@@ -82,7 +82,7 @@ struct SkillWheelCard: View {
         Panel {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Your playing, all round")
-                    .font(.headline)
+                    .sectionLabel()
                 if let wheel {
                     SkillWheelChart(areas: wheel.areas)
                         .frame(height: 290)
@@ -168,7 +168,7 @@ struct SkillWheelChart: View {
                     VStack(spacing: 2) {
                         Image(systemName: area.category.symbol)
                             .font(.caption)
-                            .foregroundStyle(area.category.color)
+                            .iconTile(area.category.color, size: 22)
                         Text(area.category.title)
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(area.level < 0.25 ? .secondary : .primary)
@@ -215,7 +215,7 @@ struct FactorsCard: View {
         Panel {
             VStack(alignment: .leading, spacing: 14) {
                 Text("What affects your playing")
-                    .font(.headline)
+                    .sectionLabel()
                 ForEach(effects) { effect in
                     row(effect)
                     if effect.id != effects.last?.id {
@@ -252,7 +252,7 @@ struct FactorsCard: View {
                         .font(.caption)
                         LineMeter(
                             value: group.form / 100,
-                            color: group.form == effect.groups.first?.form && effect.isClear ? .tavaInk : .tavaRule)
+                            color: group.form == effect.groups.first?.form && effect.isClear ? .tavaInk : .tavaInk.opacity(0.4))
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(group.label): form \(Int(group.form.rounded())), \(group.days) days")

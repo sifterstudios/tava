@@ -37,7 +37,7 @@ extension Color {
     /// Text on the main action: the ground showing through the ink.
     static let tavaOnInk = Color(light: 0xF3F2EE, dark: 0x0B0B0C)
     /// Hairlines, and the part of a track not yet filled.
-    static let tavaRule = Color(light: 0xD3D2CC, dark: 0x2B2B2C)
+    static let tavaRule = Color(light: 0xC6C5BE, dark: 0x3A3A3C)
 
     // Signals. The only colour besides the skill codes, and each has one meaning.
 
@@ -96,6 +96,8 @@ enum Metric {
     static let medium: CGFloat = 12
     /// Section padding, and the page's side margin.
     static let large: CGFloat = 16
+    /// The side inset of a list row, matching what the platform gives its own rows.
+    static var rowInset: CGFloat { Platform.height(16, mac: 8) }
     /// Between groups on a page.
     static let section: CGFloat = 24
 
@@ -142,6 +144,20 @@ extension View {
         tint(Color.tavaInk)
             .foregroundStyle(Color.tavaInk)
             .toggleStyle(SwitchToggleStyle(tint: .tavaLive))
+            .background(Color.tavaGround)
+            #if os(macOS)
+            .containerBackground(Color.tavaGround, for: .window)
+            #endif
+    }
+
+    /// A supporting action inside the content. On the Mac the system would draw it as a
+    /// rounded grey button, so it takes the outline; under a finger it stays plain text.
+    func secondaryAction() -> some View {
+        #if os(macOS)
+        buttonStyle(.actionQuiet)
+        #else
+        self
+        #endif
     }
 }
 
@@ -160,13 +176,38 @@ struct Rule: View {
 /// A group of content on the ground, closed off from the one above by a rule. There are
 /// no cards, shadows or fills: the rule is the only container.
 struct Panel<Content: View>: View {
+    /// False for the first group under a bar, which already has an edge above it.
+    var ruled = true
     @ViewBuilder var content: Content
 
     var body: some View {
         content
             .padding(.vertical, Metric.large)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .top) { Rule() }
+            .overlay(alignment: .top) { if ruled { Rule() } }
+    }
+}
+
+/// A list section headed in the section label style. The heading keeps the ground behind
+/// it, so rows scrolling under a pinned heading do not show through.
+struct TitledSection<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        Section {
+            content
+        } header: {
+            Text(title)
+                .sectionLabel()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.tavaGround)
+        }
     }
 }
 

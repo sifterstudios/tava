@@ -48,6 +48,7 @@ struct ReadableWidth: ViewModifier {
             .frame(maxWidth: width)
             .frame(maxWidth: .infinity)
             .background(Color.tavaGround)
+            .presentationBackground(Color.tavaGround)
     }
 }
 
@@ -78,16 +79,19 @@ struct EditorForm<Content: View>: View {
 
     var body: some View {
         #if os(macOS)
-        if let height {
-            Form { content }
-                .formStyle(.grouped)
-                .frame(width: width, height: height)
-        } else {
-            Form { content }
-                .formStyle(.grouped)
-                .frame(width: width)
-                .fixedSize(horizontal: false, vertical: true)
+        // The system's grouped form, with its boxes taken away: fields sit on the ground.
+        let form = Form { content.listRowBackground(Color.tavaGround) }
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+        Group {
+            if let height {
+                form.frame(width: width, height: height)
+            } else {
+                form.frame(width: width).fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .background(Color.tavaGround)
+        .presentationBackground(Color.tavaGround)
         #else
         PanelList { content }
             .readableWidth()
@@ -106,7 +110,7 @@ private struct RowHover: ViewModifier {
         content
             .background {
                 if isHovered && !isSelected {
-                    Surface.well.fill(Color.tavaInk.opacity(0.06))
+                    Surface.well.fill(Color.tavaInk.opacity(0.10))
                         .padding(.horizontal, inList ? -6 : -8)
                         .padding(.vertical, inList ? -3 : 0)
                 }
@@ -212,7 +216,7 @@ struct RatingPicker: View {
                 } label: {
                     Image(systemName: (rating ?? 0) >= value ? "star.fill" : "star")
                         .font(.title2)
-                        .foregroundStyle((rating ?? 0) >= value ? Color.tavaInk : Color.tavaRule)
+                        .foregroundStyle((rating ?? 0) >= value ? Color.tavaInk : Color.tavaInk.opacity(0.35))
                         .frame(width: Platform.height(44, mac: 32), height: Platform.height(44, mac: 32))
                         .contentShape(.rect)
                 }

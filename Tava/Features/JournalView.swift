@@ -100,6 +100,8 @@ struct JournalView: View {
                                     Spacer()
                                     Text(Format.duration(month.days.reduce(0) { $0 + $1.seconds }))
                                 }
+                                .sectionLabel()
+                                .background(Color.tavaGround)
                             }
                         }
                     }
@@ -133,7 +135,7 @@ struct JournalView: View {
                         DatePicker("Day", selection: $selectedDay, in: ...Date.now, displayedComponents: .date)
                             .datePickerStyle(.graphical)
                         #endif
-                        CheckInCard(day: selectedDay)
+                        CheckInCard(day: selectedDay, ruled: false)
                             .id(Calendar.current.startOfDay(for: selectedDay))
                     }
                     .padding(.horizontal)
@@ -171,9 +173,9 @@ struct JournalView: View {
                 if !day.categories.isEmpty {
                     HStack(spacing: 4) {
                         ForEach(day.categories.prefix(6)) { category in
-                            Circle()
+                            Rectangle()
                                 .fill(category.color)
-                                .frame(width: 8, height: 8)
+                                .frame(width: 10, height: 4)
                         }
                     }
                     .accessibilityLabel(day.categories.map(\.title).formatted(.list(type: .and)))
@@ -215,8 +217,8 @@ struct DayDetailView: View {
         let now = Date.now
         PanelList {
             Section {
-                CheckInCard(day: day)
-                    .listRowInsets(EdgeInsets(top: 0, leading: Metric.large, bottom: 0, trailing: Metric.large))
+                CheckInCard(day: day, ruled: false)
+                    .listRowInsets(EdgeInsets(top: 0, leading: Metric.rowInset, bottom: 0, trailing: Metric.rowInset))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
             }
@@ -231,7 +233,7 @@ struct DayDetailView: View {
                     .disabled(!entry.isFinished)
                     // The row draws its own rule, in line with its text.
                     .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 0, leading: Metric.large, bottom: 0, trailing: Metric.large))
+                    .listRowInsets(EdgeInsets(top: 0, leading: Metric.rowInset, bottom: 0, trailing: Metric.rowInset))
                     .swipeActions {
                         if entry.isFinished {
                             Button("Delete", systemImage: "trash", role: .destructive) {
@@ -241,12 +243,14 @@ struct DayDetailView: View {
                     }
                 }
                 Button("Add practice", systemImage: "plus") { isLogging = true }
+                    .secondaryAction()
             } header: {
                 HStack {
                     Text("Practice")
                     Spacer()
                     Text(Format.duration(entries.reduce(0) { $0 + $1.elapsed(at: now) }))
                 }
+                .sectionLabel()
             }
         }
         .readableWidth()

@@ -105,6 +105,7 @@ struct SettingsView: View {
                             .foregroundStyle(Color.tavaInk)
                     } else {
                         Button("Export all data") { export() }
+                            .secondaryAction()
                             .foregroundStyle(Color.tavaInk)
                     }
                 } header: {

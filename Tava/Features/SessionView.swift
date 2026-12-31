@@ -298,7 +298,7 @@ private struct CurrentEntryCard: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Panel {
+            Panel(ruled: false) {
                 VStack(alignment: .leading, spacing: Metric.medium) {
                     // What is being played: its skill code, its name, and the clock.
                     HStack(spacing: Metric.small) {

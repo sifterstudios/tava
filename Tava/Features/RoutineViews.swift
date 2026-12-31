@@ -194,6 +194,7 @@ struct RoutineEditorView: View {
                     isNameFocused = false
                     isPickerPresented = true
                 }
+                .secondaryAction()
             } header: {
                 HStack {
                     Text("Exercises")
@@ -215,6 +216,7 @@ struct RoutineEditorView: View {
             if !isDraft {
                 Section {
                     Button("Delete routine", role: .destructive) { isConfirmingDelete = true }
+                        .secondaryAction()
                 } footer: {
                     Text("Practice already logged stays in the journal.")
                         .font(.footnote)

@@ -128,8 +128,10 @@ extension View {
     func macSheetSize(width: CGFloat = 460, height: CGFloat = 520) -> some View {
         #if os(macOS)
         frame(minWidth: width, minHeight: height)
+            .background(Color.tavaGround)
+            .presentationBackground(Color.tavaGround)
         #else
-        self
+        presentationBackground(Color.tavaGround)
         #endif
     }
 

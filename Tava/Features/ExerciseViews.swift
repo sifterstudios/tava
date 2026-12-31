@@ -33,14 +33,18 @@ struct ExercisePicker: View {
                     .font(.title3.weight(.semibold))
                 Spacer()
                 Button("New exercise", systemImage: "plus") { isCreating = true }
+                    .secondaryAction()
                 if let onCancel {
                     Button("Cancel", action: onCancel)
+                        .secondaryAction()
                 }
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
             TextField("Search exercises", text: $search)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .padding(Metric.small)
+                .background(Color.tavaWell, in: Surface.well)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
             Divider()
@@ -54,14 +58,14 @@ struct ExercisePicker: View {
                 List {
                     let favourites = matches.filter(\.isFavorite)
                     if !favourites.isEmpty {
-                        Section("Favourites") {
+                        TitledSection("Favourites") {
                             ForEach(favourites) { row($0) }
                         }
                     }
                     ForEach(ExerciseCategory.allCases) { category in
                         let rows = matches.filter { $0.category == category && !$0.isFavorite }
                         if !rows.isEmpty {
-                            Section(category.title) {
+                            TitledSection(category.title) {
                                 ForEach(rows) { row($0) }
                             }
                         }
@@ -85,14 +89,14 @@ struct ExercisePicker: View {
                     PanelList {
                         let favourites = matches.filter(\.isFavorite)
                         if !favourites.isEmpty {
-                            Section("Favourites") {
+                            TitledSection("Favourites") {
                                 ForEach(favourites) { row($0) }
                             }
                         }
                         ForEach(ExerciseCategory.allCases) { category in
                             let rows = matches.filter { $0.category == category && !$0.isFavorite }
                             if !rows.isEmpty {
-                                Section(category.title) {
+                                TitledSection(category.title) {
                                     ForEach(rows) { row($0) }
                                 }
                             }
@@ -146,7 +150,6 @@ struct ExerciseRow: View {
         HStack(spacing: 12) {
             Image(systemName: exercise.category.symbol)
                 .font(.subheadline)
-                .foregroundStyle(exercise.category.color)
                 .iconTile(exercise.category.color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(exercise.name)
@@ -212,7 +215,9 @@ struct EmptyLibrary: View {
         Button("Add the 40 rudiments") {
             Rudiments.add(to: context)
         }
+        .secondaryAction()
         Button("New exercise", action: onCreate)
+            .secondaryAction()
     }
 }
 
@@ -384,14 +389,14 @@ struct LibraryView: View {
                     ForEach(ExerciseCategory.allCases) { category in
                         let rows = matches.filter { $0.category == category && !$0.isArchived }
                         if !rows.isEmpty {
-                            Section(category.title) {
+                            TitledSection(category.title) {
                                 ForEach(rows) { row($0) }
                             }
                         }
                     }
                     let archived = matches.filter(\.isArchived)
                     if !archived.isEmpty {
-                        Section("Archived") {
+                        TitledSection("Archived") {
                             ForEach(archived) { row($0) }
                         }
                     }
@@ -489,7 +494,7 @@ struct ExerciseDetailView: View {
                 .listRowBackground(Color.clear)
             }
 
-            Section("Tempo") {
+            TitledSection("Tempo") {
                 if series.isEmpty {
                     Text("Log a tempo while practising this and the progress shows here.")
                         .font(.subheadline)
@@ -503,7 +508,7 @@ struct ExerciseDetailView: View {
 
             let timing = Stats.timingSeries(samples, exerciseID: exercise.id, calendar: .current)
             if !timing.isEmpty {
-                Section("Timing") {
+                TitledSection("Timing") {
                     TimingChart(series: timing)
                         .frame(height: 160)
                         .padding(.vertical, 8)
@@ -511,7 +516,7 @@ struct ExerciseDetailView: View {
             }
 
             if !exercise.notes.isEmpty {
-                Section("Notes") {
+                TitledSection("Notes") {
                     // Monospaced, so the small l of a grace note cannot be read as a capital I.
                     Text(exercise.notes)
                         .font(.body.monospaced())
@@ -519,7 +524,7 @@ struct ExerciseDetailView: View {
             }
 
             if !entries.isEmpty {
-                Section("History") {
+                TitledSection("History") {
                     ForEach(entries.prefix(30)) { entry in
                         Button {
                             editingEntry = entry
@@ -546,6 +551,7 @@ struct ExerciseDetailView: View {
 
             Section {
                 Button("Delete exercise", role: .destructive) { isConfirmingDelete = true }
+                    .secondaryAction()
             } footer: {
                 Text("Practice already logged stays in the journal.")
                     .font(.footnote)

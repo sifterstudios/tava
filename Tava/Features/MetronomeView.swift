@@ -184,7 +184,7 @@ struct TrainerCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Speed up gradually", systemImage: "chart.line.uptrend.xyaxis")
-                .font(.headline)
+                .sectionLabel()
             if let trainer = metronome.trainer {
                 Text("Going up \(trainer.step) BPM every \(trainer.bars) \(trainer.bars == 1 ? "bar" : "bars") to \(trainer.target).")
                     .font(.subheadline)
@@ -229,8 +229,8 @@ struct TrainerCard: View {
                 }
             }
         }
-        .padding(16)
+        .padding(.top, Metric.large)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.tavaWell, in: Surface.well)
+        .overlay(alignment: .top) { Rule() }
     }
 }

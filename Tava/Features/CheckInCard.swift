@@ -13,9 +13,12 @@ struct CheckInCard: View {
     @FocusState private var isNoteFocused: Bool
 
     let day: Date
+    /// False where the card is the first thing under a bar.
+    let ruled: Bool
 
-    init(day: Date) {
+    init(day: Date, ruled: Bool = true) {
         self.day = day
+        self.ruled = ruled
         let start = Calendar.current.startOfDay(for: day)
         let end = Calendar.current.dateInterval(of: .day, for: day)?.end ?? start
         _logs = Query(
@@ -27,7 +30,7 @@ struct CheckInCard: View {
     private var isToday: Bool { Calendar.current.isDateInToday(day) }
 
     var body: some View {
-        Panel {
+        Panel(ruled: ruled) {
             VStack(alignment: .leading, spacing: 14) {
                 Text(isToday ? "How is today?" : "How was the day?")
                     .sectionLabel()

@@ -151,8 +151,19 @@ enum Calibration {
             hits.allSatisfy({ $0.msPerBeat == first.msPerBeat }) else { return false }
         return zip(hits, hits.dropFirst()).allSatisfy { a, b in
             guard let start = a.hostSeconds, let end = b.hostSeconds else { return false }
-            return abs((end - start) * 1000 / first.msPerBeat - 1) < 0.5
+            return abs((end - start) * 1000 / first.msPerBeat - 1) < 0.5 - 1e-8
         }
+    }
+
+    /// The one-beat grid reports the residual nearest to the previous correction.
+    /// On redo the residual can wrap by a whole beat. Only the total delay must
+    /// be less than half a beat in magnitude, otherwise its sign is ambiguous.
+    static func residual(_ measured: Double, previous: Double, msPerBeat: Double) -> Double? {
+        guard msPerBeat.isFinite, msPerBeat >= 2 * limitMs else { return nil }
+        let total = previous + measured
+        let wrapped = total - (total / msPerBeat).rounded() * msPerBeat
+        guard abs(wrapped) < msPerBeat / 2 - 1e-8 else { return nil }
+        return wrapped - previous
     }
 
     private static func key(_ route: String) -> String { "calibration." + route }

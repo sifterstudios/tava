@@ -116,7 +116,7 @@ struct ListenPanel: View {
             if let succeeded = listener.calibrationSucceeded {
                 Text(succeeded
                     ? "Calibrated. Ahead and behind are now measured from where you hear the click."
-                    : "Too uneven to use. Play one clean hit on every click and try again.")
+                    : "Couldn’t measure a steady delay. Try again with one hit per beat at a slower tempo.")
                     .font(.footnote)
                     .foregroundStyle(succeeded ? Color.tavaSecondary : Color.tavaLive)
                     .frame(maxWidth: .infinity, alignment: .leading)

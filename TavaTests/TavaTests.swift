@@ -1052,6 +1052,40 @@ struct MetronomeTests {
         #expect(listener.problem == .calibrationTempo && !listener.isCalibrating)
     }
 
+    @Test func steadyCalibrationWorksAtPracticeTemposAndAcrossARedoWrap() async throws {
+        let click = try OfflineClick()
+        let m = click.metronome
+        defer { m.stop() }
+        let name = "calibration-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let listener = Listener(simulated: true, defaults: defaults)
+        func calibrate(at bpm: Int, delay: Double) async throws {
+            m.setBPM(bpm)
+            let period = 60_000 / Double(bpm)
+            let previous = listener.calibrationMs ?? 0
+            await listener.calibrate(with: m)
+            try #require(listener.isCalibrating)
+            for index in 0..<24 {
+                let residual = delay - previous + (index.isMultiple(of: 2) ? -5 : 5)
+                listener.add(TimingHit(beat: Double(index % 4) + residual / period, msPerBeat: period,
+                                       hostSeconds: 900_000 + (Double(index) * period + residual) / 1000))
+            }
+            #expect(listener.calibrationSucceeded == true)
+            #expect(abs(try #require(listener.calibrationMs) - delay) < 0.001)
+        }
+        for bpm in [60, 73, 90, 107, 120] { try await calibrate(at: bpm, delay: 180) }
+        // A residual of -280 is displayed as +220 on the 500 ms grid.
+        try await calibrate(at: 120, delay: -100)
+        try await calibrate(at: 120, delay: 150)
+        #expect(Calibration.residual(100, previous: 150, msPerBeat: 500) == nil)
+        m.setBPM(121)
+        await listener.calibrate(with: m)
+        #expect(listener.problem == .calibrationTempo)
+        #expect(ListenPanel.explanation(.calibrationTempo).contains("120 BPM"))
+        #expect(!listener.isListening && !listener.isCalibrating)
+    }
+
     @Test func anAccentEditStartsANewPatternWithoutLosingTheTake() async throws {
         let click = try OfflineClick()
         let m = click.metronome

@@ -383,11 +383,10 @@ final class Listener {
     }
 
     private func finishCalibration() {
-        // At exactly half a beat even the sign is ambiguous.
-        if let result, let first = hits.first, abs(result.offsetMs) < first.msPerBeat / 2 - 1e-8,
-            Calibration.validBeats(hits) {
+        if let result, let first = hits.first, Calibration.validBeats(hits),
+            let residual = Calibration.residual(result.offsetMs, previous: correctionMs, msPerBeat: first.msPerBeat) {
             calibrationSucceeded = Calibration.store(
-                offsetMs: result.offsetMs, spreadMs: result.spreadMs, hits: result.hits,
+                offsetMs: residual, spreadMs: result.spreadMs, hits: result.hits,
                 previous: correctionMs, route: route, in: defaults)
         } else {
             calibrationSucceeded = false

@@ -71,6 +71,10 @@ struct SessionView: View {
                             start(exercise)
                             isPickerPresented = false
                         }
+                        // A column on a tablet, not a list as wide as the screen.
+                        .frame(maxWidth: 720)
+                        .frame(maxWidth: .infinity)
+                        .background(Color.tavaGround)
                     } else {
                         sessionBody(session)
                     }

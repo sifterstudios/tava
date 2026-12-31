@@ -45,10 +45,10 @@ struct CheckInPanel: View {
                         .foregroundStyle(Color.tavaSecondary)
                 }
                 Rule()
-                TextField("A line about the day (optional)", text: Binding(
+                TextField("A line about the day", text: Binding(
                     get: { log?.note ?? "" },
                     set: { value in edit { $0.note = value } }
-                ), axis: .vertical)
+                ), prompt: Text("A line about the day (optional)").foregroundStyle(Color.tavaSecondary), axis: .vertical)
                 .lineLimit(1...4)
                 .textFieldStyle(.plain)
                 .focused($isNoteFocused)

@@ -280,7 +280,7 @@ struct EntryEditFields: View {
                 .sectionLabel()
                 .padding(.top, Metric.small)
             LevelPicker(level: entry.edit(\.rating, fallback: nil), title: Rating.title, label: entry.exerciseName + " rating")
-            TextField("Note", text: entry.edit(\.note, fallback: ""), prompt: Text("What worked, what to fix next time"), axis: .vertical)
+            TextField("Note", text: entry.edit(\.note, fallback: ""), prompt: Text("What worked, what to fix next time").foregroundStyle(Color.tavaSecondary), axis: .vertical)
                 .labelsHidden()
                 .textFieldStyle(.plain)
                 .lineLimit(1...4)
@@ -412,7 +412,7 @@ struct LogPracticeFields: View {
         let window = PracticeDay(day: day, now: .now, calendar: .current)
         VStack(alignment: .leading, spacing: Metric.small) {
             if exercises.isEmpty {
-                TextField("Name of the new exercise", text: $newName)
+                TextField("Name", text: $newName, prompt: Text("Name of the new exercise").foregroundStyle(Color.tavaSecondary))
                     .textFieldStyle(.plain)
                     .padding(Metric.small)
                     .background(Color.tavaWell, in: Surface.well)
@@ -509,7 +509,7 @@ struct ConfirmDeleteRow: View {
             .onDisappear { confirming = false }
         } else {
             Button(title, role: .destructive) { confirming = true }
-                .secondaryAction()
+                .buttonStyle(.actionQuiet)
         }
     }
 }

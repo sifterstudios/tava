@@ -62,7 +62,7 @@ enum FactorKind: String, CaseIterable, Sendable {
     var symbol: String {
         switch self {
         case .sleep: "bed.double.fill"
-        case .mood: "face.smiling"
+        case .mood: "heart"
         case .timeOfDay: "clock"
         case .rest: "calendar"
         case .weather: "cloud.sun.fill"

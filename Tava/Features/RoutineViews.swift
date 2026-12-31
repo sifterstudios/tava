@@ -292,7 +292,7 @@ private struct StepRow: View {
     @Bindable var step: RoutineStep
 
     var body: some View {
-        Stepper(value: $step.minutes, in: 1...180) {
+        HStack(spacing: Metric.medium) {
             HStack(spacing: Metric.medium) {
                 if let exercise = step.exercise {
                     SkillSymbol(category: exercise.category)
@@ -306,6 +306,10 @@ private struct StepRow: View {
                     }
                 }
             }
+            Spacer(minLength: Metric.small)
+            ValueStepper(
+                text: Format.duration(TimeInterval(step.minutes * 60)), value: $step.minutes, range: 1...180,
+                label: "Minutes")
         }
         .onChange(of: step.minutes) { context.saveJournal() }
         .accessibilityValue("\(step.minutes) minutes")

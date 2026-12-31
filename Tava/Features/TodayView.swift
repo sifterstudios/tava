@@ -126,7 +126,8 @@ struct TodayView: View {
         let practiced = Stats.practicedDays(samples, calendar: calendar)
         let streak = Stats.currentStreak(practicedDays: practiced, today: now, calendar: calendar)
         let best = Stats.longestStreak(practicedDays: practiced, calendar: calendar)
-        let todayEntries = entries.filter { calendar.isDate($0.startedAt, inSameDayAs: now) }
+        // Oldest first, as the same day reads in the Journal.
+        let todayEntries = Array(entries.filter { calendar.isDate($0.startedAt, inSameDayAs: now) }.reversed())
 
         #if os(macOS)
         // A desk, not a feed: the streak on the left, the session in the middle where it

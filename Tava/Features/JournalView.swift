@@ -123,6 +123,12 @@ struct JournalView: View {
                 }
             }
             .navigationTitle("Journal")
+            #if os(macOS)
+            // The date control shows the day that is open, however it was opened.
+            .onChange(of: selection) {
+                if case .day(let day) = selection { pickedDay = day }
+            }
+            #endif
             .toolbar {
                 ToolbarItem(placement: .tavaTrailing) {
                     // Any day can be opened, also one with nothing logged yet: that is how

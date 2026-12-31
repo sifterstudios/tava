@@ -40,7 +40,7 @@ struct ExercisePicker: View {
             }
             .padding(.horizontal, Metric.large)
             .padding(.top, Metric.medium)
-            TextField("Search, or name a new exercise", text: $search)
+            TextField("Search", text: $search, prompt: Text("Search, or name a new exercise").foregroundStyle(Color.tavaSecondary))
                 .textFieldStyle(.plain)
                 .focused($isFieldFocused)
                 .padding(Metric.small)
@@ -284,7 +284,7 @@ struct ExerciseFields: View {
                 }
             }
             TextField(
-                "Notes", text: $exercise.notes, prompt: Text("Sticking, book and page, things to watch"),
+                "Notes", text: $exercise.notes, prompt: Text("Sticking, book and page, things to watch").foregroundStyle(Color.tavaSecondary),
                 axis: .vertical
             )
             .labelsHidden()
@@ -368,7 +368,7 @@ struct LibraryView: View {
                 // A new exercise is named right here, at the top of the list.
                 Section {
                     VStack(alignment: .leading, spacing: Metric.small) {
-                        TextField("Name of the new exercise", text: $newName)
+                        TextField("Name", text: $newName, prompt: Text("Name of the new exercise").foregroundStyle(Color.tavaSecondary))
                             .textFieldStyle(.plain)
                             .focused($isNewNameFocused)
                             .padding(Metric.small)

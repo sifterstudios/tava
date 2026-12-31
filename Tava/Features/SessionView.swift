@@ -14,6 +14,8 @@ struct SessionView: View {
     @Environment(\.verticalSizeClass) private var verticalClass
     @State private var isLandscapeWide = false
     @State private var isPickerPresented = false
+    /// The entry whose clock was stopped when Next opened the chooser.
+    @State private var pausedToChoose: UUID?
     @State private var summary: SessionSummary?
     @State private var finishedCount = 0
 
@@ -66,7 +68,7 @@ struct SessionView: View {
                         let isFirst = session.sortedEntries.isEmpty
                         ExercisePicker(
                             title: isFirst ? "What are you practising?" : "What's next?",
-                            onCancel: isFirst ? nil : { isPickerPresented = false }
+                            onCancel: isFirst ? nil : { cancelChoosing() }
                         ) { exercise in
                             start(exercise)
                             isPickerPresented = false
@@ -146,7 +148,7 @@ struct SessionView: View {
                 if isFirst || isPickerPresented {
                     ExercisePicker(
                         title: isFirst ? "What are you practising?" : "What's next?",
-                        onCancel: { isFirst ? finishSession() : (isPickerPresented = false) }
+                        onCancel: { isFirst ? finishSession() : cancelChoosing() }
                     ) { exercise in
                         start(exercise)
                         isPickerPresented = false
@@ -274,8 +276,23 @@ struct SessionView: View {
             PracticeStore.advanceRoutine(session, context: context)
             finishedCount += 1
         } else {
+            // The exercise is over when Next is pressed: its clock stops while the next one
+            // is chosen, and starts again only if choosing is cancelled.
+            if entry.isRunning {
+                PracticeStore.pauseCurrent(in: session, context: context)
+                pausedToChoose = entry.id
+            }
             isPickerPresented = true
         }
+    }
+
+    private func cancelChoosing() {
+        isPickerPresented = false
+        if let session, let entry = PracticeStore.currentEntry(of: session), entry.id == pausedToChoose {
+            PracticeStore.resume(entry)
+            context.saveJournal()
+        }
+        pausedToChoose = nil
     }
 
     private func start(_ exercise: Exercise) {

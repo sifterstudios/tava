@@ -169,7 +169,7 @@ struct TrainerPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metric.medium) {
-            Label("Speed up gradually", systemImage: "chart.line.uptrend.xyaxis")
+            Text("Speed up gradually")
                 .sectionLabel()
             if let trainer = metronome.trainer {
                 Text("Going up \(trainer.step) BPM every \(trainer.bars) \(trainer.bars == 1 ? "bar" : "bars") to \(trainer.target).")
@@ -182,8 +182,8 @@ struct TrainerPanel: View {
                 Button("Stay at this tempo") { metronome.holdTempo() }
                     .font(.subheadline.weight(.semibold))
             } else {
-                Stepper(value: $target, in: Metronome.bpmRange, step: 5) {
-                    LabeledContent("Up to", value: "\(target) BPM")
+                FieldRow(label: "Up to") {
+                    ValueStepper(text: "\(target) BPM", value: $target, range: Metronome.bpmRange, step: 5, label: "Up to")
                 }
                 HStack {
                     Picker("Step", selection: $step) {

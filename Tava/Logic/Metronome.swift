@@ -187,7 +187,7 @@ final class Metronome {
             trainerContext = nil
             return
         }
-        entry.bpm = tempo
+        entry.editableBPM = tempo
         context.saveJournal()
     }
 

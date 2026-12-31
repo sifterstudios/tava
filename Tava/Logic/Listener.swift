@@ -61,6 +61,8 @@ final class Listener {
     @ObservationIgnored private var initialSchedule = 0
     @ObservationIgnored private var anchorSchedule = 0
     @ObservationIgnored private var nextNote = 0
+    /// Remains true after the earlier tempo has fallen out of the rolling window.
+    @ObservationIgnored private var mixedTempo = false
     @ObservationIgnored private weak var metronome: Metronome?
     @ObservationIgnored private var report: ((TimingResult, Bool) -> Void)?
     /// Without a written rhythm, what the click counts decides the grid.
@@ -230,7 +232,7 @@ final class Listener {
         #endif
         // Include the last one to three hits since the most recent live reading.
         if !hitCount.isMultiple(of: 4), !isCalibrating {
-            result = Timing.analyse(hits, triplets: takeTriplets ?? countsTriplets, notesPerBeat: pattern?.timingGrid)
+            result = practiceResult()
         }
         if let pattern, !isCalibrating {
             notes = NoteTiming.analyse(hits, pattern: pattern, anchor: anchor, reliable: offsetIsReliable)
@@ -247,12 +249,19 @@ final class Listener {
         }
     }
 
+    private func practiceResult() -> TimingResult? {
+        var reading = Timing.analyse(hits, triplets: takeTriplets ?? countsTriplets, notesPerBeat: pattern?.timingGrid)
+        if mixedTempo { reading?.bpm = 0 }
+        return reading
+    }
+
     private func begin() {
         hits = []
         recent = []
         result = nil
         notes = nil
         anchor = nil
+        mixedTempo = false
         hitCount = 0
         takeTriplets = nil
         missingSince = nil
@@ -317,6 +326,7 @@ final class Listener {
             if wasListening { return }
             hits = []
             anchor = nil
+            mixedTempo = false
             notes = nil
             result = nil
             hitCount = 0
@@ -324,6 +334,7 @@ final class Listener {
         if takeTriplets == nil { takeTriplets = countsTriplets }
         // Meter and accent edits can restart the click without changing its BPM.
         let schedule = metronome?.scheduleCount ?? 0
+        if let anchor, anchor.msPerBeat != hit.msPerBeat { mixedTempo = true }
         if anchor?.msPerBeat != hit.msPerBeat || schedule != anchorSchedule {
             anchorSchedule = schedule
             anchor = hit
@@ -349,7 +360,7 @@ final class Listener {
             return
         }
         if hitCount.isMultiple(of: 4) || result == nil {
-            result = Timing.analyse(hits, triplets: takeTriplets ?? countsTriplets, notesPerBeat: pattern?.timingGrid)
+            result = practiceResult()
         }
         if let pattern, hitCount.isMultiple(of: 8) {
             notes = NoteTiming.analyse(hits, pattern: pattern, anchor: anchor, reliable: offsetIsReliable)

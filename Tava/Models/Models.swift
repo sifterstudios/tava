@@ -157,9 +157,25 @@ final class PracticeEntry {
         set { timingNotes = newValue.flatMap { try? JSONEncoder().encode($0) } }
     }
 
+    /// Use for changes to an existing entry. On older entries the journal tempo
+    /// is the only record of the tempo heard, so save it before the first edit.
+    var editableBPM: Int? {
+        get { bpm }
+        set {
+            if let bpm, newValue != bpm, timingScore != nil, timingBPM == nil { timingBPM = bpm }
+            bpm = newValue
+        }
+    }
+
     var measuredBPM: Int? {
         guard let value = timingBPM ?? bpm, value > 0 else { return nil }
         return value
+    }
+
+    /// Qualify a score only when the displayed journal tempo would mislabel it.
+    var timingContext: String? {
+        guard timingScore != nil, let timingBPM, timingBPM != bpm else { return nil }
+        return timingBPM == 0 ? "Measured at mixed tempos" : "Measured at \(timingBPM) BPM"
     }
 
     /// The take as the coach reads it. Nil when Tava did not listen to this entry.

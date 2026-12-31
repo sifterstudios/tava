@@ -682,8 +682,9 @@ struct PracticeStoreTests {
         entry.timingScore = 90
         entry.noteTiming = reading
         #expect(item.guidance(for: pattern).advice?.bpm == 120)
-        entry.timingBPM = 120
-        entry.bpm = 124
+        #expect(entry.timingBPM == nil)
+        entry.edit(\.editableBPM, fallback: nil).wrappedValue = 124
+        #expect(entry.timingBPM == 120)
         item.name = "Single paradiddle"
         #expect(item.guidance(for: Rudiments.pattern(named: item.name)).timing == reading)
         #expect(item.guidance(for: pattern).advice?.bpm == 120)
@@ -1178,8 +1179,9 @@ struct MetronomeTests {
             // window has a majority of sextuplet gaps.
             let beat = i < 3008 ? Double(i) / 3 : Double(3008 + i) / 6
             listener.add(TimingHit(beat: beat.truncatingRemainder(dividingBy: 2),
-                                   msPerBeat: 500, hostSeconds: beat / 2))
+                                   msPerBeat: i == 0 ? 600 : 500, hostSeconds: beat / 2))
         }
+        #expect(listener.result?.bpm == 0)
         #expect(listener.hitCount == 6016)
         #expect(listener.result?.hits == 6000)
         #expect(listener.result?.grid == 6)
@@ -2183,6 +2185,29 @@ struct SessionSummaryTests {
     let container = AppContainer.inMemory()
     var context: ModelContext { container.mainContext }
     let start = date(20)
+
+    @Test func summariesSeparateTheScoredTempoFromTheTempoReached() throws {
+        let item = Exercise(name: "Flam", category: .rudiments)
+        context.insert(item)
+        let session = PracticeStore.startSession(in: context, now: start)
+        let entry = PracticeStore.startEntry(for: item, in: session, context: context, now: start)
+        entry.bpm = 100
+        entry.timingScore = 88
+        #expect(entry.timingContext == nil && entry.take?.bpm == 100)
+        entry.editableBPM = 120
+        try context.save()
+        let line = try #require(SessionSummary(session: session).lines.first)
+        #expect(line.bpm == 120 && line.timing == 88)
+        #expect(line.timingContext == "Measured at 100 BPM")
+        let samples = [entry.sample(at: start.addingTimeInterval(30))]
+        #expect(Stats.bpmSeries(samples, exerciseID: item.id, calendar: calendar).first?.bpm == 120)
+        #expect(Stats.timingSeries(samples, exerciseID: item.id, calendar: calendar).first?.bpm == 88)
+        let export = try JournalExport(context: context)
+        #expect(export.entries.first?.bpm == 120 && export.entries.first?.timingBPM == 100)
+        entry.timingBPM = 0
+        #expect(SessionSummary(session: session).lines.first?.timingContext == "Measured at mixed tempos")
+        #expect(entry.take == nil)
+    }
 
     @Test func aTempoAboveThePreviousBestCountsAsAGain() throws {
         let paradiddle = Exercise(name: "Paradiddle", category: .rudiments, targetBPM: 160)

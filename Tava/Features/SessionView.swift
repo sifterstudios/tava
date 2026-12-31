@@ -525,7 +525,7 @@ private struct CurrentEntryPanel: View {
                         }
                         Button("No tempo for this", systemImage: "xmark", role: .destructive) {
                             metronome.stop()
-                            entry.bpm = nil
+                            entry.editableBPM = nil
                             context.saveJournal()
                         }
                     } label: {
@@ -545,7 +545,7 @@ private struct CurrentEntryPanel: View {
                 HStack(spacing: Metric.medium) {
                     Button {
                         if let tapped = metronome.tapTempo() {
-                            entry.bpm = tapped
+                            entry.editableBPM = tapped
                             context.saveJournal()
                         }
                     } label: {
@@ -624,7 +624,7 @@ private struct CurrentEntryPanel: View {
 
     private func setBPM(_ value: Int) {
         let clamped = Metronome.clamp(value)
-        entry.bpm = clamped
+        entry.editableBPM = clamped
         metronome.setBPM(clamped)
         context.saveJournal()
     }

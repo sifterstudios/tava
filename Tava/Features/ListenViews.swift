@@ -57,6 +57,12 @@ struct ListenPanel: View {
             } else {
                 if let score = entry.timingScore, let spread = entry.timingSpreadMs {
                     reading(score: score, spread: spread, offset: entry.timingOffsetMs)
+                    if let context = entry.timingContext {
+                        Text(context)
+                            .font(.caption)
+                            .foregroundStyle(Color.tavaSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
                 Button {
                     listener.pattern = Rudiments.pattern(named: entry.exerciseName)
@@ -230,15 +236,22 @@ struct TimingLane: View {
 /// The timing score of an entry in a row of facts about it.
 struct TimingLabel: View {
     let score: Int
+    var context: String?
 
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: "waveform.path")
             Text("\(score)")
+            if let context {
+                Text(context)
+                    .foregroundStyle(Color.tavaSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .foregroundStyle(Color.tavaInk)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Tightness \(score) of 100")
+        .accessibilityValue(context ?? "")
     }
 }
 

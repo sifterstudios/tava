@@ -242,7 +242,7 @@ struct EntryEditFields: View {
     }
 
     private var fields: some View {
-        let tempo = entry.edit(\.bpm, fallback: nil)
+        let tempo = entry.edit(\.editableBPM, fallback: nil)
         return VStack(alignment: .leading, spacing: Metric.small) {
             FieldRow(label: "When") {
                 Text(entry.startedAt.formatted(date: .abbreviated, time: .shortened))
@@ -286,7 +286,7 @@ struct EntryEditFields: View {
                         .multilineTextAlignment(.trailing)
                 }
                 if let hits = entry.timingHits {
-                    Text("Measured over \(hits) hits against the click.")
+                    Text(entry.timingContext.map { "\($0) over \(hits) hits." } ?? "Measured over \(hits) hits against the click.")
                         .font(.footnote)
                         .foregroundStyle(Color.tavaSecondary)
                 }

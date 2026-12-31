@@ -59,7 +59,7 @@ private struct LockScreenView: View {
                 .font(.title2)
                 .foregroundStyle(Color.tavaTeal)
                 .frame(width: 44, height: 44)
-                .background(Color.tavaTeal.opacity(0.2), in: .circle)
+                .background(Color.tavaTeal.opacity(0.15), in: .circle)
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.exerciseName)
                     .font(.headline)
@@ -71,7 +71,7 @@ private struct LockScreenView: View {
             }
             Spacer(minLength: 8)
             ExerciseClock(state: state)
-                .font(.system(.title, design: .rounded).weight(.bold).monospacedDigit())
+                .font(.system(.title, design: .monospaced).weight(.bold).monospacedDigit())
                 .frame(maxWidth: 104, alignment: .trailing)
         }
         .foregroundStyle(.white)

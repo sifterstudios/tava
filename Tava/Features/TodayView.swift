@@ -131,7 +131,7 @@ struct TodayView: View {
         return HStack(alignment: .top, spacing: 16) {
             ScrollView {
                 VStack(spacing: 16) {
-                    positionPanel(week, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
+                    positionPanel(week, samples: samples, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
                     SuggestionsCard(samples: samples, now: now)
                     TodayRoutinesCard()
                 }
@@ -168,7 +168,7 @@ struct TodayView: View {
                 : AnyLayout(VStackLayout(spacing: 16))
             layout {
                 VStack(spacing: 16) {
-                    positionPanel(week, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
+                    positionPanel(week, samples: samples, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
                     // A phone pins the one large target above the tab bar instead.
                     if sizeClass != .compact { startButton }
                     SuggestionsCard(samples: samples, now: now)
@@ -197,7 +197,7 @@ struct TodayView: View {
     /// minutes against the goal. The first thing on the screen, because the point of the
     /// app is to come back tomorrow.
     private func positionPanel(
-        _ week: [DayTotal], today: Date, streak: Int, best: Int, todaySeconds: TimeInterval
+        _ week: [DayTotal], samples: [EntrySample], today: Date, streak: Int, best: Int, todaySeconds: TimeInterval
     ) -> some View {
         let note = streakNote(streak: streak, best: best, practisedToday: todaySeconds > 0)
         let progress = min(todaySeconds / goalSeconds, 1)
@@ -205,11 +205,11 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: Metric.large) {
                 HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
                     Text("\(streak)")
-                        .font(.figure(52))
+                        .font(.figure(64))
                         .contentTransition(.numericText(value: Double(streak)))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("day streak")
-                            .font(.panelTitle)
+                            .font(.headline)
                         Text(note)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -219,19 +219,13 @@ struct TodayView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(streak)-day streak. \(note)")
 
-                let strip = HStack(spacing: 0) {
-                    ForEach(Array(week.enumerated()), id: \.element.id) { index, day in
-                        DayStop(
+                // The week as a pulse plot: one line per day, rising where there was practice.
+                VStack(spacing: 0) {
+                    ForEach(week) { day in
+                        DayPulse(
                             day: day, today: today, goalSeconds: goalSeconds,
-                            place: RoutePlace(index: index, count: week.count))
-                            .frame(width: typeSize.isAccessibilitySize ? largeTileWidth : nil)
+                            values: Stats.dayPulse(samples, day: day.day, calendar: .current))
                     }
-                }
-                if typeSize.isAccessibilitySize {
-                    ScrollView(.horizontal) { strip }
-                        .defaultScrollAnchor(.init(x: CGFloat(week.prefix { $0.day < today }.count) / 6, y: 0))
-                } else {
-                    strip
                 }
 
                 VStack(alignment: .leading, spacing: Metric.small) {
@@ -249,7 +243,7 @@ struct TodayView: View {
                         if progress >= 1 {
                             Label("Goal reached", systemImage: "checkmark")
                                 .font(.subheadline.weight(.bold))
-                                .foregroundStyle(Color.tavaSignal)
+                                .foregroundStyle(Color.tavaInk)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -287,16 +281,13 @@ struct TodayView: View {
         Panel {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Practised today")
-                    .font(.panelTitle)
+                    .sectionLabel()
                     .padding(.bottom, Metric.small)
                 ForEach(Array(todayEntries.enumerated()), id: \.element.id) { index, entry in
                     Button {
                         editing = entry
                     } label: {
-                        EntryRow(
-                            entry: entry, now: now,
-                            place: .init(index: index, count: todayEntries.count),
-                            nextColor: todayEntries.dropFirst(index + 1).first?.category.color)
+                        EntryRow(entry: entry, now: now, place: RowPlace(index: index, count: todayEntries.count))
                     }
                     .buttonStyle(.plain)
                     .disabled(!entry.isFinished)
@@ -307,14 +298,13 @@ struct TodayView: View {
     }
 }
 
-/// One day of the week as a station on the week's line: the weekday above, the time
-/// practised below. A day with practice is filled, a day that reached the goal carries a
-/// tick, and today is the station you are standing at.
-private struct DayStop: View {
+/// One day of the week as a line of the pulse plot: the weekday, the day's practice as a
+/// line that rises where it happened, and the time. Today's line is the heavy one.
+private struct DayPulse: View {
     let day: DayTotal
     let today: Date
     let goalSeconds: Double
-    let place: RoutePlace
+    let values: [Double]
     #if os(macOS)
     @Environment(AppModel.self) private var app
     #endif
@@ -335,9 +325,9 @@ private struct DayStop: View {
     @ViewBuilder
     private var link: some View {
         #if os(macOS)
-        Button { app.shownDay = day.day } label: { stop }
+        Button { app.shownDay = day.day } label: { row }
         #else
-        NavigationLink(value: day.day) { stop }
+        NavigationLink(value: day.day) { row }
         #endif
     }
 
@@ -351,88 +341,53 @@ private struct DayStop: View {
         return percent == 0 ? "\(duration), less than 1% of goal" : "\(duration), \(percent)% of goal"
     }
 
-    private var stop: some View {
-        VStack(spacing: Metric.small) {
+    private var row: some View {
+        HStack(alignment: .bottom, spacing: Metric.medium) {
             Text(day.day.formatted(.dateTime.weekday(.abbreviated)))
-                .font(.caption2.weight(isToday ? .heavy : .medium))
+                .font(.system(.caption, design: .monospaced).weight(isToday ? .bold : .regular))
+                .textCase(.uppercase)
                 .foregroundStyle(isToday ? Color.tavaInk : Color.secondary)
-            ZStack {
-                // The line is travelled up to today and ruled after it.
-                HStack(spacing: 0) {
-                    Rectangle().fill(isFuture ? Color.tavaRule : Color.tavaSignal)
-                        .opacity(place == .first || place == .only ? 0 : 1)
-                    Rectangle().fill(isFuture || isToday ? Color.tavaRule : Color.tavaSignal)
-                        .opacity(place == .last || place == .only ? 0 : 1)
-                }
-                .frame(height: Metric.line)
-                station
+                .frame(width: 36, alignment: .leading)
+            PulseLine(values: isFuture ? [] : values)
+                .stroke(
+                    isFuture ? Color.tavaRule : Color.tavaInk.opacity(isToday ? 1 : 0.6),
+                    style: StrokeStyle(lineWidth: isToday ? Metric.liveLine : Metric.line, lineJoin: .round))
+                .frame(height: 22)
+            HStack(spacing: Metric.tight) {
+                Text(day.seconds > 0 ? Format.duration(day.seconds) : "–")
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(isToday ? Color.tavaInk : Color.secondary)
+                // A day that reached the goal is ticked.
+                Image(systemName: "checkmark")
+                    .font(.caption2.weight(.bold))
+                    .opacity(share >= 1 ? 1 : 0)
             }
-            .frame(height: 30)
-            Text(day.seconds > 0 ? Format.duration(day.seconds) : "–")
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            .frame(width: 76, alignment: .trailing)
         }
-        .frame(maxWidth: .infinity)
+        .frame(minHeight: Platform.height(30, mac: 26))
         .contentShape(.rect)
-    }
-
-    @ViewBuilder
-    private var station: some View {
-        if isToday {
-            ZStack {
-                Circle().fill(Color.tavaInk)
-                Circle().strokeBorder(Color.tavaSignal, lineWidth: Metric.line)
-                if share >= 1 {
-                    Image(systemName: "checkmark")
-                        .font(.caption2.weight(.heavy))
-                        .foregroundStyle(Color.tavaOnInk)
-                }
-            }
-            .frame(width: 30, height: 30)
-        } else if day.seconds > 0 {
-            ZStack {
-                Circle().fill(Color.tavaSignal)
-                if share >= 1 {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 9, weight: .heavy))
-                        .foregroundStyle(Color.tavaOnInk)
-                }
-            }
-            // A short day is a small station; a day at the goal is a full one.
-            .frame(width: share >= 1 ? 22 : 14, height: share >= 1 ? 22 : 14)
-        } else {
-            Station(state: .ahead, color: .tavaRule)
-        }
     }
 }
 
-/// One line of practice history: a station on its skill area's line, with what, how long,
-/// and the tempo, timing and rating if given.
+/// One line of practice history: the skill code, what was played, how long, and the tempo,
+/// timing and rating if given.
 struct EntryRow: View {
     let entry: PracticeEntry
     let now: Date
     var showsChevron = true
-    var place: RoutePlace = .only
-    /// The colour of the next entry's line, so the route changes colour between them.
-    var nextColor: Color?
+    var place: RowPlace = .only
 
     var body: some View {
-        RouteStop(
-            place: place, state: entry.isFinished ? .passed : .current,
-            color: entry.category.color, nextColor: nextColor
-        ) {
+        LogRow(place: place, color: entry.category.color, isLive: !entry.isFinished) {
             HStack(spacing: Metric.medium) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.exerciseName)
-                        .font(.body.weight(.semibold))
+                        .font(.body.weight(.medium))
                         .lineLimit(1)
                     HStack(spacing: Metric.small) {
                         Text(entry.isFinished ? Format.duration(entry.elapsed(at: now)) : "In progress")
                         if let bpm = entry.bpm {
                             Text("\(bpm) BPM")
-                                .foregroundStyle(Color.tavaTempo)
                         }
                         if let timing = entry.timingScore {
                             TimingLabel(score: timing)
@@ -446,7 +401,7 @@ struct EntryRow: View {
                             .accessibilityLabel("Rated \(rating) of 5")
                         }
                     }
-                    .font(.caption.weight(.medium))
+                    .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)

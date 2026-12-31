@@ -114,7 +114,7 @@ struct InsightsView: View {
                     .font(.headline)
                 Chart(totals) { day in
                     BarMark(x: .value("Day", day.day, unit: unit), y: .value("Hours", day.seconds / 3600))
-                        .foregroundStyle(Color.tavaSignal)
+                        .foregroundStyle(Color.tavaInk)
                         .clipShape(.rect(cornerRadius: 1))
                 }
                 .chartYAxis {

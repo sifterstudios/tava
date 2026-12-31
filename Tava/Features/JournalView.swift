@@ -161,8 +161,7 @@ struct JournalView: View {
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Text(day.day.formatted(.dateTime.day()))
-                    .font(.title3.weight(.bold))
-                    .fontDesign(.rounded)
+                    .font(.system(.title3, design: .monospaced))
             }
             .frame(width: 40)
             VStack(alignment: .leading, spacing: 4) {
@@ -217,7 +216,8 @@ struct DayDetailView: View {
         PanelList {
             Section {
                 CheckInCard(day: day)
-                    .listRowInsets(EdgeInsets())
+                    .listRowInsets(EdgeInsets(top: 0, leading: Metric.large, bottom: 0, trailing: Metric.large))
+                    .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
             }
             Section {
@@ -225,14 +225,11 @@ struct DayDetailView: View {
                     Button {
                         editing = entry
                     } label: {
-                        EntryRow(
-                            entry: entry, now: now,
-                            place: RoutePlace(index: index, count: entries.count),
-                            nextColor: entries.dropFirst(index + 1).first?.category.color)
+                        EntryRow(entry: entry, now: now, place: RowPlace(index: index, count: entries.count))
                     }
                     .buttonStyle(.plain)
                     .disabled(!entry.isFinished)
-                    // The day's entries are one route: rows touch so the line joins up.
+                    // The row draws its own rule, in line with its text.
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 0, leading: Metric.large, bottom: 0, trailing: Metric.large))
                     .swipeActions {

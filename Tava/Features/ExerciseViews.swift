@@ -529,7 +529,7 @@ struct ExerciseDetailView: View {
                                 Spacer()
                                 if let bpm = entry.bpm {
                                     Text("\(bpm) BPM")
-                                        .foregroundStyle(Color.tavaTempo)
+                                        .foregroundStyle(Color.tavaInk)
                                 }
                                 Text(Format.duration(entry.elapsed(at: now)))
                                     .foregroundStyle(.secondary)
@@ -611,15 +611,13 @@ struct StatTile: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text(value)
-                .font(.title3.weight(.bold))
-                .fontDesign(.rounded)
-                .monospacedDigit()
+                .font(.system(.title3, design: .monospaced))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.tavaPanel, in: Surface.well)
+        .background(Color.tavaGround, in: Surface.well)
         .accessibilityElement(children: .combine)
     }
 }
@@ -644,12 +642,12 @@ struct BPMChart: View {
             ForEach(series) { point in
                 LineMark(x: .value("Day", point.day, unit: .day), y: .value("BPM", point.bpm))
                     .interpolationMethod(.monotone)
-                    .foregroundStyle(Color.tavaTempo)
+                    .foregroundStyle(Color.tavaInk)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 if series.count <= 40 {
                     PointMark(x: .value("Day", point.day, unit: .day), y: .value("BPM", point.bpm))
                         .symbolSize(28)
-                        .foregroundStyle(Color.tavaTempo)
+                        .foregroundStyle(Color.tavaInk)
                 }
             }
             if let target {

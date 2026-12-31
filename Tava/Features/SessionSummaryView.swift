@@ -58,12 +58,8 @@ struct SessionSummaryView: View {
             EditorForm(height: summary.lines.count > 5 ? 540 : nil) {
                 Section {
                     VStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 44))
-                            .foregroundStyle(Color.tavaSignal)
                         Text(Format.duration(summary.seconds))
-                            .font(.system(size: 44, weight: .bold, design: .default))
-                            .monospacedDigit()
+                            .font(.figure(56))
                         Text(headline(summary))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -89,7 +85,7 @@ struct SessionSummaryView: View {
                                     Text(Format.duration(line.seconds))
                                     if let bpm = line.bpm {
                                         Text("\(bpm) BPM")
-                                            .foregroundStyle(Color.tavaTempo)
+                                            .foregroundStyle(Color.tavaInk)
                                     }
                                     if let timing = line.timing {
                                         TimingLabel(score: timing)

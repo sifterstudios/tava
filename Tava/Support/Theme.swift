@@ -41,8 +41,9 @@ struct ReadableWidth: ViewModifier {
             // A list in a Mac sheet has no height of its own and collapses to nothing.
             .frame(minWidth: 320, minHeight: 380)
             #else
-            // Sheets inside a cover do not inherit the style set at the root.
-            .listStyle(.insetGrouped)
+            // Rows on the ground with a rule between them. Sheets inside a cover do not
+            // inherit the style set at the root.
+            .listStyle(.plain)
             #endif
             .frame(maxWidth: width)
             .frame(maxWidth: .infinity)
@@ -50,15 +51,16 @@ struct ReadableWidth: ViewModifier {
     }
 }
 
-/// A list whose groups are panels: rounded and in the panel tone under a finger, plain
-/// rows on the ground in a Mac pane, where the selection fills the row instead.
+/// A list drawn on the ground itself: no grouped boxes, only the rules between rows.
 struct PanelList<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
         List {
             #if os(iOS)
-            content.listRowBackground(Color.tavaPanel)
+            content
+                .listRowBackground(Color.tavaGround)
+                .listRowSeparatorTint(Color.tavaRule)
             #else
             content
             #endif
@@ -118,7 +120,7 @@ extension View {
     func hoverRow(isSelected: Bool = false) -> some View {
         #if os(macOS)
         modifier(RowHover(inList: true, isSelected: isSelected))
-            .listRowBackground(isSelected ? Color.tavaSignal.opacity(0.18) : Color.clear)
+            .listRowBackground(isSelected ? Color.tavaInk.opacity(0.18) : Color.clear)
         #else
         self
         #endif
@@ -134,11 +136,13 @@ extension View {
 
     func readableWidth(_ width: CGFloat = 720) -> some View { modifier(ReadableWidth(width: width)) }
 
-    /// A row's symbol as a station: a disc ringed in its line's colour.
-    func iconTile(_ color: Color, size: CGFloat = 34) -> some View {
+    /// A row's symbol over the code of its skill area: the symbol says what it is, the
+    /// block of colour lets the eye find it again.
+    func iconTile(_ color: Color, size: CGFloat = 28) -> some View {
         foregroundStyle(Color.tavaInk)
-            .frame(width: size, height: size)
-            .background { Circle().strokeBorder(color, lineWidth: Metric.line - 1) }
+            .frame(width: size, height: size - 6)
+            .padding(.bottom, 6)
+            .overlay(alignment: .bottom) { CodeBlock(color: color) }
     }
 }
 
@@ -231,8 +235,7 @@ struct BPMStepper: View {
             stepButton("minus", by: -1)
             VStack(spacing: 0) {
                 Text("\(bpm)")
-                    .font(.figure(56))
-                    .foregroundStyle(Color.tavaTempo)
+                    .font(.figure(64))
                     .contentTransition(.numericText(value: Double(bpm)))
                     .animation(.snappy, value: bpm)
                 Text("BPM")

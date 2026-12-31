@@ -124,7 +124,7 @@ struct TimingLane: View {
                 Rectangle().fill(Color.tavaWell)
                 // The band a tight player stays inside.
                 Rectangle()
-                    .fill(Color.tavaSignal.opacity(0.14))
+                    .fill(Color.tavaInk.opacity(0.14))
                     .frame(width: width * 10 / range)
                 Rectangle()
                     .fill(Color.tavaInk.opacity(0.5))
@@ -133,7 +133,7 @@ struct TimingLane: View {
                     let clamped = min(range, max(-range, deviation))
                     let age = Double(deviations.count - 1 - index)
                     Rectangle()
-                        .fill(abs(deviation) <= 10 ? Color.tavaSignal : Color.tavaAlert)
+                        .fill(abs(deviation) <= 10 ? Color.tavaInk : Color.tavaLive)
                         .frame(width: 4, height: geometry.size.height * 0.6)
                         .opacity(max(0.12, 1 - age / 24))
                         .position(x: middle + clamped / range * (middle - 2), y: geometry.size.height / 2)
@@ -164,7 +164,7 @@ struct TimingLabel: View {
             Image(systemName: "waveform.path")
             Text("\(score)")
         }
-        .foregroundStyle(Color.tavaSignal)
+        .foregroundStyle(Color.tavaInk)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Tightness \(score) of 100")
     }
@@ -183,12 +183,12 @@ struct TimingChart: View {
         Chart(series) { point in
             LineMark(x: .value("Day", point.day, unit: .day), y: .value("Tightness", point.bpm))
                 .interpolationMethod(.monotone)
-                .foregroundStyle(Color.tavaSignal)
+                .foregroundStyle(Color.tavaInk)
                 .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
             if series.count <= 40 {
                 PointMark(x: .value("Day", point.day, unit: .day), y: .value("Tightness", point.bpm))
                     .symbolSize(28)
-                    .foregroundStyle(Color.tavaSignal)
+                    .foregroundStyle(Color.tavaInk)
             }
         }
         .chartYScale(domain: 0...100)

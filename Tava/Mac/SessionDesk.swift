@@ -22,8 +22,9 @@ struct SessionDesk: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.tavaPanel, in: Surface.panel)
-        .clipShape(Surface.panel)
+        // The desk is the middle of three columns, ruled off from its neighbours.
+        .overlay(alignment: .leading) { Rectangle().fill(Color.tavaRule).frame(width: Metric.hair) }
+        .overlay(alignment: .trailing) { Rectangle().fill(Color.tavaRule).frame(width: Metric.hair) }
         .sheet(item: $summary) { summary in
             SessionSummaryView(summary: summary)
         }

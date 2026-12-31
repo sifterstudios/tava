@@ -7,26 +7,26 @@ related_targets: []
 
 # Tava app: all screens (iPhone, iPad, Mac)
 
-Scope: every route of the native app: Today, the running session, Journal, Library, Insights, Metronome, Settings, Welcome, and their sheets. Mode: Operate.
+Scope: every route of the native app: Today, the running session, Journal, Library, Insights, Metronome, Settings, Welcome, their sheets, the widget and the Live Activity. Mode: Operate.
 
 Audience and job: serious drummers, at the kit (glance, one large target) and away from it (review, dense). Equal weight on iPhone, iPad and Mac.
 
 Must stay: all behaviour and data, Apple's own navigation and controls, the radar wheel (no grades), Dynamic Type, VoiceOver, Reduce Motion, both appearances.
 
-Unresolved: app icon and mood faces are to be redrawn in the style; whether the owner wants a choice of ground colour later.
+Decision history: the owner rejected Show bill, Method book and Apple standard, then picked from a second hand. "Line map" was recorded first by mistake and built for two commits; the owner corrected the pick to "Pulse" on 31 December 2026.
 
 ## Direction contract
 
-THESIS: Practice is a journey along lines. A skill area is a line with its own colour, an exercise is a station, a routine or a session is a route you ride. Refuses the category default of grey cards with one accent and a ring.
+THESIS: The app is its data. A drummer's practice is drawn as thin lines on a matte ground, the way a record sleeve can be nothing but a plot. Refuses the category default of rounded cards, tinted icon tiles and one accent colour.
 
-OWN-WORLD: "Line map", from metro diagrams. Ground: midnight enamel (dark) or porcelain tile (light), ink is the opposite. One bright line colour per skill area, used for lines, station rings and chart series, never for body text. Amber is tempo and the click only. The main action is an ink-inverse pill. Type is SF Rounded throughout, heavy for titles and numbers, tabular digits. Shapes: capsules for actions, circles for stations, 4 pt strokes that turn only at 90 or 45 degrees, panels with one continuous radius. No shadows.
+OWN-WORLD: "Pulse", from Factory Records catalogue sleeves. Ground: matte black (dark) or uncoated paper (light). Ink is the opposite and does everything: text, data lines, the main action. No cards, fills or shadows: hairline rules are the only containers. Figures are light monospaced San Francisco; section headings are small monospaced capitals. Corners are 4 pt at most. Colour appears only as the code of a skill area (a small block, a strip, a chart series), plus live red-orange for a switch that is on and green for a new best.
 
-STORY: The drummer sees where they are on today's line, what the next stop is and which lines they have neglected, starts with one tap, and afterwards reads the network: which lines carried the hours and whether they are getting faster and tighter.
+STORY: The drummer sees the week as a pulse plot and today's line growing, starts with one tap, plays against a clock and a tempo set in large light figures, and afterwards reads plain ruled logs and charts of what the hours did.
 
-FIRST VIEWPORT (Today, iPhone): title and date; the streak number with the week as a seven-station line, today's station enlarged and ringed; minutes against the goal; then the next route (suggestions or a routine) as a vertical line of stations with name, minutes and tempo; the ink-inverse pill "Start practice" pinned above the tab bar.
+FIRST VIEWPORT (Today, iPhone): title and date; the streak as one large light figure; the week as a pulse plot, one line per day rising where practice happened, weekday on the left and time on the right, today's line heavier; minutes against the goal on a thin track; then "Practise next" as ruled rows with a skill code each; the solid ink button "Start practice" pinned above the tab bar.
 
-FORM: fused catalog challenger "midnight transit diagram" (chosen by the owner in the second hand, 31 December 2026, after rejecting Show bill, Method book and Apple standard). The world lends type, palette, density and the route line; navigation and controls are the platform's. seed:849fb9613bcdbfae
+FORM: fused catalog challenger "Factory Records catalogue sleeve" (owner's choice). The world lends type, palette, density and the pulse plot; navigation and controls are the platform's. seed:849fb9613bcdbfae
 
-SIGNATURE: the route line. Horizontal for the week and for session progress, vertical for a routine, a day's entries and suggestions. The current station is a porcelain disc with the line's colour as a ring; passed stations are filled; coming ones are hollow. Motion: the train moves, once: when an exercise ends, the ring travels along the line to the next station (crossfade under Reduce Motion).
+SIGNATURE: the pulse plot. Stacked lines, one per day, flat where nothing happened. The same hand draws the timing lane in a session (each hit a tick against the click) and the charts. Motion: today's line grows as the session runs; nothing else moves for decoration.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

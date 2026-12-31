@@ -42,6 +42,35 @@ struct BPMPoint: Identifiable, Equatable, Sendable {
 }
 
 enum Stats {
+    /// One day's practice as amplitudes along the day, for a pulse line: each bucket is
+    /// the share of that stretch of the day spent practising, from `fromHour` to midnight.
+    static func dayPulse(
+        _ samples: [EntrySample], day: Date, calendar: Calendar, buckets: Int = 54, fromHour: Int = 6
+    ) -> [Double] {
+        var values = [Double](repeating: 0, count: buckets)
+        let start = calendar.startOfDay(for: day)
+        guard let end = calendar.date(byAdding: .day, value: 1, to: start),
+            let from = calendar.date(byAdding: .hour, value: fromHour, to: start)
+        else { return values }
+        let width = end.timeIntervalSince(from) / Double(buckets)
+        guard width > 0 else { return values }
+        for sample in samples where sample.start >= start && sample.start < end && sample.seconds > 0 {
+            // Practice before the first hour shown is drawn at the left edge.
+            var cursor = max(0, sample.start.timeIntervalSince(from))
+            var left = sample.seconds
+            while left > 0 {
+                let index = Int(cursor / width)
+                guard index < buckets else { break }
+                let room = Double(index + 1) * width - cursor
+                let used = min(left, room)
+                values[index] = min(1, values[index] + used / width)
+                cursor += used
+                left -= used
+            }
+        }
+        return values
+    }
+
     static func secondsByDay(_ entries: [EntrySample], calendar: Calendar) -> [Date: TimeInterval] {
         var totals: [Date: TimeInterval] = [:]
         for entry in entries {

@@ -15,7 +15,7 @@ struct TodayRoutinesCard: View {
             Panel {
                 VStack(alignment: .leading, spacing: Metric.medium) {
                     Text("Routines")
-                        .font(.panelTitle)
+                        .sectionLabel()
                     ForEach(startable) { routine in
                         Button {
                             app.practise(routine, context: context)
@@ -27,9 +27,11 @@ struct TodayRoutinesCard: View {
                                     Image(systemName: "play.fill")
                                         .font(.caption)
                                 }
-                                // The routine as a route: a station per exercise, on its line.
-                                RouteStrip(stops: routine.sortedSteps.enumerated().map { index, step in
-                                    .init(id: index, state: .passed, color: step.exercise?.category.color ?? .tavaRule)
+                                // The routine in code: a block per exercise, as wide as its minutes.
+                                CodeStrip(parts: routine.sortedSteps.enumerated().map { index, step in
+                                    .init(
+                                        id: index, color: step.exercise?.category.color ?? .tavaRule,
+                                        weight: Double(step.minutes))
                                 })
                             }
                             .contentShape(.rect)
@@ -59,7 +61,7 @@ struct RoutineSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(routine.name.isEmpty ? "Untitled routine" : routine.name)
-                .font(.body.weight(.semibold))
+                .font(.body.weight(.medium))
                 .lineLimit(1)
             let count = routine.sortedSteps.count
             Text("\(count) \(count == 1 ? "exercise" : "exercises"), \(Format.duration(TimeInterval(routine.totalMinutes * 60)))")
@@ -96,14 +98,14 @@ struct LibraryRoutinesSection: View {
             if let draft {
                 PaneLink(value: draft) {
                     Label("New routine", systemImage: "plus")
-                        .foregroundStyle(Color.tavaSignal)
+                        .foregroundStyle(Color.tavaInk)
                 }
             } else {
                 NavigationLink {
                     RoutineEditorView()
                 } label: {
                     Label("New routine", systemImage: "plus")
-                        .foregroundStyle(Color.tavaSignal)
+                        .foregroundStyle(Color.tavaInk)
                 }
             }
             #if os(macOS)
@@ -286,8 +288,7 @@ private struct StepRow: View {
         Stepper(value: $step.minutes, in: 1...180) {
             HStack(spacing: 12) {
                 if let exercise = step.exercise {
-                    Station(state: .passed, color: exercise.category.color)
-                        .frame(width: 28)
+                    CodeBlock(color: exercise.category.color)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(exercise.name)
                             .lineLimit(1)

@@ -30,7 +30,7 @@ struct CheckInCard: View {
         Panel {
             VStack(alignment: .leading, spacing: 14) {
                 Text(isToday ? "How is today?" : "How was the day?")
-                    .font(.panelTitle)
+                    .sectionLabel()
                 moodRow
                 Divider()
                 weatherRow
@@ -70,20 +70,16 @@ struct CheckInCard: View {
                     edit { $0.mood = isSelected ? nil : value }
                 } label: {
                     VStack(spacing: Metric.small) {
-                        // Five stations from rough to great, on one line.
-                        ZStack {
-                            HStack(spacing: 0) {
-                                Rectangle().fill(Color.tavaRule).opacity(value == Mood.range.lowerBound ? 0 : 1)
-                                Rectangle().fill(Color.tavaRule).opacity(value == Mood.range.upperBound ? 0 : 1)
-                            }
-                            .frame(height: Metric.line)
-                            Station(state: isSelected ? .current : .ahead, color: isSelected ? .tavaSignal : .tavaRule)
-                        }
-                        .frame(height: Metric.currentStation)
+                        // Five steps from rough to great, filled up to the one chosen.
+                        Rectangle()
+                            .fill((log?.mood ?? 0) >= value ? Color.tavaInk : Color.tavaRule)
+                            .frame(height: isSelected ? 10 : 6)
+                            .frame(height: 10, alignment: .bottom)
                         Text(Mood.title(value))
-                            .font(.caption.weight(isSelected ? .heavy : .medium))
+                            .font(.system(.caption2, design: .monospaced).weight(isSelected ? .bold : .regular))
                             .foregroundStyle(isSelected ? Color.tavaInk : Color.secondary)
                     }
+                    .padding(.horizontal, 1.5)
                     .frame(maxWidth: .infinity, minHeight: Platform.height(56, mac: 48))
                     .contentShape(.rect)
                 }

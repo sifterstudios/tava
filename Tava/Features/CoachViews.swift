@@ -21,8 +21,8 @@ struct SuggestionsCard: View {
         if !suggestions.isEmpty {
             Panel {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Next stops")
-                        .font(.panelTitle)
+                    Text("Practise next")
+                        .sectionLabel()
                         .padding(.bottom, Metric.small)
                     ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, suggestion in
                         Button {
@@ -30,7 +30,7 @@ struct SuggestionsCard: View {
                                 app.practise(exercise, context: context)
                             }
                         } label: {
-                            row(suggestion, place: RoutePlace(index: index, count: suggestions.count))
+                            row(suggestion, place: RowPlace(index: index, count: suggestions.count))
                         }
                         .buttonStyle(.plain)
                         .hoverCardRow()
@@ -41,13 +41,12 @@ struct SuggestionsCard: View {
         }
     }
 
-    /// A stop still ahead, on its skill area's line.
-    private func row(_ suggestion: Suggestion, place: RoutePlace) -> some View {
-        RouteStop(place: place, state: .ahead, color: suggestion.category.color) {
+        private func row(_ suggestion: Suggestion, place: RowPlace) -> some View {
+        LogRow(place: place, color: suggestion.category.color) {
             HStack(spacing: Metric.medium) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(suggestion.name)
-                        .font(.body.weight(.semibold))
+                        .font(.body.weight(.medium))
                         .lineLimit(1)
                     Text(suggestion.reason)
                         .font(.caption.weight(.medium))
@@ -154,12 +153,12 @@ struct SkillWheelChart: View {
                 // A spoke at zero still shows as a small shape instead of a line.
                 let reach = areas.map { radius * max($0.level, 0.04) }
                 polygon(center, reach)
-                    .fill(Color.tavaSignal.opacity(0.30))
+                    .fill(Color.tavaInk.opacity(0.30))
                 polygon(center, reach)
-                    .stroke(Color.tavaSignal, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                    .stroke(Color.tavaInk, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 ForEach(areas.indices, id: \.self) { index in
                     Circle()
-                        .fill(Color.tavaSignal)
+                        .fill(Color.tavaInk)
                         .frame(width: 8, height: 8)
                         .position(point(center, reach[index], index))
                 }
@@ -253,7 +252,7 @@ struct FactorsCard: View {
                         .font(.caption)
                         LineMeter(
                             value: group.form / 100,
-                            color: group.form == effect.groups.first?.form && effect.isClear ? .tavaSignal : .tavaRule)
+                            color: group.form == effect.groups.first?.form && effect.isClear ? .tavaInk : .tavaRule)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(group.label): form \(Int(group.form.rounded())), \(group.days) days")

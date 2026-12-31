@@ -149,7 +149,7 @@ extension View {
                 Divider()
                 SessionAccessory(session: session)
                     .frame(maxWidth: .infinity, minHeight: 36)
-                    .background(Color.tavaPanel)
+                    .background(Color.tavaGround)
             }
         }
         #endif

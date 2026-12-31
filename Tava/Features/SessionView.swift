@@ -169,7 +169,7 @@ struct SessionView: View {
                         VStack(spacing: 14) {
                             Image(systemName: "music.note.list")
                                 .font(.largeTitle)
-                                .foregroundStyle(Color.tavaSignal)
+                                .foregroundStyle(Color.tavaInk)
                             Text(prompt(for: session, hasFinished: !finished.isEmpty))
                                 .font(.title3.weight(.semibold))
                             Button {
@@ -190,14 +190,13 @@ struct SessionView: View {
                     Panel {
                         VStack(alignment: .leading, spacing: 0) {
                             Text("Done this session")
-                                .font(.panelTitle)
+                                .sectionLabel()
                                 .padding(.bottom, Metric.small)
                             let done = Array(finished)
                             ForEach(Array(done.enumerated()), id: \.element.id) { index, entry in
                                 EntryRow(
                                     entry: entry, now: .now, showsChevron: false,
-                                    place: RoutePlace(index: index, count: done.count),
-                                    nextColor: done.dropFirst(index + 1).first?.category.color)
+                                    place: RowPlace(index: index, count: done.count))
                             }
                         }
                     }
@@ -210,35 +209,31 @@ struct SessionView: View {
         .background(Color.tavaGround)
     }
 
-    /// The session as a line: a station per step of a routine, or per exercise played so
-    /// far, with the ring on the one being played. The ring moves on when the exercise does.
+    /// The session in code: a block per step of a routine, or per exercise played so far.
+    /// What is still ahead in a routine is an outline.
     @ViewBuilder
     private func route(of session: PracticeSession, current: PracticeEntry?) -> some View {
-        let stops: [RouteStrip.Stop] = {
+        let parts: [CodeStrip.Part] = {
             if current?.plannedSeconds != nil, let ids = session.orderedStepIDs,
                 ids.indices.contains(session.routinePosition)
             {
                 let position = session.routinePosition
                 return ids.indices.map { index in
-                    .init(
-                        id: index, state: index < position ? .passed : index == position ? .current : .ahead,
-                        color: index <= position ? .tavaSignal : .tavaRule)
+                    .init(id: index, color: .tavaInk, isAhead: index > position)
                 }
             }
-            // Free practice has no plan, so the line is what has been played, newest last.
-            let played = session.sortedEntries.filter(\.isFinished).suffix(6)
-            var stops = played.enumerated().map { index, entry in
-                RouteStrip.Stop(id: index, state: .passed, color: entry.category.color)
+            // Free practice has no plan, so the strip is what has been played, newest last.
+            var parts = session.sortedEntries.filter(\.isFinished).suffix(11).enumerated().map { index, entry in
+                CodeStrip.Part(id: index, color: entry.category.color, weight: max(entry.accumulated, 30))
             }
             if let current {
-                stops.append(.init(id: stops.count, state: .current, color: current.category.color))
+                parts.append(.init(id: parts.count, color: current.category.color, weight: 120, isAhead: true))
             }
-            return stops
+            return parts
         }()
-        if stops.count > 1 {
-            RouteStrip(stops: stops)
-                .padding(.horizontal, Metric.small)
-                .animation(.snappy, value: stops.count)
+        if parts.count > 1 {
+            CodeStrip(parts: parts)
+                .animation(.snappy, value: parts.count)
                 .animation(.snappy, value: session.routinePosition)
         }
     }
@@ -305,15 +300,14 @@ private struct CurrentEntryCard: View {
         VStack(spacing: 16) {
             Panel {
                 VStack(alignment: .leading, spacing: Metric.medium) {
-                    // The station you are at: its line, its name, and the clock.
+                    // What is being played: its skill code, its name, and the clock.
                     HStack(spacing: Metric.small) {
-                        Station(state: .current, color: entry.category.color)
+                        CodeBlock(color: entry.category.color)
                         Label(entry.category.title, systemImage: entry.category.symbol)
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.secondary)
+                            .sectionLabel()
                     }
                     Text(entry.exerciseName)
-                        .font(.title.weight(.heavy))
+                        .font(.title.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                     // The sticking, or whatever else the drummer wrote down to have at the kit.
                     if let notes = entry.exercise?.notes, !notes.isEmpty {
@@ -324,7 +318,7 @@ private struct CurrentEntryCard: View {
                     }
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
                         Text(Format.clock(entry.elapsed(at: timeline.date)))
-                            .font(.figure(76))
+                            .font(.figure(84))
                             .minimumScaleFactor(0.6)
                             .lineLimit(1)
                             .opacity(entry.isRunning ? 1 : 0.45)
@@ -384,7 +378,7 @@ private struct CurrentEntryCard: View {
             Panel {
                 VStack(alignment: .leading, spacing: Metric.tight) {
                     Text("How is it going?")
-                        .font(.panelTitle)
+                        .sectionLabel()
                     RatingPicker(rating: $entry.rating)
                 }
             }
@@ -398,7 +392,7 @@ private struct CurrentEntryCard: View {
             VStack(spacing: 14) {
                 HStack {
                     Text("Tempo")
-                        .font(.panelTitle)
+                        .sectionLabel()
                     Spacer()
                     if let target = entry.exercise?.targetBPM {
                         Label("Target \(target)", systemImage: bpm >= target ? "checkmark" : "flag")
@@ -453,7 +447,7 @@ private struct CurrentEntryCard: View {
                         )
                         .frame(maxWidth: .infinity, minHeight: Platform.height(32))
                     }
-                    .buttonStyle(.action(fill: .tavaTempoFill))
+                    .buttonStyle(.action)
                 }
                 .font(.subheadline.weight(.semibold))
                 trainerRow(bpm: bpm)
@@ -478,7 +472,7 @@ private struct CurrentEntryCard: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.tavaTempo)
+            .foregroundStyle(Color.tavaInk)
         }
     }
 
@@ -488,7 +482,7 @@ private struct CurrentEntryCard: View {
         if let trainer = metronome.trainer {
             HStack {
                 Label("Speeding up to \(trainer.target) (+\(trainer.step) BPM)", systemImage: "chart.line.uptrend.xyaxis")
-                    .foregroundStyle(Color.tavaTempo)
+                    .foregroundStyle(Color.tavaInk)
                 Spacer()
                 Button("Stay here") { metronome.holdTempo() }
             }
@@ -504,7 +498,7 @@ private struct CurrentEntryCard: View {
                     .frame(maxWidth: .infinity, minHeight: 28)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.tavaTempo)
+            .foregroundStyle(Color.tavaInk)
         }
     }
 

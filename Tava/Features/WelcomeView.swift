@@ -90,16 +90,21 @@ struct WelcomeView: View {
     private var intro: some View {
         VStack(alignment: .leading, spacing: 28) {
             VStack(alignment: .leading, spacing: 8) {
-                // The mark: a short stretch of line with the station you are at.
-                RouteStrip(stops: [
-                    .init(id: 0, state: .passed, color: .tavaSignal),
-                    .init(id: 1, state: .current, color: .tavaSignal),
-                    .init(id: 2, state: .ahead, color: .tavaRule),
-                ])
+                // The mark: a few lines of a pulse plot.
+                VStack(spacing: 0) {
+                    ForEach(Array(Self.mark.enumerated()), id: \.offset) { index, values in
+                        PulseLine(values: values)
+                            .stroke(
+                                Color.tavaInk.opacity(0.4 + 0.15 * Double(index)),
+                                style: StrokeStyle(lineWidth: index == Self.mark.count - 1 ? Metric.liveLine : Metric.line, lineJoin: .round))
+                            .frame(height: 12)
+                    }
+                }
                 .frame(width: 132)
-                .padding(.bottom, Metric.small)
+                .padding(.bottom, Metric.medium)
+                .accessibilityHidden(true)
                 Text("Welcome to Tava")
-                    .font(.largeTitle.weight(.heavy))
+                    .font(.largeTitle.weight(.semibold))
                 Text("A practice coach for drummers. It shows where your hours go, whether they are working, and what to play next.")
                     .font(.title3)
                     .foregroundStyle(.secondary)
@@ -149,11 +154,19 @@ struct WelcomeView: View {
         }
     }
 
+    /// Four bars of hits at different subdivisions, as on the app icon.
+    private static let mark: [[Double]] = [
+        [0, 0, 0, 1, 0, 0, 0, 0, 0, 0.6, 0, 0, 0],
+        [0, 1, 0, 0, 0.6, 0, 0, 1, 0, 0, 0.6, 0, 0],
+        [0, 1, 0.5, 0, 1, 0.5, 0, 1, 0.5, 0, 1, 0.5, 0],
+        [0, 1, 0, 0, 0.55, 0, 0, 0.55, 0, 0, 0.55, 0, 0],
+    ]
+
     private func point(_ symbol: String, _ title: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 16) {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
-                .iconTile(.tavaSignal, size: 36)
+                .frame(width: 28)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)

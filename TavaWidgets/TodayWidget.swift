@@ -90,7 +90,7 @@ struct TodayWidgetView: View {
             VStack(alignment: .leading, spacing: 3) {
                 ZStack {
                     Circle()
-                        .stroke(Color.tavaTeal.opacity(0.2), lineWidth: 9)
+                        .stroke(Color.tavaTeal.opacity(0.15), lineWidth: 9)
                     Circle()
                         .trim(from: 0, to: snapshot.progress)
                         .stroke(Color.tavaTeal, style: StrokeStyle(lineWidth: 9, lineCap: .round))
@@ -102,7 +102,7 @@ struct TodayWidgetView: View {
                 .frame(width: 48, height: 48)
                 Spacer(minLength: 0)
                 Text(duration)
-                    .font(.system(.title, design: .rounded).weight(.bold))
+                    .font(.system(.title, design: .monospaced).weight(.bold))
                 Text("of \(goal) today")
                     .font(.caption)
                     .foregroundStyle(.secondary)

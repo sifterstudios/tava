@@ -5,10 +5,10 @@ import UIKit
 import AppKit
 #endif
 
-// The Line map design system. Practice is drawn the way a metro map draws a city: a skill
-// area is a line with its own colour, an exercise is a station, a routine or a session is
-// a route. Every screen takes its colours, spacing, shapes and type from here.
-// DESIGN.md describes the rules; this file is where they are enforced.
+// The Pulse design system. Tava is drawn like a record sleeve that is nothing but its
+// data: a matte ground, thin lines of ink, light monospaced figures, and colour only as
+// the small code of a skill area. Every screen takes its colours, spacing, shapes and
+// type from here. DESIGN.md describes the rules; this file is where they are enforced.
 
 // MARK: Colour
 
@@ -26,31 +26,23 @@ extension Color {
         #endif
     }
 
-    // Ground and ink. Midnight enamel at night, porcelain tile by day.
+    // Ground and ink. Matte black at night, uncoated paper by day.
 
-    /// The page behind everything.
-    static let tavaGround = Color(light: 0xEEF1F8, dark: 0x0B1430)
-    /// A panel resting on the ground.
-    static let tavaPanel = Color(light: 0xFFFFFF, dark: 0x14224A)
-    /// A well, track or field set into a panel.
-    static let tavaWell = Color(light: 0xE4E9F4, dark: 0x1E3060)
-    /// Text and the main action.
-    static let tavaInk = Color(light: 0x0F1B3D, dark: 0xF4F6FB)
+    /// The page behind everything. There are no cards on it: rules divide it.
+    static let tavaGround = Color(light: 0xF3F2EE, dark: 0x0B0B0C)
+    /// A field or a track set into the ground.
+    static let tavaWell = Color(light: 0xE6E5E0, dark: 0x1A1A1B)
+    /// Text, data lines and the main action.
+    static let tavaInk = Color(light: 0x121212, dark: 0xEDEDEA)
     /// Text on the main action: the ground showing through the ink.
-    static let tavaOnInk = Color(light: 0xFFFFFF, dark: 0x0B1430)
-    /// Hairlines, and the part of a line not yet travelled.
-    static let tavaRule = Color(light: 0xC9D1E3, dark: 0x2C3F73)
+    static let tavaOnInk = Color(light: 0xF3F2EE, dark: 0x0B0B0C)
+    /// Hairlines, and the part of a track not yet filled.
+    static let tavaRule = Color(light: 0xD3D2CC, dark: 0x2B2B2C)
 
-    // Signals.
+    // Signals. The only colour besides the skill codes, and each has one meaning.
 
-    /// Tava's own line: links, switches and selection.
-    static let tavaSignal = Color(light: 0x0B7F75, dark: 0x2DD4BF)
-    /// Tempo and the click, and nothing else.
-    static let tavaTempo = Color(light: 0xA85A00, dark: 0xFFC857)
-    /// The click's own button: amber under midnight ink in both appearances.
-    static let tavaTempoFill = Color(light: 0xFFB627, dark: 0xFFC857)
-    /// Off the mark or running live: a loose hit, the recording dot.
-    static let tavaAlert = Color(light: 0xD9480F, dark: 0xFF8A5B)
+    /// Live: a switch that is on, the recording dot, a hit off the mark.
+    static let tavaLive = Color(light: 0xD8431F, dark: 0xFF5A36)
     /// A new best or a target reached.
     static let tavaGain = Color(light: 0x23803A, dark: 0x5FD38A)
 }
@@ -74,19 +66,20 @@ private extension NSColor {
 #endif
 
 extension ExerciseCategory {
-    /// The colour of this skill area's line, the same in every chart, list and route.
+    /// This skill area's code colour, the same in every list, strip and chart. It marks;
+    /// it never colours text.
     var color: Color {
         switch self {
         case .warmup: Color(light: 0xD9480F, dark: 0xFF9F5A)
-        case .rudiments: Color(light: 0x1C7ED6, dark: 0x5CB8FF)
-        case .technique: Color(light: 0x6741D9, dark: 0xA08BFF)
+        case .rudiments: Color(light: 0x1098AD, dark: 0x5AC8C8)
+        case .technique: Color(light: 0x5F3DC4, dark: 0x8F8CFF)
         case .grooves: Color(light: 0xE03131, dark: 0xFF6B6B)
         case .fills: Color(light: 0xC2255C, dark: 0xFF7EB6)
-        case .independence: Color(light: 0x2F9E44, dark: 0x5FD38A)
-        case .reading: Color(light: 0x8D6E4A, dark: 0xD0A97A)
-        case .repertoire: Color(light: 0x364FC7, dark: 0x8098FF)
-        case .improvisation: Color(light: 0x0C8599, dark: 0x5FE0E0)
-        case .other: Color(light: 0x6B7280, dark: 0x9AA6C4)
+        case .independence: Color(light: 0x2F9E44, dark: 0x6BD68A)
+        case .reading: Color(light: 0x8D6E4A, dark: 0xC9A27A)
+        case .repertoire: Color(light: 0x1C5FD6, dark: 0x6FA8FF)
+        case .improvisation: Color(light: 0xB8860B, dark: 0xF2C94C)
+        case .other: Color(light: 0x6F6F6A, dark: 0x9A9A95)
         }
     }
 }
@@ -95,84 +88,98 @@ extension ExerciseCategory {
 
 /// Spacing, shape and stroke. Views use these names, never a number of their own.
 enum Metric {
-    /// Inside a tight group: an icon and its label, two lines of one row.
+    /// Inside a tight group: a symbol and its label, two lines of one row.
     static let tight: CGFloat = 4
     /// Between the parts of one row or control.
     static let small: CGFloat = 8
     /// Between rows of one group.
     static let medium: CGFloat = 12
-    /// Panel padding, and between panels.
+    /// Section padding, and the page's side margin.
     static let large: CGFloat = 16
     /// Between groups on a page.
     static let section: CGFloat = 24
 
-    /// The corner of a panel.
-    static let panelRadius: CGFloat = 20
-    /// The corner of a well or a field inside a panel.
-    static let wellRadius: CGFloat = 12
-    /// The stroke of a route line and of a station's ring.
-    static let line: CGFloat = 4
-    /// A station on a line.
-    static let station: CGFloat = 16
-    /// The station you are at.
-    static let currentStation: CGFloat = 22
+    /// The corner of a button, a field or a well. Nothing is rounder than this.
+    static let radius: CGFloat = 4
+    /// A hairline.
+    static let hair: CGFloat = 1
+    /// A data line.
+    static let line: CGFloat = 1.5
+    /// The data line that is now.
+    static let liveLine: CGFloat = 2.5
 }
 
 enum Surface {
-    static var panel: RoundedRectangle { RoundedRectangle(cornerRadius: Metric.panelRadius, style: .continuous) }
-    static var well: RoundedRectangle { RoundedRectangle(cornerRadius: Metric.wellRadius, style: .continuous) }
+    static var well: RoundedRectangle { RoundedRectangle(cornerRadius: Metric.radius, style: .continuous) }
 }
 
 // MARK: Type
 
 extension Font {
-    /// The one number a screen is about: the clock, the tempo, the streak.
+    /// A figure the screen is about: the clock, the tempo, the streak. Light and
+    /// monospaced, so it reads as a measurement and its digits do not jump.
     static func figure(_ size: CGFloat) -> Font {
-        .system(size: size, weight: .heavy, design: .rounded).monospacedDigit()
+        .system(size: size, weight: .light, design: .monospaced)
     }
 
-    /// The heading of a panel or a pane.
-    static let panelTitle = Font.system(.headline, design: .rounded, weight: .bold)
+    /// A figure inside a row or a tile.
+    static let datum = Font.system(.body, design: .monospaced)
 }
-
-// MARK: Root
 
 extension View {
-    /// The style every window and sheet starts from: the ink, the rounded face and the
-    /// signal colour for the system's own controls.
+    /// The heading of a section: small monospaced capitals, like the legend on a sleeve.
+    func sectionLabel() -> some View {
+        font(.system(.caption, design: .monospaced).weight(.medium))
+            .textCase(.uppercase)
+            .tracking(1)
+            .foregroundStyle(.secondary)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// The style every window and sheet starts from: ink for text and for the system's own
+    /// buttons, and the live colour for a switch that is on.
     func tavaStyle() -> some View {
-        fontDesign(.rounded)
-            .tint(Color.tavaSignal)
+        tint(Color.tavaInk)
             .foregroundStyle(Color.tavaInk)
+            .toggleStyle(SwitchToggleStyle(tint: .tavaLive))
     }
 }
 
-// MARK: Panel
+// MARK: Section
 
-/// A group of content resting on the ground. Depth comes from the tone of the panel, never
-/// from a shadow or a border.
+/// A hairline across the page.
+struct Rule: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color.tavaRule)
+            .frame(height: Metric.hair)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A group of content on the ground, closed off from the one above by a rule. There are
+/// no cards, shadows or fills: the rule is the only container.
 struct Panel<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
         content
-            .padding(Metric.large)
+            .padding(.vertical, Metric.large)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.tavaPanel, in: Surface.panel)
+            .overlay(alignment: .top) { Rule() }
     }
 }
 
 // MARK: Actions
 
-/// A capsule button. The main action on a screen is ink; a supporting one is an outline.
+/// A square-cornered button. The main action on a screen is solid ink; a supporting one
+/// is a hairline outline.
 struct ActionButtonStyle: ButtonStyle {
     enum Rank {
         case main, quiet, icon
     }
 
     var rank: Rank = .main
-    /// Fills the main action with a signal colour instead of ink: amber for the click.
-    var fill: Color?
 
     func makeBody(configuration: Configuration) -> some View {
         Face(configuration: configuration, style: self)
@@ -189,36 +196,27 @@ struct ActionButtonStyle: ButtonStyle {
         var body: some View {
             let pressed = configuration.isPressed
             configuration.label
-                .fontWeight(.bold)
+                .fontWeight(.semibold)
                 .padding(.horizontal, style.rank == .icon ? 0 : Metric.large)
                 .padding(.vertical, style.rank == .icon ? 0 : Platform.buttonPadding)
                 .frame(minHeight: Platform.minimumTarget)
-                .foregroundStyle(foreground)
-                .background { background }
-                .scaleEffect(pressed ? 0.97 : 1)
-                .opacity(isEnabled ? 1 : 0.4)
-                .animation(.snappy(duration: 0.14), value: pressed)
-                .contentShape(.capsule)
+                .foregroundStyle(style.rank == .main ? Color.tavaOnInk : Color.tavaInk)
+                .background {
+                    if style.rank == .main {
+                        Surface.well.fill(Color.tavaInk)
+                    } else {
+                        Surface.well.strokeBorder(Color.tavaInk.opacity(0.35), lineWidth: Metric.hair)
+                    }
+                }
+                .opacity(pressed ? 0.7 : 1)
+                .opacity(isEnabled ? 1 : 0.35)
+                .animation(.easeOut(duration: 0.12), value: pressed)
+                .contentShape(.rect)
                 #if os(macOS)
-                .brightness(isHovered && isEnabled && !pressed ? 0.06 : 0)
+                .opacity(isHovered && isEnabled && !pressed ? 0.86 : 1)
                 .animation(.easeOut(duration: 0.12), value: isHovered)
                 .onHover { isHovered = $0 }
                 #endif
-        }
-
-        private var foreground: Color {
-            switch style.rank {
-            case .main: style.fill == nil ? .tavaOnInk : Color(light: 0x0B1430, dark: 0x0B1430)
-            case .quiet, .icon: .tavaInk
-            }
-        }
-
-        @ViewBuilder
-        private var background: some View {
-            switch style.rank {
-            case .main: Capsule().fill(style.fill ?? Color.tavaInk)
-            case .quiet, .icon: Capsule().strokeBorder(Color.tavaInk, lineWidth: 1.5)
-            }
         }
     }
 }
@@ -226,158 +224,141 @@ struct ActionButtonStyle: ButtonStyle {
 extension ButtonStyle where Self == ActionButtonStyle {
     /// The main action on a screen.
     static var action: ActionButtonStyle { ActionButtonStyle() }
-    /// The main action of a tempo control, in the click's colour.
-    static func action(fill: Color) -> ActionButtonStyle { ActionButtonStyle(fill: fill) }
     /// A supporting action next to a main one.
     static var actionQuiet: ActionButtonStyle { ActionButtonStyle(rank: .quiet) }
-    /// A round button holding one symbol.
+    /// A square button holding one symbol.
     static var actionIcon: ActionButtonStyle { ActionButtonStyle(rank: .icon) }
 }
 
-// MARK: The route line
+// MARK: Skill codes
 
-/// Where a station is relative to the traveller.
-enum StationState {
-    /// Already played.
-    case passed
-    /// Where you are now.
-    case current
-    /// Still ahead.
-    case ahead
-}
-
-/// One station: a disc on its line. Passed stations are filled, the current one is the
-/// ground with the line's colour as a ring, and the ones ahead are hollow.
-struct Station: View {
-    var state: StationState = .passed
-    var color: Color = .tavaSignal
+/// The code of a skill area: a small block of its colour. With `isLive` it is the block
+/// of what is being played now.
+struct CodeBlock: View {
+    var color: Color
+    var isLive = false
 
     var body: some View {
-        let size = state == .current ? Metric.currentStation : Metric.station
-        ZStack {
-            switch state {
-            case .passed:
-                Circle().fill(color)
-            case .current:
-                Circle().fill(Color.tavaInk)
-                Circle().strokeBorder(color, lineWidth: Metric.line)
-            case .ahead:
-                Circle().fill(Color.tavaPanel)
-                Circle().strokeBorder(color, lineWidth: Metric.line - 1)
+        Rectangle()
+            .fill(color)
+            .frame(width: 14, height: isLive ? 14 : 6)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A run of code blocks: the exercises of a routine or a session in order, each as wide
+/// as its share of the time.
+struct CodeStrip: View {
+    struct Part: Identifiable {
+        var id: Int
+        var color: Color
+        var weight: Double = 1
+        /// Not yet played: drawn as an outline.
+        var isAhead = false
+    }
+
+    let parts: [Part]
+
+    var body: some View {
+        GeometryReader { geometry in
+            let gap: CGFloat = 3
+            let total = max(parts.reduce(0) { $0 + max($1.weight, 0.01) }, 0.01)
+            let width = max(0, geometry.size.width - gap * CGFloat(max(parts.count - 1, 0)))
+            HStack(spacing: gap) {
+                ForEach(parts) { part in
+                    Rectangle()
+                        .fill(part.isAhead ? Color.clear : part.color)
+                        .overlay {
+                            if part.isAhead { Rectangle().strokeBorder(part.color, lineWidth: Metric.hair) }
+                        }
+                        .frame(width: width * max(part.weight, 0.01) / total)
+                }
             }
         }
-        .frame(width: size, height: size)
+        .frame(height: 6)
         .accessibilityHidden(true)
     }
 }
 
-/// A row on a vertical route: its station, the line running through it to the rows above
-/// and below, and the row's content beside it. Rows must touch for the line to join up.
-/// Where a row sits on its route, which decides how far the line runs through it.
-enum RoutePlace {
+/// Where a row sits in its group, which decides whether a rule closes it.
+enum RowPlace {
     case first, middle, last, only
 
     /// The place of row `index` among `count` rows.
     init(index: Int, count: Int) {
         if count <= 1 { self = .only } else if index == 0 { self = .first } else if index == count - 1 { self = .last } else { self = .middle }
     }
+
+    var isLast: Bool { self == .last || self == .only }
 }
 
-struct RouteStop<Content: View>: View {
-    var place: RoutePlace = .middle
-    var state: StationState = .passed
-    var color: Color = .tavaSignal
-    /// The colour of the line leaving this station, when the next one is on another line.
-    var nextColor: Color?
+/// A row of a log: the skill code, the row's content, and a rule under it unless it is
+/// the last of its group.
+struct LogRow<Content: View>: View {
+    var place: RowPlace = .middle
+    var color: Color
+    var isLive = false
     @ViewBuilder var content: Content
 
     var body: some View {
         HStack(alignment: .center, spacing: Metric.medium) {
-            Station(state: state, color: color)
-                .frame(width: Metric.currentStation)
+            CodeBlock(color: color, isLive: isLive)
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, Metric.small)
-        .background(alignment: .leading) {
-            GeometryReader { geometry in
-                let x = Metric.currentStation / 2
-                let middle = geometry.size.height / 2
-                if place == .middle || place == .last {
-                    segment(from: 0, to: middle, x: x, color: state == .ahead ? Color.tavaRule : color)
-                }
-                if place == .middle || place == .first {
-                    segment(
-                        from: middle, to: geometry.size.height, x: x,
-                        color: state == .passed ? (nextColor ?? color) : Color.tavaRule)
-                }
-            }
-            .accessibilityHidden(true)
+        .padding(.vertical, Metric.medium)
+        .overlay(alignment: .bottom) {
+            if !place.isLast { Rule() }
         }
-    }
-
-    private func segment(from: CGFloat, to: CGFloat, x: CGFloat, color: Color) -> some View {
-        Path { path in
-            path.move(to: CGPoint(x: x, y: from))
-            path.addLine(to: CGPoint(x: x, y: to))
-        }
-        .stroke(color, style: StrokeStyle(lineWidth: Metric.line, lineCap: .butt))
     }
 }
 
-/// A horizontal route: stations spread along one line, for the week or a routine's steps.
-/// The line is coloured up to the current station and ruled after it.
-struct RouteStrip: View {
-    struct Stop: Identifiable {
-        var id: Int
-        var state: StationState
-        var color: Color
-    }
+// MARK: Measures of progress
 
-    let stops: [Stop]
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(stops) { stop in
-                Station(state: stop.state, color: stop.color)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: Metric.currentStation)
-            }
-        }
-        .background {
-            GeometryReader { geometry in
-                let step = geometry.size.width / CGFloat(max(stops.count, 1))
-                let y = geometry.size.height / 2
-                ForEach(stops.dropLast()) { stop in
-                    Path { path in
-                        path.move(to: CGPoint(x: step * (CGFloat(stop.id) + 0.5), y: y))
-                        path.addLine(to: CGPoint(x: step * (CGFloat(stop.id) + 1.5), y: y))
-                    }
-                    .stroke(stop.state == .passed ? stop.color : Color.tavaRule, lineWidth: Metric.line)
-                }
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// A track that fills along its length: time against a goal, form against 100.
+/// A thin track that fills along its length: time against a goal, form against 100.
 struct LineMeter: View {
     var value: Double
-    var color: Color = .tavaSignal
-    var height: CGFloat = Metric.line * 2
+    var color: Color = .tavaInk
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.tavaWell)
-                Capsule().fill(color)
-                    .frame(width: max(height, geometry.size.width * min(1, max(0, value))))
-                    .opacity(value > 0 ? 1 : 0)
+                Rectangle().fill(Color.tavaRule)
+                Rectangle().fill(color)
+                    .frame(width: geometry.size.width * min(1, max(0, value)))
                     .animation(.smooth, value: value)
             }
         }
-        .frame(height: height)
+        .frame(height: 3)
         .accessibilityHidden(true)
+    }
+}
+
+// MARK: The pulse
+
+/// One line of a pulse plot: flat where nothing happened, rising where it did. `values`
+/// are amplitudes from 0 to 1, evenly spaced along the line.
+nonisolated struct PulseLine: SwiftUI.Shape {
+    var values: [Double]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let baseline = rect.maxY - 1
+        path.move(to: CGPoint(x: rect.minX, y: baseline))
+        guard values.count > 1 else {
+            path.addLine(to: CGPoint(x: rect.maxX, y: baseline))
+            return path
+        }
+        let step = rect.width / CGFloat(values.count - 1)
+        for (index, value) in values.enumerated() {
+            let x = rect.minX + step * CGFloat(index)
+            // A peak leans a little from one sample to the next, so a busy stretch reads
+            // as a ridge and not as a block.
+            let lean = index.isMultiple(of: 2) ? 1.0 : 0.72
+            let y = baseline - (rect.height - 2) * min(1, max(0, value)) * lean
+            path.addLine(to: CGPoint(x: x, y: value > 0 ? y : baseline))
+        }
+        path.addLine(to: CGPoint(x: rect.maxX, y: baseline))
+        return path
     }
 }

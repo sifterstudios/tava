@@ -34,7 +34,8 @@ memory only. Add `-startTab journal`, `library` or `insights` to open on that ta
 ## Release to TestFlight
 
 ```sh
-ASC_KEY_ID=... ASC_ISSUER_ID=... bin/testflight
+ASC_KEY_ID=... ASC_ISSUER_ID=... bin/testflight        # iPhone and iPad
+ASC_KEY_ID=... ASC_ISSUER_ID=... bin/testflight mac    # Mac
 ```
 
 Run it on a Mac from a clean checkout of `main`, in a normal login session rather than over

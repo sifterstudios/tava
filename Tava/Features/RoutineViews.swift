@@ -289,30 +289,35 @@ struct RoutineEditorView: View {
 
 private struct StepRow: View {
     @Environment(\.modelContext) private var context
-    @Bindable var step: RoutineStep
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let step: RoutineStep
 
     var body: some View {
-        HStack(spacing: Metric.medium) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metric.small))
+            : AnyLayout(HStackLayout(spacing: Metric.medium))
+        let name = step.exercise?.name ?? "Exercise"
+        layout {
             HStack(spacing: Metric.medium) {
                 if let exercise = step.exercise {
                     SkillSymbol(category: exercise.category)
                         .font(.subheadline)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(exercise.name)
-                            .lineLimit(1)
-                        Text(Format.duration(TimeInterval(step.minutes * 60)))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(Color.tavaSecondary)
-                    }
                 }
+                Text(name)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             }
-            Spacer(minLength: Metric.small)
+            .accessibilityHidden(true)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
             ValueStepper(
-                text: Format.duration(TimeInterval(step.minutes * 60)), value: $step.minutes, range: 1...180,
-                label: "Minutes")
+                text: Format.duration(TimeInterval(step.minutes * 60)),
+                value: Binding(get: { step.minutes }, set: { minutes in
+                    guard step.modelContext != nil, !step.isDeleted else { return }
+                    step.minutes = minutes
+                    context.saveJournal()
+                }),
+                range: 1...180, label: name,
+                spokenValue: step.minutes == 1 ? "1 minute" : "\(step.minutes) minutes")
         }
-        .onChange(of: step.minutes) { context.saveJournal() }
-        .accessibilityValue("\(step.minutes) minutes")
     }
 }
 

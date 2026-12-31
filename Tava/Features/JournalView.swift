@@ -135,10 +135,7 @@ struct JournalView: View {
                     // a check-in or a practice is added for a date.
                     DatePicker("Open a day", selection: Binding(
                         get: { pickedDay },
-                        set: { date in
-                            pickedDay = date
-                            open(date)
-                        }), in: ...Date.now, displayedComponents: .date)
+                        set: { open($0) }), in: ...Date.now, displayedComponents: .date)
                         .datePickerStyle(.compact)
                         .labelsHidden()
                         .accessibilityLabel("Open a day")
@@ -190,7 +187,7 @@ struct JournalView: View {
             if let mood = day.mood {
                 LevelGlyph(level: mood)
                     .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Felt \(Mood.title(mood))")
+                    .accessibilityLabel("Felt \(Mood.title(mood))")
             }
         }
         .accessibilityElement(children: .combine)
@@ -219,53 +216,53 @@ struct DayDetailView: View {
     var body: some View {
         let now = Date.now
         ScrollViewReader { proxy in
-        PanelList {
-            Section {
-                CheckInPanel(day: day, ruled: false)
-                    .listRowInsets(EdgeInsets(top: 0, leading: Metric.rowInset, bottom: 0, trailing: Metric.rowInset))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-            }
-            Section {
-                // One list row holds the day's entries, so an entry can open under itself.
-                VStack(alignment: .leading, spacing: 0) {
+            PanelList {
+                Section {
+                    CheckInPanel(day: day, ruled: false)
+                        .listRowInsets(EdgeInsets(top: 0, leading: Metric.rowInset, bottom: 0, trailing: Metric.rowInset))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
+                Section {
+                    // List needs a row for each scroll target, including the logging controls.
                     EntryRows(entries: entries, now: now)
-                    if !entries.isEmpty { Rule() }
-                    if isLogging {
-                        LogPracticeFields(day: day) {
-                            withAnimation(reduceMotion ? nil : .snappy) { isLogging = false }
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 0, leading: Metric.rowInset, bottom: 0, trailing: Metric.rowInset))
+                    VStack(alignment: .leading, spacing: 0) {
+                        if !entries.isEmpty { Rule() }
+                        if isLogging {
+                            LogPracticeFields(day: day) {
+                                withAnimation(reduceMotion ? nil : .snappy) { isLogging = false }
+                            }
+                        } else {
+                            Button("Add practice", systemImage: "plus") {
+                                withAnimation(reduceMotion ? nil : .snappy) { isLogging = true }
+                            }
+                            .secondaryAction()
+                            .padding(.vertical, Metric.medium)
                         }
-                    } else {
-                        Button("Add practice", systemImage: "plus") {
-                            withAnimation(reduceMotion ? nil : .snappy) { isLogging = true }
-                        }
-                        .secondaryAction()
-                        .padding(.vertical, Metric.medium)
                     }
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: Metric.rowInset, bottom: 0, trailing: Metric.rowInset))
+                    .id(Self.practiceID)
+                } header: {
+                    HStack {
+                        Text("Practice")
+                        Spacer()
+                        Text(Format.duration(entries.reduce(0) { $0 + $1.elapsed(at: now) }))
+                    }
+                    .sectionLabel()
                 }
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 0, leading: Metric.rowInset, bottom: 0, trailing: Metric.rowInset))
-                .id(Self.practiceID)
-            } header: {
-                HStack {
-                    Text("Practice")
-                    Spacer()
-                    Text(Format.duration(entries.reduce(0) { $0 + $1.elapsed(at: now) }))
+            }
+            .environment(\.entryScrollProxy, proxy)
+            .task(id: isLogging) {
+                guard isLogging else { return }
+                if !reduceMotion { try? await Task.sleep(for: .milliseconds(250)) }
+                guard !Task.isCancelled else { return }
+                withAnimation(reduceMotion ? nil : .default) {
+                    proxy.scrollTo(Self.practiceID, anchor: .bottom)
                 }
-                .sectionLabel()
             }
-        }
-        .environment(\.reveal) { id in
-            withAnimation { proxy.scrollTo(id, anchor: .bottom) }
-        }
-        .onChange(of: isLogging) {
-            // The unfolded row ends with its buttons, which may be below the window's edge.
-            guard isLogging else { return }
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(250))
-                withAnimation { proxy.scrollTo(Self.practiceID, anchor: .bottom) }
-            }
-        }
         }
         .readableWidth()
         // Consume each request once, even when the Mac pane already shows today.

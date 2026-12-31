@@ -86,6 +86,18 @@ struct LevelGlyph: View {
 
 // MARK: Rows of an editor
 
+extension View {
+    /// The padding belongs to the field's tap target too.
+    func fieldWell(focused: FocusState<Bool>.Binding) -> some View {
+        textFieldStyle(.plain)
+            .focused(focused)
+            .padding(Metric.small)
+            .background(Color.tavaWell, in: Surface.well)
+            .contentShape(.rect)
+            .onTapGesture { focused.wrappedValue = true }
+    }
+}
+
 /// One line of an in-place editor: what it is on the left, its control on the right.
 struct FieldRow<Control: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -113,6 +125,7 @@ struct ValueStepper: View {
     let range: ClosedRange<Int>
     var step = 1
     let label: String
+    var spokenValue: String?
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -131,7 +144,7 @@ struct ValueStepper: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
-        .accessibilityValue(text)
+        .accessibilityValue(spokenValue ?? text)
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: change(by: step)
@@ -221,6 +234,8 @@ struct EntryEditFields: View {
     let entry: PracticeEntry
     let onClose: () -> Void
     @State private var time = EntryTimeEdit()
+    @FocusState private var noteFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if entry.canEdit { fields }
@@ -282,17 +297,18 @@ struct EntryEditFields: View {
             LevelPicker(level: entry.edit(\.rating, fallback: nil), title: Rating.title, label: entry.exerciseName + " rating")
             TextField("Note", text: entry.edit(\.note, fallback: ""), prompt: Text("What worked, what to fix next time").foregroundStyle(Color.tavaSecondary), axis: .vertical)
                 .labelsHidden()
-                .textFieldStyle(.plain)
                 .lineLimit(1...4)
-                .padding(Metric.small)
-                .background(Color.tavaWell, in: Surface.well)
-            HStack(alignment: .bottom) {
+                .fieldWell(focused: $noteFocused)
+            let actions = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metric.small))
+                : AnyLayout(HStackLayout(alignment: .bottom, spacing: Metric.small))
+            actions {
                 ConfirmDeleteRow(title: "Delete entry", question: "Delete this entry? It cannot be brought back.") {
                     guard entry.canEdit else { return }
                     onClose()
                     PracticeStore.delete(entry, context: context)
                 }
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer() }
                 Button("Done", action: onClose)
                     .buttonStyle(.actionQuiet)
             }
@@ -302,31 +318,27 @@ struct EntryEditFields: View {
     }
 }
 
-/// The practice entries of a day or a session as rows. A finished entry opens under its
-/// own row when chosen, and one is open at a time.
 extension EnvironmentValues {
-    /// Scrolls the enclosing page until the row with this id is wholly in view. Set by a
-    /// page with `revealsOpenRows()`.
-    @Entry var reveal: ((UUID) -> Void)? = nil
+    /// The page that can scroll to a newly expanded practice entry.
+    @Entry var entryScrollProxy: ScrollViewProxy? = nil
 }
 
 extension View {
-    /// Lets a row that unfolds inside this scrolling page bring its whole self into view.
     func revealsOpenRows() -> some View {
         ScrollViewReader { proxy in
-            environment(\.reveal) { id in
-                withAnimation { proxy.scrollTo(id, anchor: .bottom) }
-            }
+            environment(\.entryScrollProxy, proxy)
         }
     }
 }
 
+/// One finished entry at a time opens under its own row on Today or a Journal day.
 struct EntryRows: View {
     let entries: [PracticeEntry]
     let now: Date
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.reveal) private var reveal
+    @Environment(\.entryScrollProxy) private var proxy
     @State private var open: UUID?
+    @State private var pendingReveal: UUID?
 
     var body: some View {
         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
@@ -334,6 +346,7 @@ struct EntryRows: View {
             VStack(alignment: .leading, spacing: 0) {
                 Button {
                     withAnimation(reduceMotion ? nil : .snappy) { open = isOpen ? nil : entry.id }
+                    pendingReveal = open
                 } label: {
                     EntryRow(entry: entry, now: now, isOpen: isOpen, isLast: true)
                 }
@@ -345,20 +358,20 @@ struct EntryRows: View {
                 if isOpen {
                     EntryEditFields(entry: entry) {
                         withAnimation(reduceMotion ? nil : .snappy) { open = nil }
+                        pendingReveal = nil
+                    }
+                    .task {
+                        // One scroll per tap, even if List later recycles this editor.
+                        guard let id = pendingReveal, let proxy else { return }
+                        if !reduceMotion { try? await Task.sleep(for: .milliseconds(300)) }
+                        guard !Task.isCancelled, entry.canEdit, id == entry.id, id == pendingReveal else { return }
+                        pendingReveal = nil
+                        withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .bottom) }
                     }
                 }
                 if index < entries.count - 1 { Rule() }
             }
             .id(entry.id)
-        }
-        .onChange(of: open) {
-            // An entry opened low on the page would end below its edge. Wait for the row
-            // to unfold, then bring its last line into view.
-            guard let open, let reveal else { return }
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(300))
-                reveal(open)
-            }
         }
     }
 }
@@ -386,6 +399,7 @@ struct LogPracticeFields: View {
     @Query(filter: #Predicate<Exercise> { !$0.isArchived }, sort: \Exercise.name) private var exercises: [Exercise]
     @State private var selectedID: UUID?
     @State private var newName = ""
+    @FocusState private var nameFocused: Bool
     @State private var start: Date
     @State private var minutes = 20
     @State private var bpm: Int?
@@ -413,9 +427,7 @@ struct LogPracticeFields: View {
         VStack(alignment: .leading, spacing: Metric.small) {
             if exercises.isEmpty {
                 TextField("Name", text: $newName, prompt: Text("Name of the new exercise").foregroundStyle(Color.tavaSecondary))
-                    .textFieldStyle(.plain)
-                    .padding(Metric.small)
-                    .background(Color.tavaWell, in: Surface.well)
+                    .fieldWell(focused: $nameFocused)
                 let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !name.isEmpty {
                     NewExerciseRow(name: name) { selectedID = $0.id }

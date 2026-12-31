@@ -69,7 +69,10 @@ struct TwoPane<Master: View, Detail: View>: View {
         HStack(spacing: 0) {
             master
                 .frame(width: masterWidth)
-            Divider()
+            Rectangle()
+                .fill(Color.tavaRule)
+                .frame(width: Metric.hair)
+                .accessibilityHidden(true)
             NavigationStack {
                 VStack(alignment: .leading, spacing: 0) {
                     if let title = title(selection) {

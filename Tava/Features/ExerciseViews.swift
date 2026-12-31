@@ -41,13 +41,7 @@ struct ExercisePicker: View {
             .padding(.horizontal, Metric.large)
             .padding(.top, Metric.medium)
             TextField("Search", text: $search, prompt: Text("Search, or name a new exercise").foregroundStyle(Color.tavaSecondary))
-                .textFieldStyle(.plain)
-                .focused($isFieldFocused)
-                .padding(Metric.small)
-                .background(Color.tavaWell, in: Surface.well)
-                // The whole box takes the click, not only its line of text.
-                .contentShape(.rect)
-                .onTapGesture { isFieldFocused = true }
+                .fieldWell(focused: $isFieldFocused)
                 .padding(.horizontal, Metric.large)
                 .padding(.vertical, Metric.small)
             if isNew {
@@ -248,6 +242,7 @@ struct ExerciseFields: View {
     @Environment(\.modelContext) private var context
     @Bindable var exercise: Exercise
     @State private var name = ExerciseNameEdit()
+    @FocusState private var notesFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metric.small) {
@@ -288,11 +283,9 @@ struct ExerciseFields: View {
                 axis: .vertical
             )
             .labelsHidden()
-            .textFieldStyle(.plain)
             .font(.body.monospaced())
             .lineLimit(2...6)
-            .padding(Metric.small)
-            .background(Color.tavaWell, in: Surface.well)
+            .fieldWell(focused: $notesFocused)
         }
         .padding(.vertical, Metric.small)
         .onChange(of: exercise.categoryRaw) { context.saveJournal() }
@@ -369,13 +362,7 @@ struct LibraryView: View {
                 Section {
                     VStack(alignment: .leading, spacing: Metric.small) {
                         TextField("Name", text: $newName, prompt: Text("Name of the new exercise").foregroundStyle(Color.tavaSecondary))
-                            .textFieldStyle(.plain)
-                            .focused($isNewNameFocused)
-                            .padding(Metric.small)
-                            .background(Color.tavaWell, in: Surface.well)
-                            // The whole box takes the click, not only its line of text.
-                            .contentShape(.rect)
-                            .onTapGesture { isNewNameFocused = true }
+                            .fieldWell(focused: $isNewNameFocused)
                         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
                         // One row of a fixed height, so the list never has to resize the
                         // row as the name is typed.
@@ -518,8 +505,8 @@ struct ExerciseDetailView: View {
             if isEditing {
                 Section {
                     ExerciseFields(exercise: exercise)
+                        .id(Self.fieldsID)
                 }
-                .id(Self.fieldsID)
             }
             Section {
                 HStack {
@@ -615,7 +602,7 @@ struct ExerciseDetailView: View {
         }
         .onChange(of: isEditing) {
             // The fields open at the top of the page, which may be scrolled out of view.
-            if isEditing { withAnimation { proxy.scrollTo(Self.fieldsID, anchor: .top) } }
+            if isEditing { withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(Self.fieldsID, anchor: .top) } }
         }
         }
 

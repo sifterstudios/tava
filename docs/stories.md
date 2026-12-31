@@ -177,8 +177,8 @@ about the clock.
 - In another section a bar along the bottom shows the running session and leads back to it.
 - A past day clicked in Today's pulse plot covers the desk, with a button back to Today.
   A running session keeps going underneath and shows in the bar along the bottom.
-- The sidebar, Settings and the editor sheets look like the Mac's own: a rounded sidebar
-  selection, column forms sized to what they hold. Rows and buttons answer the pointer.
+- The sidebar is the Mac's own, and Settings is a window with its fields in two columns.
+  Nothing is edited in a sheet. Rows and buttons answer the pointer.
 - The welcome screen is one column in the middle of the window.
 - There is no Lock Screen timer, widget or haptics on the Mac.
 
@@ -295,5 +295,34 @@ Tava has one style, called Pulse, on iPhone, iPad and Mac. `DESIGN.md` describes
   as a signal strength. There are no emoji faces.
 - A routine shows as a strip of skill codes, each as wide as its minutes. A session shows
   the same strip for what has been played and, in a routine, an outline for what is left.
-- Navigation and controls are Apple's own: tab bar or sidebar, lists, sheets, switches,
+- Navigation and controls are Apple's own: tab bar or sidebar, lists, switches,
   menus, steppers. Both appearances, larger text, VoiceOver and Reduce Motion keep working.
+
+## S22. Everything happens where it is
+
+Nothing in Tava opens in a sheet. The one screen that covers the app is the running
+session on iPhone and iPad, because at the kit it should be the only thing there.
+
+- Tapping a finished practice entry opens it under its own row: time, tempo, how it went and
+  a note, with Delete and Done. Each change is saved as I make it. One entry is open at a
+  time. This works the same on Today, on a day in the Journal and in an exercise's history.
+- "Add practice" on a day unfolds a row there: exercise, when, how long, tempo, how it went.
+  "Log it" adds it and "Cancel" folds the row away.
+- The Journal has a date control. Picking a date opens that day, also a day with nothing in
+  it yet, so I can check in or add practice for any past date. The plus button opens today
+  with "Add practice" already unfolded.
+- Choosing an exercise happens in the session itself. One field searches my library and
+  names a new exercise: when I type a name nothing has, I pick its skill area and add it,
+  and it starts. There is no separate form for a new exercise.
+- In the Library, "New exercise" puts a name field at the top of the list. An exercise's
+  name, skill area, target tempo and notes are edited on its own screen after "Edit".
+- Adding an exercise to a routine opens the exercise list as a screen I come back from.
+- When I finish, the session screen turns into its summary: the time, each exercise with
+  its tempo, timing and any new best. "Done" leaves it. On the Mac the summary takes the
+  session's place in the window.
+- How an exercise went is asked in the summary, not while I play, on the same five-step bar
+  as how the day felt: rough, shaky, okay, solid, tight. I can also set it later in the
+  entry. There are no stars.
+- On iPhone and iPad, Settings and the metronome are screens I go into and back out of.
+- On iPhone and iPad, Today starts with what to practise next and my routines; the week
+  and the check-in follow. "Start practice" stays pinned above the tab bar on iPhone.

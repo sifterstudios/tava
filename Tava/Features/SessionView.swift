@@ -425,7 +425,7 @@ private struct CurrentEntryPanel: View {
                 VStack(alignment: .leading, spacing: Metric.tight) {
                     Text("How is it going?")
                         .sectionLabel()
-                    RatingPicker(rating: $entry.rating)
+                    LevelPicker(level: $entry.rating, title: Rating.title)
                 }
             }
         }

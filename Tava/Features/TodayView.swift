@@ -11,7 +11,6 @@ struct TodayView: View {
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
     @State private var isMetronomePresented = false
     @State private var isSettingsPresented = false
-    @State private var editing: PracticeEntry?
     #if os(macOS)
     @Environment(\.openWindow) private var openWindow
     #endif
@@ -85,9 +84,6 @@ struct TodayView: View {
         }
         .sheet(isPresented: $isSettingsPresented) {
             SettingsView()
-        }
-        .sheet(item: $editing) { entry in
-            EntryEditor(entry: entry)
         }
     }
 
@@ -278,16 +274,7 @@ struct TodayView: View {
                 Text("Practised today")
                     .sectionLabel()
                     .padding(.bottom, Metric.small)
-                ForEach(Array(todayEntries.enumerated()), id: \.element.id) { index, entry in
-                    Button {
-                        editing = entry
-                    } label: {
-                        EntryRow(entry: entry, now: now, isLast: index == todayEntries.count - 1)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!entry.isFinished)
-                    .hoverPanelRow()
-                }
+                EntryRows(entries: todayEntries, now: now)
             }
         }
     }
@@ -412,6 +399,8 @@ struct EntryRow: View {
     let entry: PracticeEntry
     let now: Date
     var showsChevron = true
+    /// Its editor is showing under it.
+    var isOpen = false
     let isLast: Bool
 
     var body: some View {
@@ -430,12 +419,9 @@ struct EntryRow: View {
                             TimingLabel(score: timing)
                         }
                         if let rating = entry.rating {
-                            HStack(spacing: 3) {
-                                Image(systemName: "star.fill")
-                                Text("\(rating)")
-                            }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Rated \(rating) of 5")
+                            LevelGlyph(level: rating)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("Went \(Rating.title(rating).lowercased())")
                         }
                     }
                     .font(.system(.caption, design: .monospaced))
@@ -443,7 +429,8 @@ struct EntryRow: View {
                 }
                 Spacer(minLength: 0)
                 if entry.isFinished, showsChevron {
-                    Image(systemName: "chevron.right")
+                    Image(systemName: "chevron.down")
+                        .rotationEffect(.degrees(isOpen ? 180 : 0))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color.tavaMark)
                         .accessibilityHidden(true)

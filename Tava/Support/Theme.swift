@@ -239,31 +239,6 @@ struct StepperField: View {
     }
 }
 
-/// Five tappable stars for rating how an exercise went.
-struct RatingPicker: View {
-    @Binding var rating: Int?
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ForEach(Mood.range, id: \.self) { value in
-                Button {
-                    rating = rating == value ? nil : value
-                } label: {
-                    Image(systemName: (rating ?? 0) >= value ? "star.fill" : "star")
-                        .font(.title2)
-                        .foregroundStyle((rating ?? 0) >= value ? Color.tavaInk : Color.tavaMark)
-                        .frame(width: Platform.height(44, mac: 32), height: Platform.height(44, mac: 32))
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(value) of 5")
-                .accessibilityAddTraits((rating ?? 0) == value ? .isSelected : [])
-            }
-        }
-        .tavaFeedback(.selection, trigger: rating)
-    }
-}
-
 /// A tempo control: minus, the number, plus. Holding a button keeps stepping.
 struct BPMStepper: View {
     let bpm: Int

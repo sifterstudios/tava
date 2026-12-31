@@ -466,7 +466,7 @@ struct ExerciseDetailView: View {
     @Environment(AppModel.self) private var app
     @State private var isEditing = false
     @State private var isConfirmingDelete = false
-    @State private var editingEntry: PracticeEntry?
+    @State private var editingEntry: UUID?
 
     let exercise: Exercise
 
@@ -523,25 +523,34 @@ struct ExerciseDetailView: View {
             if !entries.isEmpty {
                 TitledSection("History") {
                     ForEach(entries.prefix(30)) { entry in
-                        Button {
-                            editingEntry = entry
-                        } label: {
-                            HStack {
-                                Text(entry.startedAt.formatted(.dateTime.day().month().year()))
-                                Spacer()
-                                if let bpm = entry.bpm {
-                                    Text("\(bpm) BPM")
-                                        .foregroundStyle(Color.tavaInk)
+                        let isOpen = editingEntry == entry.id
+                        VStack(alignment: .leading, spacing: 0) {
+                            Button {
+                                withAnimation(.snappy) { editingEntry = isOpen ? nil : entry.id }
+                            } label: {
+                                HStack {
+                                    Text(entry.startedAt.formatted(.dateTime.day().month().year()))
+                                    Spacer()
+                                    if let bpm = entry.bpm {
+                                        Text("\(bpm) BPM")
+                                    }
+                                    Text(Format.duration(entry.elapsed(at: now)))
+                                        .foregroundStyle(Color.tavaSecondary)
+                                        .frame(minWidth: 56, alignment: .trailing)
                                 }
-                                Text(Format.duration(entry.elapsed(at: now)))
-                                    .foregroundStyle(Color.tavaSecondary)
-                                    .frame(minWidth: 56, alignment: .trailing)
+                                .font(.system(.subheadline, design: .monospaced))
+                                .frame(minHeight: Platform.height(44, mac: 28))
+                                .contentShape(.rect)
                             }
-                            .font(.subheadline.monospacedDigit())
-                            .contentShape(.rect)
+                            .buttonStyle(.plain)
+                            .disabled(!entry.isFinished)
+                            .accessibilityHint(isOpen ? "Closes the editor" : "Opens this entry for editing")
+                            if isOpen {
+                                EntryEditFields(entry: entry) {
+                                    withAnimation(.snappy) { editingEntry = nil }
+                                }
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .disabled(!entry.isFinished)
                     }
                 }
             }
@@ -578,9 +587,6 @@ struct ExerciseDetailView: View {
         }
         .sheet(isPresented: $isEditing) {
             ExerciseEditor(exercise: exercise)
-        }
-        .sheet(item: $editingEntry) { entry in
-            EntryEditor(entry: entry)
         }
         .confirmationDialog("Delete \(exercise.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
             Button("Delete exercise", role: .destructive) {

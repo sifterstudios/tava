@@ -69,37 +69,9 @@ struct CheckInPanel: View {
     }
 
     private var moodRow: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: Metric.tight))
-            : AnyLayout(HStackLayout(spacing: 0))
-        return layout {
-            ForEach(Mood.range, id: \.self) { value in
-                let isSelected = log?.mood == value
-                Button {
-                    edit { $0.mood = isSelected ? nil : value }
-                } label: {
-                    VStack(spacing: Metric.small) {
-                        // Five steps from rough to great, filled up to the one chosen.
-                        Rectangle()
-                            .fill((log?.mood ?? 0) >= value ? Color.tavaInk : Color.tavaMark)
-                            .frame(height: isSelected ? 10 : 6)
-                            .accessibilityHidden(true)
-                            .frame(height: 10, alignment: .bottom)
-                        Text(Mood.title(value))
-                            .font(.system(.caption2, design: .monospaced).weight(isSelected ? .bold : .regular))
-                            .foregroundStyle(isSelected ? Color.tavaInk : Color.tavaSecondary)
-                    }
-                    .padding(.horizontal, 1.5)
-                    .frame(maxWidth: .infinity, minHeight: Platform.height(56, mac: 48))
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Mood.title(value))
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
-            }
-        }
-        .animation(reduceMotion ? nil : .snappy, value: log?.mood)
-        .tavaFeedback(.selection, trigger: log?.mood)
+        LevelPicker(
+            level: Binding(get: { log?.mood }, set: { value in edit { $0.mood = value } }),
+            title: Mood.title)
     }
 
     private var weatherRow: some View {

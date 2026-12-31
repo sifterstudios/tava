@@ -13,16 +13,17 @@
 #   ASC_ISSUER_ID   the issuer ID from App Store Connect > Users and Access > Integrations
 set -eu
 
-case "${1:-ios}" in
-  ios) destination=iOS type=ios package=Tava.ipa ;;
-  mac) destination=macOS type=macos package=Tava.pkg ;;
+case "$#:${1-}" in
+  0:|1:ios) destination=iOS type=ios package=Tava.ipa ;;
+  1:mac) destination=macOS type=macos package=Tava.pkg ;;
   *) echo "Usage: bin/testflight [ios|mac]" >&2; exit 2 ;;
 esac
 
 cd "$(dirname "$0")/.."
 : "${ASC_KEY_ID:?set ASC_KEY_ID}" "${ASC_ISSUER_ID:?set ASC_ISSUER_ID}"
 
-if [ -n "$(git status --porcelain)" ]; then
+changes=$(git status --porcelain)
+if [ -n "$changes" ]; then
   echo "The checkout has uncommitted changes. Release from a clean checkout." >&2
   exit 1
 fi
@@ -45,4 +46,4 @@ env PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -exportArchive \
 xcrun altool --upload-app --type "$type" -f "$out/$package" \
   --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
 
-echo "Uploaded $destination build $build. It shows in TestFlight once Apple has processed it."
+echo "Uploaded build $build. It shows in TestFlight once Apple has processed it."

@@ -201,6 +201,9 @@ final class Listener {
     #if os(iOS)
     /// Nil on the speaker or the earpiece. Otherwise whether the headphones are wireless.
     private static func headphones() -> Bool? {
+        // For trying the microphone path where no headphones can be plugged in, such as the
+        // simulator. The click then counts as hits, so the numbers mean nothing.
+        if ProcessInfo.processInfo.arguments.contains("-listenOnSpeaker") { return false }
         let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
         if outputs.contains(where: { [.bluetoothA2DP, .bluetoothLE, .bluetoothHFP].contains($0) }) { return true }
         if outputs.contains(where: { [.headphones, .usbAudio, .lineOut].contains($0) }) { return false }

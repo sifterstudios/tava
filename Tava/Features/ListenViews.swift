@@ -159,9 +159,12 @@ struct TimingLabel: View {
     let score: Int
 
     var body: some View {
-        Label("\(score)", systemImage: "waveform.path")
-            .labelStyle(.titleAndIcon)
-            .foregroundStyle(.tint)
+HStack(spacing: 3) {
+            Image(systemName: "waveform.path")
+            Text("\(score)")
+        }
+        .foregroundStyle(.tint)
+        .accessibilityElement(children: .ignore)
             .accessibilityLabel("Tightness \(score) of 100")
     }
 }

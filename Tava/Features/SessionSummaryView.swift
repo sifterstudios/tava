@@ -53,7 +53,8 @@ struct SessionSummaryView: View {
 
     var body: some View {
         NavigationStack {
-            EditorForm {
+            // A session can have any number of entries. Let long summaries scroll on the Mac.
+            EditorForm(height: 540) {
                 Section {
                     VStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill")

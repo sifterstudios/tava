@@ -153,7 +153,8 @@ about the clock.
   falls back to the iPhone layout.
 - Today puts the streak, the goal and the start button on the left and the day's check-in
   and what I practised on the right.
-- Insights shows its four numbers in one row and its cards in two columns.
+- In wide Insights the four numbers sit in one row. The wheel and tempo are on the left,
+  factors on the right, and "Where the time went" spans both columns below them.
 - Lists, the session and the metronome keep a readable width instead of stretching.
 - The iPad works in any orientation.
 

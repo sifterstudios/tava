@@ -191,10 +191,14 @@ struct EmptyLibrary: View {
         } description: {
             Text("Add what you practise, or start from a set of common drum exercises and change them to fit.")
         } actions: {
-            // Side by side where there is room, stacked in a narrow column.
+            // Only the horizontal layout needs unbroken labels. At large text sizes
+            // even a single button can be wider than the column.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { actions }
+                    .fixedSize()
                 VStack(spacing: 8) { actions }
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -205,13 +209,10 @@ struct EmptyLibrary: View {
             PracticeStore.addStarterExercises(to: context)
         }
         .buttonStyle(.raised)
-        .fixedSize()
         Button("Add the 40 rudiments") {
             Rudiments.add(to: context)
         }
-        .fixedSize()
         Button("New exercise", action: onCreate)
-            .fixedSize()
     }
 }
 

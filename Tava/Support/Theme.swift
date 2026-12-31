@@ -69,8 +69,8 @@ struct PanelList<Content: View>: View {
     }
 }
 
-/// The fields of an editor sheet: a plain list under a finger, and on the Mac the grouped
-/// form the system's own settings use, sized to what it holds.
+/// The fields of an editor sheet: a plain list under a finger, and on the Mac the system's
+/// column form, sized to what it holds.
 struct EditorForm<Content: View>: View {
     var width: CGFloat = 460
     /// Set for a long form, which then scrolls inside the sheet instead of outgrowing the window.
@@ -79,10 +79,10 @@ struct EditorForm<Content: View>: View {
 
     var body: some View {
         #if os(macOS)
-        // The system's grouped form, with its boxes taken away: fields sit on the ground.
-        let form = Form { content.listRowBackground(Color.tavaGround) }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
+        // The system's column form: labels and controls on the ground, with no boxes.
+        let form = Form { content }
+            .formStyle(.columns)
+            .padding(Metric.section)
         Group {
             if let height {
                 form.frame(width: width, height: height)

@@ -317,7 +317,9 @@ private struct DayPulse: View {
         let date = day.day.formatted(.dateTime.weekday(.wide).day().month(.wide))
         link
             .buttonStyle(.plain)
-            .disabled(isFuture)
+            // A day still to come cannot be opened. It is not dimmed as a disabled button
+            // would be: its line is faint already.
+            .allowsHitTesting(!isFuture)
             .accessibilityLabel(isToday ? "Today, \(date)" : date)
             .accessibilityValue(practiceDescription)
     }
@@ -350,7 +352,7 @@ private struct DayPulse: View {
                 .frame(width: 36, alignment: .leading)
             PulseLine(values: isFuture ? [] : values)
                 .stroke(
-                    isFuture ? Color.tavaRule : Color.tavaInk.opacity(isToday ? 1 : 0.6),
+                    Color.tavaInk.opacity(isFuture ? 0.3 : isToday ? 1 : 0.6),
                     style: StrokeStyle(lineWidth: isToday ? Metric.liveLine : Metric.line, lineJoin: .round))
                 .frame(height: 22)
             HStack(spacing: Metric.tight) {

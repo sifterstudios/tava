@@ -145,6 +145,7 @@ struct WelcomeView: View {
             .buttonStyle(.action)
 
             Button("Start with an empty library") { finish() }
+                .secondaryAction()
                 .font(.subheadline.weight(.semibold))
                 .frame(minHeight: Platform.height(44))
             Text("Twelve common exercises you can rename or delete. The 40 rudiments are in the Library’s Add menu. No account needed.")

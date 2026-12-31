@@ -273,7 +273,7 @@ struct ExerciseEditor: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Section("Notes") {
+                TitledSection("Notes") {
                     TextField("Notes", text: $notes, prompt: Text("Sticking, book and page, things to watch"), axis: .vertical)
                         .labelsHidden()
                         .lineLimit(2...6)

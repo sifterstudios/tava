@@ -139,7 +139,7 @@ struct JournalView: View {
                             .id(Calendar.current.startOfDay(for: selectedDay))
                     }
                     .padding(.horizontal)
-                    .macSheetSize(height: 400)
+                    .macSheetSize(height: 330)
                     .navigationTitle("Check in")
                     .inlineTitle()
                     .toolbar {
@@ -310,17 +310,18 @@ struct EntryEditor: View {
                         }
                     } header: {
                         Text("Timing")
+                            .sectionLabel()
                     } footer: {
                         Text("Measured by listening to \(entry.timingHits ?? 0) hits against the click.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
-                Section("How did it go?") {
+                TitledSection("How did it go?") {
                     RatingPicker(rating: $rating)
                         .frame(maxWidth: .infinity)
                 }
-                Section("Note") {
+                TitledSection("Note") {
                     // The hint is a prompt, not the field's label: a Mac form shows labels beside the field.
                     TextField("Note", text: $note, prompt: Text("What worked, what to fix next time"), axis: .vertical)
                         .labelsHidden()
@@ -418,7 +419,7 @@ struct LogPastSheet: View {
                     }
                 }
                 TempoSection(hasTempo: $hasTempo, bpm: $bpm)
-                Section("How did it go?") {
+                TitledSection("How did it go?") {
                     RatingPicker(rating: $rating)
                         .frame(maxWidth: .infinity)
                 }

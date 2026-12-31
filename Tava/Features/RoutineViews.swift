@@ -119,6 +119,7 @@ struct LibraryRoutinesSection: View {
             #endif
         } header: {
             Text("Routines")
+                .sectionLabel()
         } footer: {
             #if os(iOS)
             if routines.isEmpty {
@@ -203,6 +204,7 @@ struct RoutineEditorView: View {
                         Text(Format.duration(TimeInterval(routine.totalMinutes * 60)))
                     }
                 }
+                .sectionLabel()
             }
 
             Section {

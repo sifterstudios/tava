@@ -50,6 +50,7 @@ struct CheckInCard: View {
                     set: { value in edit { $0.note = value } }
                 ), axis: .vertical)
                 .lineLimit(1...4)
+                .textFieldStyle(.plain)
                 .focused($isNoteFocused)
                 #if os(iOS)
                 .toolbar {

@@ -19,6 +19,15 @@ struct NoteTiming: Equatable, Sendable, Codable {
     var leftMs: Double?
     /// Times through the pattern that were heard.
     var cycles: Int
+    /// True when the marks compare notes with each other, without a trusted click.
+    var isRelative: Bool?
+
+    func description(of ms: Double) -> String {
+        guard isRelative == true else { return Timing.offsetText(ms) }
+        let amount = Int(abs(ms).rounded())
+        if amount == 0 { return "at the take’s average" }
+        return "\(amount) ms \(ms < 0 ? "earlier" : "later") than the take’s average"
+    }
 
     /// The note furthest from its place, if any is out by more than `tolerance`.
     func worst(beyond tolerance: Double = NoteTiming.tolerance) -> NoteResult? {
@@ -38,6 +47,7 @@ struct NoteTiming: Equatable, Sendable, Codable {
         guard !offsets.isEmpty else { return self }
         let mean = offsets.reduce(0, +) / Double(offsets.count)
         var copy = self
+        copy.isRelative = true
         copy.notes = notes.map { NoteResult(note: $0.note, hits: $0.hits, offsetMs: $0.offsetMs.map { $0 - mean }) }
         copy.rightMs = rightMs.map { $0 - mean }
         copy.leftMs = leftMs.map { $0 - mean }
@@ -54,15 +64,21 @@ struct NoteTiming: Equatable, Sendable, Codable {
     /// Only the latest stretch at one tempo is read: across a tempo change there is no
     /// telling which note a hit was. `anchor` is that stretch's first hit, when the caller
     /// has kept it after the oldest hits made room.
-    static func analyse(_ hits: [TimingHit], pattern: RhythmPattern, anchor: TimingHit? = nil) -> NoteTiming? {
-        guard pattern.length > 0, pattern.notes.count > 1, let last = hits.last else { return nil }
+    static func analyse(
+        _ hits: [TimingHit], pattern: RhythmPattern, anchor: TimingHit? = nil, reliable: Bool = true
+    ) -> NoteTiming? {
+        guard pattern.length.isFinite, pattern.length > 0, pattern.notes.count > 1,
+            let last = hits.last, last.msPerBeat.isFinite, last.msPerBeat > 0 else { return nil }
         let msPerBeat = last.msPerBeat
-        let run = Array(hits.reversed().prefix { $0.msPerBeat == msPerBeat && $0.hostSeconds != nil }.reversed())
-        guard let first = anchor?.msPerBeat == msPerBeat ? anchor : run.first, let origin = first.hostSeconds
-        else { return nil }
-        let startBeat = (first.beat * 2).rounded() / 2
-        // A hit belongs to the nearest note, but only within half the gap to the note's
-        // closest neighbour: further out it could as well be the neighbour played badly.
+        let run = hits.suffix(from: hits.lastIndex {
+            $0.msPerBeat != msPerBeat || $0.hostSeconds == nil
+        }.map { $0 + 1 } ?? hits.startIndex)
+        // An anchor outside the buffer is useful only when the whole buffer is one run.
+        let retained = run.count == hits.count && anchor?.msPerBeat == msPerBeat ? anchor : nil
+        guard let first = retained ?? run.first, let origin = first.hostSeconds, origin.isFinite,
+            first.beat.isFinite else { return nil }
+        // With unknown headphone delay, snapping before centring can rotate the sticking.
+        let phase = reliable ? first.beat - (first.beat * 2).rounded() / 2 : 0
         let starts = pattern.notes.map(\.start)
         var reach = [Double](repeating: 0, count: starts.count)
         for index in starts.indices {
@@ -74,29 +90,26 @@ struct NoteTiming: Equatable, Sendable, Codable {
         var heard = [[Double]](repeating: [], count: starts.count)
         var furthest = 0.0
         for hit in run {
-            guard let seconds = hit.hostSeconds, seconds >= origin else { continue }
-            let played = first.beat - startBeat + (seconds - origin) * 1000 / msPerBeat
-            furthest = max(furthest, played)
+            guard let seconds = hit.hostSeconds, seconds.isFinite, seconds >= origin else { continue }
+            let played = phase + (seconds - origin) * 1000 / msPerBeat
+            guard played.isFinite else { continue }
             var position = played.truncatingRemainder(dividingBy: pattern.length)
             if position < 0 { position += pattern.length }
-            var best = 0
-            var bestDistance = Double.infinity
-            for (index, start) in starts.enumerated() {
-                // The first note is also the one just past the end of the pattern.
-                for candidate in [start, start + pattern.length, start - pattern.length] {
-                    let distance = position - candidate
-                    if abs(distance) < abs(bestDistance) {
-                        bestDistance = distance
-                        best = index
-                    }
-                }
-            }
-            if abs(bestDistance) < reach[best] {
-                heard[best].append(bestDistance * msPerBeat)
+            // A half-gap belongs to neither note, including when large host times
+            // round a mathematical tie a fraction of a microsecond to either side.
+            let epsilon = max(1e-9, (seconds.ulp + origin.ulp) * 1000 / msPerBeat + played.ulp)
+            for index in starts.indices {
+                var distance = position - starts[index]
+                if index == 0, distance > pattern.length / 2 { distance -= pattern.length }
+                guard abs(distance) + epsilon < reach[index] else { continue }
+                heard[index].append(distance * msPerBeat)
+                furthest = max(furthest, ((played - distance - starts[index]) / pattern.length).rounded())
+                break
             }
         }
 
-        let cycles = Int(furthest / pattern.length) + 1
+        guard let completed = Int(exactly: furthest), completed < Int.max else { return nil }
+        let cycles = completed + 1
         let notes = heard.enumerated().map { index, offsets in
             NoteResult(
                 note: index, hits: offsets.count,
@@ -107,7 +120,8 @@ struct NoteTiming: Equatable, Sendable, Codable {
             let offsets = zip(pattern.notes, notes).compactMap { $0.hand == hand ? $1.offsetMs : nil }
             return offsets.isEmpty ? nil : offsets.reduce(0, +) / Double(offsets.count)
         }
-        return NoteTiming(notes: notes, rightMs: hand(.right), leftMs: hand(.left), cycles: cycles)
+        let timing = NoteTiming(notes: notes, rightMs: hand(.right), leftMs: hand(.left), cycles: cycles)
+        return reliable ? timing : timing.centred
     }
 
     private static func median(_ sorted: [Double]) -> Double {

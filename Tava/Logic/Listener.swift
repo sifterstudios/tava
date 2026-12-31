@@ -196,7 +196,7 @@ final class Listener {
         if !hitCount.isMultiple(of: 4), !isCalibrating {
             result = Timing.analyse(hits, triplets: takeTriplets ?? countsTriplets)
         }
-        if let pattern, !isCalibrating { notes = NoteTiming.analyse(hits, pattern: pattern, anchor: anchor) }
+        if let pattern, !isCalibrating { notes = NoteTiming.analyse(hits, pattern: pattern, anchor: anchor, reliable: offsetIsReliable) }
         if let result { report?(result, offsetIsReliable) }
         report = nil
         hits = []
@@ -260,11 +260,16 @@ final class Listener {
             self.takeTriplets = nil
             if wasListening { return }
             hits = []
+            anchor = nil
+            notes = nil
             result = nil
             hitCount = 0
         }
         if takeTriplets == nil { takeTriplets = countsTriplets }
-        if anchor?.msPerBeat != hit.msPerBeat { anchor = hit }
+        if anchor?.msPerBeat != hit.msPerBeat {
+            anchor = hit
+            notes = nil
+        }
         hits.append(hit)
         // Ten minutes of fast sixteenths. Beyond that the oldest hits make room.
         if hits.count > 6000 { hits.removeFirst(hits.count - 6000) }
@@ -279,7 +284,7 @@ final class Listener {
             result = Timing.analyse(hits, triplets: takeTriplets ?? countsTriplets)
         }
         if let pattern, hitCount.isMultiple(of: 8) {
-            notes = NoteTiming.analyse(hits, pattern: pattern, anchor: anchor)
+            notes = NoteTiming.analyse(hits, pattern: pattern, anchor: anchor, reliable: offsetIsReliable)
         }
         // Keep what has been measured even if the app is closed mid-take.
         if hitCount.isMultiple(of: 32), let result { report?(result, offsetIsReliable) }

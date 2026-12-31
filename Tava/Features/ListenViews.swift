@@ -149,8 +149,7 @@ struct ListenPanel: View {
     private var save: (TimingResult, Bool) -> Void {
         { [entry, context, listener] result, offsetIsReliable in
             guard entry.modelContext != nil, !entry.isDeleted else { return }
-            // Without a trusted zero the notes would all be marked late by the headphones.
-            entry.noteTiming = offsetIsReliable ? listener.notes : listener.notes?.centred
+            entry.noteTiming = listener.notes
             entry.timingScore = result.score
             entry.timingSpreadMs = result.spreadMs
             entry.timingOffsetMs = offsetIsReliable ? result.offsetMs : nil

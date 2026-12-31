@@ -2905,6 +2905,47 @@ struct NotationTests {
         #expect(timing.notes.map(\.hits).reduce(0, +) == 32)
     }
 
+    @Test func longHostTimesKeepMidpointsUnassignedAndIgnoreNonfiniteHits() throws {
+        let pattern = try #require(Rudiments.pattern(named: "Flam accent"))
+        var hits = play(pattern, times: 4, bpm: 97, from: 0.5, at: 900_000)
+        let first = try #require(hits.first)
+        var middle = first
+        middle.hostSeconds = try #require(first.hostSeconds) + first.msPerBeat / 6000
+        hits += [middle, TimingHit(beat: 0, msPerBeat: first.msPerBeat, hostSeconds: .infinity)]
+        let timing = try #require(NoteTiming.analyse(hits, pattern: pattern))
+        #expect(timing.notes.allSatisfy { $0.hits == 4 })
+        #expect(NoteTiming.analyse([TimingHit(beat: 0, msPerBeat: 0, hostSeconds: 1)], pattern: pattern) == nil)
+    }
+
+    @Test func retainedAnchorKeepsTheLeadAcrossSixThousandHitsAndTempoChanges() throws {
+        let pattern = try #require(Rudiments.pattern(named: "Paradiddle-diddle"))
+        let hits = play(pattern, times: 1003, from: 1.5) { $0.id == 0 ? -15 : 0 }
+        let window = Array(hits.dropLast(2).suffix(6000))
+        let timing = try #require(NoteTiming.analyse(window, pattern: pattern, anchor: hits.first))
+        #expect(timing.cycles == 1003)
+        #expect(abs(try #require(timing.notes[0].offsetMs) + 15) < 0.01)
+        let slow = play(pattern, times: 4, bpm: 80, at: 900)
+        let fast = play(pattern, times: 4, at: 950) { $0.id == 2 ? 12 : 0 }
+        let restarted = try #require(NoteTiming.analyse(window + slow + fast, pattern: pattern, anchor: hits.first))
+        #expect(restarted.cycles == 4)
+        #expect(restarted.worst()?.note == 2)
+    }
+
+    @Test func wirelessDelayDoesNotRotateStickingOrClaimAbsoluteTiming() throws {
+        let pattern = try #require(Rudiments.pattern(named: "Paradiddle"))
+        let hits = play(pattern, times: 5) { $0.hand == .left ? 136 : 120 }
+        let timing = try #require(NoteTiming.analyse(hits, pattern: pattern, reliable: false))
+        #expect(timing.isRelative == true)
+        #expect(abs(try #require(timing.leftBehindRightMs) - 16) < 0.01)
+        #expect(abs(try #require(timing.rightMs) + 8) < 0.01)
+        var partial = timing
+        partial.notes[0].offsetMs = nil
+        let spoken = NotationView(pattern: pattern, timing: partial).spoken
+        #expect(spoken.contains("too few hits") && spoken.contains("average") && !spoken.contains("click"))
+        let flam = try #require(Rudiments.pattern(named: "Flam"))
+        #expect(NotationView(pattern: flam).spoken == "left grace, right, right grace, left")
+    }
+
     @Test func onlyTheStretchAtThePresentTempoIsRead() throws {
         let pattern = try #require(Rudiments.pattern(named: "Single paradiddle"))
         let slow = play(pattern, times: 4, bpm: 100) { _ in 30 }

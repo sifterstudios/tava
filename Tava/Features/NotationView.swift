@@ -25,14 +25,16 @@ struct NotationView: View {
         .accessibilityValue(spoken)
     }
 
-    private var spoken: String {
-        let sticking = pattern.notes.map { $0.hand == .right ? "right" : "left" }.joined(separator: " ")
-        guard let marks else { return sticking }
-        let out = marks.compactMap { mark -> String? in
-            guard let offset = mark.offsetMs, abs(offset) > NoteTiming.tolerance else { return nil }
-            return "note \(mark.note + 1) \(Int(abs(offset).rounded())) milliseconds \(offset < 0 ? "ahead" : "behind")"
+    var spoken: String {
+        let sticking = pattern.notes.map { note in
+            let grace = note.hand == .right ? "left grace, " : "right grace, "
+            return String(repeating: grace, count: note.graces) + (note.hand == .right ? "right" : "left")
+        }.joined(separator: ", ")
+        guard let marks, let timing else { return sticking }
+        let readings = marks.map { mark in
+            "Note \(mark.note + 1), " + (mark.offsetMs.map { timing.description(of: $0) } ?? "too few hits")
         }
-        return sticking + ". " + (out.isEmpty ? "Every note on the click." : out.joined(separator: ", "))
+        return sticking + ". " + readings.joined(separator: ". ")
     }
 
     // MARK: Drawing
@@ -257,8 +259,7 @@ struct NotationPanel: View {
 
     var body: some View {
         if let pattern = Rudiments.pattern(named: name) {
-            let live = listener.offsetIsReliable ? listener.notes : listener.notes?.centred
-            let timing = listener.isListening && !listener.isCalibrating ? live : stored
+            let timing = listener.isListening && !listener.isCalibrating ? listener.notes : stored
             VStack(alignment: .leading, spacing: Metric.small) {
                 NotationView(pattern: pattern, timing: timing)
                 if let timing, timing.notes.count == pattern.notes.count {
@@ -290,8 +291,10 @@ struct NoteSummary: View {
     private var caption: String {
         if let lag = timing.leftBehindRightMs, abs(lag) >= Coach.handLagMs {
             let size = Int(abs(lag).rounded())
-            return lag > 0 ? "Left hand \(size) ms after the right." : "Right hand \(size) ms after the left."
+            let lagText = lag > 0 ? "Left hand \(size) ms after the right." : "Right hand \(size) ms after the left."
+            return timing.isRelative == true ? lagText + " Marks compare notes with the take’s average." : lagText
         }
+        if timing.isRelative == true { return "Minus is earlier than the take’s average, plus is later." }
         return "Minus is ahead of the click, plus is behind."
     }
 
@@ -307,7 +310,7 @@ struct NoteSummary: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title) hand")
-        .accessibilityValue(Timing.offsetText(ms))
+        .accessibilityValue(timing.description(of: ms))
     }
 }
 

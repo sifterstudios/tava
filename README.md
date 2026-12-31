@@ -1,11 +1,11 @@
 # Tava
 
-A practice journal and metronome for drummers, for iPhone. Log what you practise and at what
-tempo, check in on how the day felt and what the weather was, and see whether the hours add
-up to progress.
+A practice journal and metronome for drummers on iPhone, iPad and Mac. Log what you
+practise and at what tempo, check in on how the day felt and what the weather was, and
+see whether the hours add up to progress.
 
-Native SwiftUI and SwiftData, iOS 26.1 or later. The journal lives on the phone and syncs
-through the owner's iCloud account. There is no server and no login.
+Native SwiftUI and SwiftData on iOS, iPadOS and macOS 26.1 or later. The journal lives on
+the device and syncs through the owner's iCloud account. There is no server and no login.
 
 What the app should do, story by story, is in [docs/stories.md](docs/stories.md).
 

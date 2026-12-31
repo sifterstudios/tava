@@ -28,7 +28,7 @@ struct ExercisePicker: View {
 
     private var inline: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: Metric.medium) {
                 Text(title)
                     .font(.title3.weight(.semibold))
                 Spacer()
@@ -39,13 +39,13 @@ struct ExercisePicker: View {
                         .secondaryAction()
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Metric.large)
             .padding(.top, 14)
             TextField("Search exercises", text: $search)
                 .textFieldStyle(.plain)
                 .padding(Metric.small)
                 .background(Color.tavaWell, in: Surface.well)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, Metric.large)
                 .padding(.vertical, 10)
             Divider()
             if exercises.isEmpty {
@@ -147,7 +147,7 @@ struct ExerciseRow: View {
     let exercise: Exercise
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Metric.medium) {
             SkillSymbol(category: exercise.category)
                 .font(.subheadline)
             VStack(alignment: .leading, spacing: 2) {
@@ -196,9 +196,9 @@ struct EmptyLibrary: View {
             // Only the horizontal layout needs unbroken labels. At large text sizes
             // even a single button can be wider than the column.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { actions }
+                HStack(spacing: Metric.small) { actions }
                     .fixedSize()
-                VStack(spacing: 8) { actions }
+                VStack(spacing: Metric.small) { actions }
                     .lineLimit(nil)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -480,9 +480,9 @@ struct ExerciseDetailView: View {
         PanelList {
             Section {
                 HStack {
-                    StatTile(title: "Total time", value: Format.duration(total))
-                    StatTile(title: "Best tempo", value: series.map(\.bpm).max().map { "\($0)" } ?? "–")
-                    StatTile(title: "Times", value: "\(entries.count)")
+                    StatFigure(title: "Total time", value: Format.duration(total))
+                    StatFigure(title: "Best tempo", value: series.map(\.bpm).max().map { "\($0)" } ?? "–")
+                    StatFigure(title: "Times", value: "\(entries.count)")
                 }
                 #if os(macOS)
                 .padding(.bottom, 10)
@@ -499,7 +499,7 @@ struct ExerciseDetailView: View {
                 } else {
                     BPMChart(series: series, target: exercise.targetBPM)
                         .frame(height: 200)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, Metric.small)
                 }
             }
 
@@ -508,7 +508,7 @@ struct ExerciseDetailView: View {
                 TitledSection("Timing") {
                     TimingChart(series: timing)
                         .frame(height: 160)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, Metric.small)
                 }
             }
 
@@ -574,10 +574,10 @@ struct ExerciseDetailView: View {
                     .frame(maxWidth: Platform.actionWidth, minHeight: Platform.actionHeight)
             }
             .buttonStyle(.action)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
+            .padding(.horizontal, Metric.large)
+            .padding(.bottom, Metric.small)
             #if os(macOS)
-            .padding(.top, 8)
+            .padding(.top, Metric.small)
             // A bar of its own, so the button never sits on top of the rows.
             .frame(maxWidth: .infinity)
             .background(Color.tavaGround)
@@ -604,12 +604,12 @@ struct ExerciseDetailView: View {
     }
 }
 
-struct StatTile: View {
+struct StatFigure: View {
     let title: String
     let value: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Metric.tight) {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -618,7 +618,7 @@ struct StatTile: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
-        .padding(12)
+        .padding(Metric.medium)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.tavaGround, in: Surface.well)
         .accessibilityElement(children: .combine)
@@ -646,7 +646,7 @@ struct BPMChart: View {
                 LineMark(x: .value("Day", point.day, unit: .day), y: .value("BPM", point.bpm))
                     .interpolationMethod(.monotone)
                     .foregroundStyle(Color.tavaInk)
-                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .lineStyle(StrokeStyle(lineWidth: Metric.liveLine, lineCap: .round))
                 if series.count <= 40 {
                     PointMark(x: .value("Day", point.day, unit: .day), y: .value("BPM", point.bpm))
                         .symbolSize(28)
@@ -655,7 +655,7 @@ struct BPMChart: View {
             }
             if let target {
                 RuleMark(y: .value("Target", target))
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    .lineStyle(StrokeStyle(lineWidth: Metric.hair, dash: [4, 4]))
                     .foregroundStyle(.secondary)
                     // The line climbs towards the target on the right, so the label goes left.
                     .annotation(position: .top, alignment: .leading) {

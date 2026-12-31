@@ -2019,12 +2019,12 @@ struct CoachTests {
         #expect(sleep.isClear)
         #expect(sleep.groups.map(\.label) == ["after 7 h of sleep or more", "after less than 7 h of sleep"])
         #expect(sleep.groups.map(\.days) == [4, 4])
-        #expect(FactorsCard.verdict(sleep) == "You play best after 7 h of sleep or more.")
+        #expect(FactorsPanel.verdict(sleep) == "You play best after 7 h of sleep or more.")
         // Every one of these days follows a day off, so there is nothing to compare.
         let rest = try #require(effects.first { $0.kind == .rest })
         #expect(!rest.canCompare)
-        #expect(FactorsCard.verdict(rest) == "Not enough days to compare yet.")
-        #expect(FactorsCard.verdict(try #require(effects.first { $0.kind == .mood })) == "Tap how the day feels on Today, and this fills in.")
+        #expect(FactorsPanel.verdict(rest) == "Not enough days to compare yet.")
+        #expect(FactorsPanel.verdict(try #require(effects.first { $0.kind == .mood })) == "Tap how the day feels on Today, and this fills in.")
     }
 
     @Test func aSmallDifferenceIsNotCalledADifference() throws {
@@ -2032,7 +2032,7 @@ struct CoachTests {
         let sleep = try #require(Coach.factors(entries, days: days, calendar: calendar).first { $0.kind == .sleep })
         #expect(sleep.canCompare)
         #expect(!sleep.isClear)
-        #expect(FactorsCard.verdict(sleep) == "No clear difference so far.")
+        #expect(FactorsPanel.verdict(sleep) == "No clear difference so far.")
     }
 
     @Test func threeDaysOnOneSideIsTooFew() throws {
@@ -2053,8 +2053,8 @@ struct CoachTests {
         let mood = try #require(effects.first { $0.kind == .mood })
         let weather = try #require(effects.first { $0.kind == .weather })
         #expect(mood.groups.map(\.days) == [4, 4])
-        #expect(FactorsCard.verdict(mood) == "You play best on days you feel good.")
-        #expect(FactorsCard.verdict(weather) == "You play best in grey or wet weather.")
+        #expect(FactorsPanel.verdict(mood) == "You play best on days you feel good.")
+        #expect(FactorsPanel.verdict(weather) == "You play best in grey or wet weather.")
     }
 
     @Test func equallyGoodTimesOfDayAreBothNamed() throws {
@@ -2065,7 +2065,7 @@ struct CoachTests {
         }
         let time = try #require(Coach.factors(entries, days: [], calendar: calendar).first { $0.kind == .timeOfDay })
         #expect(time.days == 4)
-        #expect(FactorsCard.verdict(time) == "You play best in the afternoon and in the morning.")
+        #expect(FactorsPanel.verdict(time) == "You play best in the afternoon and in the morning.")
     }
 
     @Test func timeOfDayAndDaysOffAreReadFromThePracticeItself() throws {

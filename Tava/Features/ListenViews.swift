@@ -2,7 +2,7 @@ import Charts
 import SwiftData
 import SwiftUI
 
-/// The part of the tempo card that listens: a button to start, then each hit as a dot
+/// The part of the tempo panel that listens: a button to start, then each hit as a tick
 /// either side of the click, and the take's tightness.
 struct ListenPanel: View {
     @Environment(\.modelContext) private var context
@@ -65,8 +65,7 @@ struct ListenPanel: View {
     private func reading(score: Int, spread: Double, offset: Double?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("\(score)")
-                .font(.system(size: 34, weight: .bold))
-                .monospacedDigit()
+                .font(.figure(34))
                 .contentTransition(.numericText(value: Double(score)))
             VStack(alignment: .leading, spacing: 1) {
                 Text("Tightness, of 100")
@@ -184,7 +183,7 @@ struct TimingChart: View {
             LineMark(x: .value("Day", point.day, unit: .day), y: .value("Tightness", point.bpm))
                 .interpolationMethod(.monotone)
                 .foregroundStyle(Color.tavaInk)
-                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .lineStyle(StrokeStyle(lineWidth: Metric.liveLine, lineCap: .round))
             if series.count <= 40 {
                 PointMark(x: .value("Day", point.day, unit: .day), y: .value("Tightness", point.bpm))
                     .symbolSize(28)

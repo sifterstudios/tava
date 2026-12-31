@@ -20,7 +20,7 @@ struct SettingsView: View {
 
     var body: some View {
         #if os(macOS)
-        // The Settings window: the system's grouped form, as tall as what it holds.
+        // The Settings window: the system's column form, as tall as what it holds.
         form
         #else
         NavigationStack {

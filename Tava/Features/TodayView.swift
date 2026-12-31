@@ -26,7 +26,7 @@ struct TodayView: View {
                 if let day = app.shownDay {
                     DayDetailView(day: day)
                         // Keep the day clear of the window toolbar.
-                        .padding(.top, 12)
+                        .padding(.top, Metric.medium)
                         .background(Color.tavaGround)
                         .toolbar {
                             ToolbarItem(placement: .navigation) {
@@ -129,14 +129,14 @@ struct TodayView: View {
         #if os(macOS)
         // A desk, not a feed: the streak on the left, the session in the middle where it
         // stays visible, the day's notes on the right. Each side scrolls on its own.
-        return HStack(alignment: .top, spacing: 16) {
+        return HStack(alignment: .top, spacing: Metric.large) {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: Metric.large) {
                     positionPanel(week, samples: weekSamples, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
-                    SuggestionsCard(samples: samples, now: now)
-                    TodayRoutinesCard()
+                    SuggestionsPanel(samples: samples, now: now)
+                    TodayRoutinesPanel()
                 }
-                .padding(.bottom, 16)
+                .padding(.bottom, Metric.large)
             }
             .scrollIndicators(.never)
             // The sides give up width first, so the session keeps room in a small window.
@@ -144,42 +144,42 @@ struct TodayView: View {
             SessionDesk()
                 .frame(minWidth: 420)
                 .layoutPriority(1)
-                .padding(.bottom, 16)
+                .padding(.bottom, Metric.large)
             ScrollView {
-                VStack(spacing: 16) {
-                    CheckInCard(day: today, ruled: false)
+                VStack(spacing: Metric.large) {
+                    CheckInPanel(day: today, ruled: false)
                         .id(today)
                     if !todayEntries.isEmpty {
-                        practiceCard(todayEntries, now: now)
+                        practicePanel(todayEntries, now: now)
                     }
                 }
-                .padding(.bottom, 16)
+                .padding(.bottom, Metric.large)
             }
             .scrollIndicators(.never)
             .frame(minWidth: 240, idealWidth: 300, maxWidth: 300)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
+        .padding(.horizontal, Metric.large)
+        .padding(.top, Metric.small)
         .background(Color.tavaGround)
         #else
-        return DashboardScrollView(widePadding: 24) { wide in
+        return DashboardScrollView(widePadding: Metric.section) { wide in
             // Changing the layout keeps the note field and its focus alive during a resize.
             let layout = wide
-                ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
-                : AnyLayout(VStackLayout(spacing: 16))
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: Metric.large))
+                : AnyLayout(VStackLayout(spacing: Metric.large))
             layout {
-                VStack(spacing: 16) {
+                VStack(spacing: Metric.large) {
                     positionPanel(week, samples: weekSamples, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
                     // A phone pins the one large target above the tab bar instead.
                     if sizeClass != .compact { startButton }
-                    SuggestionsCard(samples: samples, now: now)
-                    TodayRoutinesCard()
+                    SuggestionsPanel(samples: samples, now: now)
+                    TodayRoutinesPanel()
                 }
-                VStack(spacing: 16) {
-                    CheckInCard(day: today)
+                VStack(spacing: Metric.large) {
+                    CheckInPanel(day: today)
                         .id(today)
                     if !todayEntries.isEmpty {
-                        practiceCard(todayEntries, now: now)
+                        practicePanel(todayEntries, now: now)
                     }
                 }
             }
@@ -278,7 +278,7 @@ struct TodayView: View {
         .buttonStyle(.action)
     }
 
-    private func practiceCard(_ todayEntries: [PracticeEntry], now: Date) -> some View {
+    private func practicePanel(_ todayEntries: [PracticeEntry], now: Date) -> some View {
         Panel {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Practised today")
@@ -292,7 +292,7 @@ struct TodayView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!entry.isFinished)
-                    .hoverCardRow()
+                    .hoverPanelRow()
                 }
             }
         }

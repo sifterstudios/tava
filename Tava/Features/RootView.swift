@@ -84,7 +84,7 @@ struct RootView: View {
 }
 
 private extension View {
-    /// A tab's lists are plain rows on the canvas. The sidebar keeps the system's look.
+    /// A tab's lists are plain rows on the ground. The sidebar keeps the system's look.
     func tabContent() -> some View {
         #if os(macOS)
         listStyle(.plain)
@@ -118,7 +118,7 @@ struct SessionAccessory: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Metric.large)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

@@ -59,46 +59,46 @@ struct InsightsView: View {
         let streaks = Stats.streaks(in: totals, calendar: calendar)
 
         return DashboardScrollView { wide in
-            VStack(spacing: 16) {
+            VStack(spacing: Metric.large) {
                 Picker("Period", selection: $period) {
                     ForEach(Period.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
 
-                let tiles = [
-                    StatTile(title: "Total", value: Format.duration(totalSeconds)),
-                    StatTile(title: "Per day", value: Format.duration(totalSeconds / Double(period.days))),
-                    StatTile(title: "Days practised", value: "\(totals.filter { $0.seconds > 0 }.count) of \(period.days)"),
-                    StatTile(
+                let figures = [
+                    StatFigure(title: "Total", value: Format.duration(totalSeconds)),
+                    StatFigure(title: "Per day", value: Format.duration(totalSeconds / Double(period.days))),
+                    StatFigure(title: "Days practised", value: "\(totals.filter { $0.seconds > 0 }.count) of \(period.days)"),
+                    StatFigure(
                         title: "Streak (best \(streaks.best))",
                         value: streaks.current == 1 ? "1 day" : "\(streaks.current) days"),
                 ]
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: wide ? 4 : 2), spacing: 10) {
-                    ForEach(tiles.indices, id: \.self) { tiles[$0] }
+                    ForEach(figures.indices, id: \.self) { figures[$0] }
                 }
 
-                timeCard(totals)
-                let wheel = SkillWheelCard(wheel: Coach.wheel(samples, exercises: exercises.map(\.info)))
+                timePanel(totals)
+                let wheel = SkillWheelPanel(wheel: Coach.wheel(samples, exercises: exercises.map(\.info)))
                 // Every logged day counts here: a month is too few days to compare.
-                let factors = FactorsCard(effects: Coach.factors(
+                let factors = FactorsPanel(effects: Coach.factors(
                     all,
                     days: sleep.samples(merging: PracticeStore.latestLogs(logs, calendar: calendar).map(\.sample), calendar: calendar),
                     calendar: calendar))
                 if wide {
-                    HStack(alignment: .top, spacing: 16) {
+                    HStack(alignment: .top, spacing: Metric.large) {
                         // Paired so the two columns end at about the same height.
-                        VStack(spacing: 16) {
+                        VStack(spacing: Metric.large) {
                             wheel
-                            tempoCard(all: all, from: from)
+                            tempoPanel(all: all, from: from)
                         }
                         factors
                     }
-                    categoryCard(Stats.categoryTotals(samples), total: totalSeconds)
+                    categoryPanel(Stats.categoryTotals(samples), total: totalSeconds)
                 } else {
                     wheel
                     factors
-                    tempoCard(all: all, from: from)
-                    categoryCard(Stats.categoryTotals(samples), total: totalSeconds)
+                    tempoPanel(all: all, from: from)
+                    categoryPanel(Stats.categoryTotals(samples), total: totalSeconds)
                 }
             }
         }
@@ -106,16 +106,15 @@ struct InsightsView: View {
 
     // MARK: Time
 
-    private func timeCard(_ totals: [DayTotal]) -> some View {
+    private func timePanel(_ totals: [DayTotal]) -> some View {
         let unit: Calendar.Component = period == .year ? .weekOfYear : .day
         return Panel {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Metric.medium) {
                 Text(period == .year ? "Time per week" : "Time per day")
                     .sectionLabel()
                 Chart(totals) { day in
                     BarMark(x: .value("Day", day.day, unit: unit), y: .value("Hours", day.seconds / 3600))
                         .foregroundStyle(Color.tavaInk)
-                        .clipShape(.rect(cornerRadius: 1))
                 }
                 .chartYAxis {
                     AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
@@ -135,9 +134,9 @@ struct InsightsView: View {
 
     // MARK: Categories
 
-    private func categoryCard(_ categories: [CategoryTotal], total: TimeInterval) -> some View {
+    private func categoryPanel(_ categories: [CategoryTotal], total: TimeInterval) -> some View {
         Panel {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Metric.medium) {
                 Text("Where the time went")
                     .sectionLabel()
                 if categories.isEmpty {
@@ -145,7 +144,7 @@ struct InsightsView: View {
                 } else {
                     let largest = categories.first?.seconds ?? 1
                     ForEach(categories) { item in
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: Metric.tight) {
                             HStack {
                                 Label(item.category.title, systemImage: item.category.symbol)
                                     .font(.subheadline.weight(.medium))
@@ -165,7 +164,7 @@ struct InsightsView: View {
 
     // MARK: Tempo
 
-    private func tempoCard(all: [EntrySample], from: Date) -> some View {
+    private func tempoPanel(all: [EntrySample], from: Date) -> some View {
         let withTempo = Set(all.filter { $0.bpm != nil }.compactMap(\.exerciseID))
         let options = exercises.filter { withTempo.contains($0.id) }
         // Default to the exercise most recently practised with a tempo.
@@ -173,7 +172,7 @@ struct InsightsView: View {
         let chosen = options.first { $0.id == chosenExerciseID } ?? options.first { $0.id == latest } ?? options.first
 
         return Panel {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Metric.medium) {
                 HStack {
                     Text("Tempo")
                         .sectionLabel()
@@ -187,7 +186,7 @@ struct InsightsView: View {
                                 ForEach(options) { Text($0.name).tag($0.id) }
                             }
                         } label: {
-                            HStack(spacing: 4) {
+                            HStack(spacing: Metric.tight) {
                                 Text(chosen.name)
                                     .lineLimit(1)
                                 Image(systemName: "chevron.up.chevron.down")

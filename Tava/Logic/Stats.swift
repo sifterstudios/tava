@@ -148,7 +148,7 @@ enum Stats {
         Set(entries.filter { $0.seconds > 0 }.map { calendar.startOfDay(for: $0.start) })
     }
 
-    /// Use the same date window as the time and day-count tiles in Insights.
+    /// Use the same date window as the time and day-count figures in Insights.
     static func streaks(in totals: [DayTotal], calendar: Calendar) -> (current: Int, best: Int) {
         guard let today = totals.last?.day else { return (0, 0) }
         let days = Set(totals.filter { $0.seconds > 0 }.map(\.day))

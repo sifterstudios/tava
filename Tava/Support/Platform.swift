@@ -21,7 +21,7 @@ enum Platform {
         #endif
     }
 
-    /// Vertical padding inside a raised button. Mac buttons are flatter.
+    /// Vertical padding inside an action button. Mac buttons are flatter.
     static var buttonPadding: CGFloat {
         #if os(iOS)
         10

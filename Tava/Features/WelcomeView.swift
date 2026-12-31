@@ -68,7 +68,7 @@ struct WelcomeView: View {
             actions
         }
         .frame(maxWidth: 520)
-        .padding(24)
+        .padding(Metric.section)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.tavaGround)
         .tavaContentStyle()
@@ -77,20 +77,20 @@ struct WelcomeView: View {
             intro
                 .padding(.top, 32)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, Metric.section)
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
             actions
-                .padding(.horizontal, 24)
-                .padding(.bottom, 8)
+                .padding(.horizontal, Metric.section)
+                .padding(.bottom, Metric.small)
         }
         #endif
     }
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: 28) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Metric.small) {
                 // The mark: a few lines of a pulse plot.
                 VStack(spacing: 0) {
                     ForEach(Array(Self.mark.enumerated()), id: \.offset) { index, values in
@@ -165,12 +165,12 @@ struct WelcomeView: View {
     ]
 
     private func point(_ symbol: String, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .top, spacing: Metric.large) {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
                 .frame(width: 28)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Metric.tight) {
                 Text(title)
                     .font(.headline)
                 Text(text)

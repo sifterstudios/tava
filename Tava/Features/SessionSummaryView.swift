@@ -66,20 +66,20 @@ struct SessionSummaryView: View {
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, Metric.small)
                     .listRowBackground(Color.clear)
                     .accessibilityElement(children: .combine)
                 }
 
                 TitledSection("What you practised") {
                     ForEach(summary.lines) { line in
-                        HStack(spacing: 12) {
+                        HStack(spacing: Metric.medium) {
                             SkillSymbol(category: line.category)
                                 .font(.subheadline)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(line.name)
                                     .lineLimit(1)
-                                HStack(spacing: 8) {
+                                HStack(spacing: Metric.small) {
                                     Text(Format.duration(line.seconds))
                                     if let bpm = line.bpm {
                                         Text("\(bpm) BPM")

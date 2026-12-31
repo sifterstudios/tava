@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: What to practise next
 
 /// Up to three exercises worth playing next, each with the reason. One tap starts it.
-struct SuggestionsCard: View {
+struct SuggestionsPanel: View {
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
@@ -33,7 +33,7 @@ struct SuggestionsCard: View {
                             row(suggestion, isLast: index == suggestions.count - 1)
                         }
                         .buttonStyle(.plain)
-                        .hoverCardRow()
+                        .hoverPanelRow()
                         .accessibilityHint("Starts timing this exercise")
                     }
                 }
@@ -75,12 +75,12 @@ extension Exercise {
 
 /// The eight areas of drumming as a radar chart. A spoke reaches further out the more
 /// time the area got and the better it went.
-struct SkillWheelCard: View {
+struct SkillWheelPanel: View {
     let wheel: SkillWheel?
 
     var body: some View {
         Panel {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Metric.medium) {
                 Text("Your playing, all round")
                     .sectionLabel()
                 if let wheel {
@@ -111,7 +111,7 @@ struct SkillWheelCard: View {
     }
 
     private func line(_ title: String, _ areas: [ExerciseCategory]) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
             Text(title)
                 .foregroundStyle(.secondary)
                 .frame(width: 78, alignment: .leading)
@@ -140,7 +140,7 @@ struct SkillWheelChart: View {
             ZStack {
                 ForEach(1...4, id: \.self) { ring in
                     polygon(center, areas.map { _ in radius * Double(ring) / 4 })
-                        .stroke(ring == 4 ? Color.tavaRule : Color.tavaRule.opacity(0.5), lineWidth: 1)
+                        .stroke(ring == 4 ? Color.tavaRule : Color.tavaRule.opacity(0.5), lineWidth: Metric.hair)
                 }
                 Path { path in
                     for index in areas.indices {
@@ -148,7 +148,7 @@ struct SkillWheelChart: View {
                         path.addLine(to: point(center, radius, index))
                     }
                 }
-                .stroke(Color.tavaRule.opacity(0.5), lineWidth: 1)
+                .stroke(Color.tavaRule.opacity(0.5), lineWidth: Metric.hair)
 
                 // A spoke at zero still shows as a small shape instead of a line.
                 let reach = areas.map { radius * max($0.level, 0.04) }
@@ -207,7 +207,7 @@ struct SkillWheelChart: View {
 // MARK: Factors
 
 /// What the days Tava knows about say helps or hurts, clearest first.
-struct FactorsCard: View {
+struct FactorsPanel: View {
     let effects: [FactorEffect]
 
     var body: some View {
@@ -230,7 +230,7 @@ struct FactorsCard: View {
     }
 
     private func row(_ effect: FactorEffect) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Metric.small) {
             Label(effect.kind.title, systemImage: effect.kind.symbol)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(effect.isClear ? Color.tavaInk : Color.secondary)

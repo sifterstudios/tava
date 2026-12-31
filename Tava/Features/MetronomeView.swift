@@ -23,7 +23,7 @@ struct MetronomeView: View {
 
                     SubdivisionPicker()
 
-                    HStack(spacing: 12) {
+                    HStack(spacing: Metric.medium) {
                         Button {
                             metronome.tapTempo()
                         } label: {
@@ -58,7 +58,7 @@ struct MetronomeView: View {
                     }
                     .buttonStyle(.action)
 
-                    TrainerCard()
+                    TrainerPanel()
                 }
                 .padding(20)
                 .frame(maxWidth: 560)
@@ -146,7 +146,7 @@ struct BeatDots: View {
             Circle().fill(color).frame(width: 11, height: 11)
                 .scaleEffect(isSounding ? 1.25 : 1)
         case .mute:
-            Circle().strokeBorder(color, lineWidth: 1.5).frame(width: 11, height: 11)
+            Circle().strokeBorder(color, lineWidth: Metric.line).frame(width: 11, height: 11)
         }
     }
 }
@@ -170,14 +170,14 @@ struct TrainerStepNotice: View {
 }
 
 /// Sets up and runs the tempo trainer: the click speeds up by itself towards a target.
-struct TrainerCard: View {
+struct TrainerPanel: View {
     @Environment(Metronome.self) private var metronome
     @AppStorage("trainer.target") private var target = 140
     @AppStorage("trainer.step") private var step = 5
     @AppStorage("trainer.bars") private var bars = 4
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Metric.medium) {
             Label("Speed up gradually", systemImage: "chart.line.uptrend.xyaxis")
                 .sectionLabel()
             if let trainer = metronome.trainer {

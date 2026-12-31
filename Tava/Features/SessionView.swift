@@ -94,7 +94,7 @@ struct SessionView: View {
                 let isFirst = session.sortedEntries.isEmpty
                 if !isFirst {
                     // Stays up while choosing what's next: the session is still running.
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
                         TimelineView(.periodic(from: .now, by: 1)) { timeline in
                             Text(Format.clock(session.elapsed(at: timeline.date)))
                                 .font(.title2.weight(.semibold).monospacedDigit())
@@ -108,8 +108,8 @@ struct SessionView: View {
                             .buttonStyle(.actionQuiet)
                             .disabled(PracticeStore.hasRemoteTimer(session))
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .padding(.horizontal, Metric.large)
+                    .padding(.vertical, Metric.medium)
                     Divider()
                 }
                 if isFirst || isPickerPresented {
@@ -139,7 +139,7 @@ struct SessionView: View {
         let current = PracticeStore.currentEntry(of: session)
         let finished = session.sortedEntries.filter(\.isFinished).reversed()
         return ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: Metric.large) {
                 if current != nil || !finished.isEmpty {
                     // Only free practice changes its proportions as the clock runs.
                     let growing = current?.isRunning == true && current?.plannedSeconds == nil && !finished.isEmpty
@@ -156,7 +156,7 @@ struct SessionView: View {
                         session.routineRunnerID != PracticeStore.runnerID
                     {
                         Panel {
-                            VStack(spacing: 8) {
+                            VStack(spacing: Metric.small) {
                                 Text("To control this routine here, first stop using the timer on your other device.")
                                     .font(.subheadline)
                                 Button("Run timer on this device") {
@@ -166,7 +166,7 @@ struct SessionView: View {
                             }
                         }
                     }
-                    CurrentEntryCard(
+                    CurrentEntryPanel(
                         entry: current,
                         stepLabel: routineStep(of: session, for: current),
                         nextName: PracticeStore.nextRoutineStep(of: session)?.exercise?.name,
@@ -192,7 +192,7 @@ struct SessionView: View {
                             .buttonStyle(.action)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
+                        .padding(.vertical, Metric.medium)
                     }
                 }
 
@@ -212,7 +212,7 @@ struct SessionView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(Metric.large)
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
         }
@@ -284,7 +284,7 @@ extension CodeStrip {
     }
 }
 
-private struct CurrentEntryCard: View {
+private struct CurrentEntryPanel: View {
     #if os(macOS)
     @Environment(AppModel.self) private var app
     #endif
@@ -300,7 +300,7 @@ private struct CurrentEntryCard: View {
     let onChoose: () -> Void
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: Metric.large) {
             Panel(ruled: false) {
                 VStack(alignment: .leading, spacing: Metric.medium) {
                     // What is being played: its skill code, its name, and the clock.
@@ -431,7 +431,7 @@ private struct CurrentEntryCard: View {
                 #else
                 BeatDots()
                 #endif
-                HStack(spacing: 12) {
+                HStack(spacing: Metric.medium) {
                     Button {
                         if let tapped = metronome.tapTempo() {
                             entry.bpm = tapped

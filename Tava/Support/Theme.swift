@@ -3,9 +3,9 @@ import SwiftUI
 /// Today and Insights can be narrower than the window when the sidebar is visible.
 struct DashboardScrollView<Content: View>: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
-    // Allow two 336-point Insights cards, the 16-point gap and 32 points of margins.
+    // Allow two 336-point Insights columns, the 16-point gap and 32 points of margins.
     @ScaledMetric(relativeTo: .subheadline) private var minimumWidth: CGFloat = 720
-    var widePadding: CGFloat = 16
+    var widePadding: CGFloat = Metric.large
     @ViewBuilder var content: (Bool) -> Content
 
     var body: some View {
@@ -15,11 +15,11 @@ struct DashboardScrollView<Content: View>: View {
                 content(wide)
                     .frame(maxWidth: 1100)
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, wide ? widePadding : 16)
-                    .padding(.bottom, 24)
+                    .padding(.horizontal, wide ? widePadding : Metric.large)
+                    .padding(.bottom, Metric.section)
                     #if os(macOS)
                     // A window's toolbar has no large title to keep the content off it.
-                    .padding(.top, 12)
+                    .padding(.top, Metric.medium)
                     #endif
             }
         }
@@ -36,14 +36,10 @@ struct ReadableWidth: ViewModifier {
         content
             // The ground shows between the groups, as it does between panels.
             .scrollContentBackground(.hidden)
-            #if os(macOS)
             .listStyle(.plain)
+            #if os(macOS)
             // A list in a Mac sheet has no height of its own and collapses to nothing.
             .frame(minWidth: 320, minHeight: 380)
-            #else
-            // Rows on the ground with a rule between them. Sheets inside a cover do not
-            // inherit the style set at the root.
-            .listStyle(.plain)
             #endif
             .frame(maxWidth: width)
             .frame(maxWidth: .infinity)
@@ -115,7 +111,7 @@ private struct RowHover: ViewModifier {
             .background {
                 if isHovered && !isSelected {
                     Surface.well.fill(Color.tavaInk.opacity(0.10))
-                        .padding(.horizontal, inList ? -6 : -8)
+                        .padding(.horizontal, inList ? -6 : -Metric.small)
                         .padding(.vertical, inList ? -3 : 0)
                 }
             }
@@ -134,7 +130,7 @@ extension View {
         #endif
     }
 
-    func hoverCardRow() -> some View {
+    func hoverPanelRow() -> some View {
         #if os(macOS)
         modifier(RowHover(inList: false))
         #else

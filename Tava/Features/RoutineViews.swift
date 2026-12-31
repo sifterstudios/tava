@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 
 /// The routines on Today: one tap starts a whole planned session.
-struct TodayRoutinesCard: View {
+struct TodayRoutinesPanel: View {
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
     @Query(sort: \PracticeRoutine.createdAt) private var routines: [PracticeRoutine]
@@ -38,7 +38,7 @@ struct TodayRoutinesCard: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(!activeSessions.isEmpty)
-                        .hoverCardRow()
+                        .hoverPanelRow()
                         .accessibilityHint("Starts the routine")
                         if routine.id != startable.last?.id {
                             Divider()
@@ -247,10 +247,10 @@ struct RoutineEditorView: View {
             }
             .buttonStyle(.action)
             .disabled(steps.isEmpty || !activeSessions.isEmpty)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
+            .padding(.horizontal, Metric.large)
+            .padding(.bottom, Metric.small)
             #if os(macOS)
-            .padding(.top, 8)
+            .padding(.top, Metric.small)
             // A bar of its own, so the button never sits on top of the rows.
             .frame(maxWidth: .infinity)
             .background(Color.tavaGround)
@@ -290,7 +290,7 @@ private struct StepRow: View {
 
     var body: some View {
         Stepper(value: $step.minutes, in: 1...180) {
-            HStack(spacing: 12) {
+            HStack(spacing: Metric.medium) {
                 if let exercise = step.exercise {
                     SkillSymbol(category: exercise.category)
                         .font(.subheadline)

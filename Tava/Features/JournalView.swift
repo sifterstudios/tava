@@ -130,12 +130,12 @@ struct JournalView: View {
                         // A Mac's date field is the compact one; the month grid is tiny here.
                         DatePicker("Day", selection: $selectedDay, in: ...Date.now, displayedComponents: .date)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 12)
+                            .padding(.vertical, Metric.medium)
                         #else
                         DatePicker("Day", selection: $selectedDay, in: ...Date.now, displayedComponents: .date)
                             .datePickerStyle(.graphical)
                         #endif
-                        CheckInCard(day: selectedDay, ruled: false)
+                        CheckInPanel(day: selectedDay, ruled: false)
                             .id(Calendar.current.startOfDay(for: selectedDay))
                     }
                     .padding(.horizontal)
@@ -157,7 +157,7 @@ struct JournalView: View {
     }
 
     private func row(_ day: DaySummary) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Metric.medium) {
             VStack(spacing: 0) {
                 Text(day.day.formatted(.dateTime.weekday(.abbreviated)))
                     .font(.caption2.weight(.semibold))
@@ -166,12 +166,12 @@ struct JournalView: View {
                     .font(.system(.title3, design: .monospaced))
             }
             .frame(width: 40)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Metric.tight) {
                 Text(day.seconds > 0 ? Format.duration(day.seconds) : "No practice")
                     .font(.body.weight(.medium))
                     .foregroundStyle(day.seconds > 0 ? .primary : .secondary)
                 if !day.categories.isEmpty {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Metric.tight) {
                         ForEach(day.categories.prefix(6)) { category in
                             SkillSymbol(category: category, size: 20)
                                 .font(.caption2)
@@ -223,7 +223,7 @@ struct DayDetailView: View {
         let now = Date.now
         PanelList {
             Section {
-                CheckInCard(day: day, ruled: false)
+                CheckInPanel(day: day, ruled: false)
                     .listRowInsets(EdgeInsets(top: 0, leading: Metric.rowInset, bottom: 0, trailing: Metric.rowInset))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)

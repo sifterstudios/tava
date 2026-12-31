@@ -76,11 +76,11 @@ struct TwoPane<Master: View, Detail: View>: View {
                         Text(title)
                             .font(.title2.bold())
                             // Lined up with the readable column the detail's list sits in.
-                            .padding(.horizontal, 8)
+                            .padding(.horizontal, Metric.small)
                             .frame(maxWidth: 720, alignment: .leading)
                             .frame(maxWidth: .infinity)
-                            .padding(.top, 16)
-                            .padding(.bottom, 8)
+                            .padding(.top, Metric.large)
+                            .padding(.bottom, Metric.small)
                     }
                     detail(selection)
                 }

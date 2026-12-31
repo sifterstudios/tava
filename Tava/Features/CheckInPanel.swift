@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The daily check-in: one tap for how the day felt, the weather and last night's sleep,
 /// which fill in by themselves when allowed, and an optional line of text. Used on Today and on each day in the journal.
-struct CheckInCard: View {
+struct CheckInPanel: View {
     @Environment(\.modelContext) private var context
     @Environment(WeatherProvider.self) private var weatherProvider
     @Environment(SleepProvider.self) private var sleepProvider
@@ -15,7 +15,7 @@ struct CheckInCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let day: Date
-    /// False where the card is the first thing under a bar.
+    /// False where the panel is the first thing under a bar.
     let ruled: Bool
 
     init(day: Date, ruled: Bool = true) {
@@ -130,7 +130,7 @@ struct CheckInCard: View {
                     }
                 }
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: Metric.small) {
                     if let weather = log?.weather {
                         WeatherIcon(kind: weather)
                             .accessibilityHidden(true)
@@ -184,7 +184,7 @@ struct CheckInCard: View {
                     }
                 }
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: Metric.small) {
                     Image(systemName: "bed.double.fill")
                         .accessibilityHidden(true)
                     if let hours = slept {

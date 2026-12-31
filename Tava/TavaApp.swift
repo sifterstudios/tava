@@ -62,7 +62,7 @@ struct TavaApp: App {
                 .tavaStyle(sidebar: true)
                 #if os(macOS)
                 // Today's three columns beside the sidebar need this much. Narrower, and
-                // the outer cards slide under the sidebar and past the window's edge.
+                // the outer columns slide under the sidebar and past the window's edge.
                 .frame(minWidth: 1280, minHeight: 700)
                 #else
                 // Set outside RootView so its covers and sheets get them too. On the Mac
@@ -141,7 +141,7 @@ final class AppModel {
 
     var tab: Tab = .today
     #if os(macOS)
-    /// A past day opened from Today's week strip, shown over the desk.
+    /// A past day opened from Today's pulse plot, shown over the desk.
     var shownDay: Date?
     var isSessionDeskVisible: Bool { tab == .today && shownDay == nil }
     #else
@@ -158,7 +158,7 @@ final class AppModel {
         }
     }
 
-    /// A day opened from the week strip can cover the desk even when Today is selected.
+    /// A day opened from the pulse plot can cover the desk even when Today is selected.
     func showSession() {
         #if os(macOS)
         shownDay = nil

@@ -468,9 +468,15 @@ struct PracticeStoreTests {
 
     @Test func exportIncludesEverything() throws {
         let paradiddle = exercise()
-        PracticeStore.logPast(
+        let entry = PracticeStore.logPast(
             exercise: paradiddle, start: start, minutes: 10, bpm: 120, rating: 3, context: context)
-        PracticeStore.dayLogForEditing(start, in: context, calendar: calendar).weather = .snow
+        entry.timingScore = 89
+        entry.timingOffsetMs = -2.5
+        entry.timingSpreadMs = 4.75
+        entry.timingHits = 24
+        let day = PracticeStore.dayLogForEditing(start, in: context, calendar: calendar)
+        day.weather = .snow
+        day.sleepHours = 7.5
         try context.save()
 
         let export = try JournalExport(context: context, now: start)
@@ -485,6 +491,11 @@ struct PracticeStoreTests {
         let decoded = try decoder.decode(JournalExport.self, from: Data(contentsOf: url))
         #expect(decoded.entries.count == 1)
         #expect(decoded.entries.first?.bpm == 120)
+        #expect(decoded.entries.first?.timingScore == 89)
+        #expect(decoded.entries.first?.timingOffsetMs == -2.5)
+        #expect(decoded.entries.first?.timingSpreadMs == 4.75)
+        #expect(decoded.entries.first?.timingHits == 24)
+        #expect(decoded.days.first?.sleepHours == 7.5)
     }
 
     @Test func exportPreservesSessionsAndUnfinishedTimers() throws {
@@ -1822,6 +1833,21 @@ struct CoachTests {
         #expect(sleep.days == 7)
     }
 
+    @Test func moodAndWeatherCompareDistinctDaysAtTheSixPointBoundary() throws {
+        let entries = (1...8).map { day in
+            EntrySample(start: date(day), seconds: 600, category: .fills, name: "x", timing: day <= 4 ? 76 : 70)
+        }
+        let days = (1...8).map { day in
+            DaySample(day: date(day), mood: day <= 4 ? 4 : 3, weather: day <= 4 ? .rain : .clear)
+        }
+        let effects = Coach.factors(entries + entries, days: days, calendar: calendar)
+        let mood = try #require(effects.first { $0.kind == .mood })
+        let weather = try #require(effects.first { $0.kind == .weather })
+        #expect(mood.groups.map(\.days) == [4, 4])
+        #expect(FactorsCard.verdict(mood) == "You play best on days you feel good.")
+        #expect(FactorsCard.verdict(weather) == "You play best in grey or wet weather.")
+    }
+
     @Test func equallyGoodTimesOfDayAreBothNamed() throws {
         let entries = (1...4).flatMap { day in
             [8, 14, 20].map { hour in
@@ -1964,6 +1990,26 @@ struct CoachTests {
         #expect(Format.sleep(7.34) == "7 h 20 min")
         #expect(Format.sleep(8) == "8 h")
         #expect(Format.sleep(0.55) == "33 min")
+    }
+
+    @Test func manualSleepCannotOutrankASyncedCheckInOrResurrectAClearedMood() throws {
+        let context = ModelContext(AppContainer.inMemory())
+        let day = calendar.startOfDay(for: date(6))
+        let manual = PracticeStore.dayLogForSleep(day, in: context, calendar: calendar)
+        manual.sleepHours = 7
+        try context.save()
+        let synced = DayLog(day: day)
+        synced.mood = 5
+        synced.updatedAt = day
+        context.insert(synced)
+        try context.save()
+        #expect(PracticeStore.dayLog(for: day, in: context, calendar: calendar) === synced)
+        #expect(PracticeStore.latestLogs([manual, synced], calendar: calendar).map(\.mood) == [5])
+        let cleared = PracticeStore.dayLogForEditing(day, in: context, calendar: calendar)
+        cleared.mood = nil
+        try context.save()
+        PracticeStore.dayLogForSleep(day, in: context, calendar: calendar).sleepHours = 8
+        #expect(PracticeStore.latestLogs([manual, synced], calendar: calendar).filter(\.hasCheckIn).isEmpty)
     }
 
     @Test func sleepFromHealthJoinsTheDaysLogAndNeverHidesACheckIn() throws {

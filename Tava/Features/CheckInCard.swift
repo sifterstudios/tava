@@ -157,13 +157,13 @@ struct CheckInCard: View {
                 }
                 ForEach(Array(stride(from: 4.0, through: 10.0, by: 0.5)), id: \.self) { hours in
                     Button(Coach.sleepText(hours)) {
-                        edit { $0.sleepHours = hours }
+                        setSleep(hours)
                     }
                 }
                 if log?.sleepHours != nil {
                     Divider()
                     Button("Remove sleep", systemImage: "xmark", role: .destructive) {
-                        edit { $0.sleepHours = nil }
+                        setSleep(nil)
                     }
                 }
             } label: {
@@ -202,6 +202,11 @@ struct CheckInCard: View {
             return "\(weather.title), \(Format.temperature(temperature))"
         }
         return weather.title
+    }
+
+    private func setSleep(_ hours: Double?) {
+        PracticeStore.dayLogForSleep(day, in: context).sleepHours = hours
+        context.saveJournal()
     }
 
     private func edit(_ change: (DayLog) -> Void) {

@@ -43,7 +43,6 @@ struct TavaApp: App {
                     .environment(app)
                     .environment(metronome)
                     .environment(weather)
-                .environment(sleep)
                     .environment(sleep)
                     .frame(width: 480, height: 440)
             } else {

@@ -73,18 +73,9 @@ final class SleepProvider {
     static func apply(_ nights: [Date: Double], in context: ModelContext, calendar: Calendar = .current) {
         var changed = false
         for (day, hours) in nights {
-            let existing = PracticeStore.dayLog(for: day, in: context, calendar: calendar)
-            if let value = existing?.sleepHours, abs(value - hours) < 0.02 { continue }
-            if let existing {
-                existing.sleepHours = hours
-            } else {
-                let log = DayLog(day: calendar.startOfDay(for: day))
-                // A check-in made on another device for this day must win over a log that
-                // only holds sleep. The next read adds the sleep to that one.
-                log.updatedAt = log.day
-                log.sleepHours = hours
-                context.insert(log)
-            }
+            let log = PracticeStore.dayLogForSleep(day, in: context, calendar: calendar)
+            if let value = log.sleepHours, abs(value - hours) < 0.02 { continue }
+            log.sleepHours = hours
             changed = true
         }
         if changed { context.saveJournal() }

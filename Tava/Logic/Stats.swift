@@ -12,6 +12,8 @@ struct EntrySample: Equatable, Sendable {
     var rating: Int?
     /// Timing score of the take Tava listened to, 0 to 100.
     var timing: Int?
+    /// Groups repeated takes of one exercise for tempo comparisons.
+    var sessionID: UUID?
 }
 
 struct DaySample: Equatable, Sendable {

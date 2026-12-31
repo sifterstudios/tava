@@ -89,7 +89,7 @@ struct TodayView: View {
                 VStack(spacing: 16) {
                     streakCard(week, today: today, streak: streak, best: best, practisedToday: todaySeconds > 0)
                     goalCard(todaySeconds: todaySeconds, showsStart: false)
-                    SuggestionsCard(now: now)
+                    SuggestionsCard(samples: samples, now: now)
                     TodayRoutinesCard()
                 }
                 .padding(.bottom, 16)
@@ -128,7 +128,7 @@ struct TodayView: View {
                 VStack(spacing: 16) {
                     streakCard(week, today: today, streak: streak, best: best, practisedToday: todaySeconds > 0)
                     goalCard(todaySeconds: todaySeconds)
-                    SuggestionsCard(now: now)
+                    SuggestionsCard(samples: samples, now: now)
                     TodayRoutinesCard()
                 }
                 VStack(spacing: 16) {

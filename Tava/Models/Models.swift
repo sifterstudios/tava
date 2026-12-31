@@ -132,7 +132,8 @@ final class PracticeEntry {
             name: exerciseName,
             bpm: bpm,
             rating: rating,
-            timing: timingScore
+            timing: timingScore,
+            sessionID: bpm == nil ? nil : session?.id
         )
     }
 }

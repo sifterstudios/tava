@@ -1748,6 +1748,16 @@ struct CoachTests {
         #expect(!wheel.thinnest.contains(.rudiments))
     }
 
+    @Test func changingCategoryDoesNotMovePastTemposToAnotherSpoke() throws {
+        let id = UUID()
+        let wheel = try #require(Coach.wheel(
+            [sample(day: 1, minutes: 30, exercise: id, bpm: 150),
+             sample(day: 2, minutes: 30, category: .grooves, exercise: id, bpm: 75)],
+            exercises: [info(id, "Roll", .grooves, target: 150)]))
+        #expect(wheel.areas.first { $0.category == .rudiments }?.quality == 1)
+        #expect(wheel.areas.first { $0.category == .grooves }?.quality == 0.5)
+    }
+
     @Test func tempoAgainstTheTargetCountsTowardsTheSpoke() throws {
         let near = UUID(), far = UUID()
         let wheel = try #require(Coach.wheel(
@@ -1810,6 +1820,17 @@ struct CoachTests {
         let sleep = try #require(Coach.factors(entries, days: days, calendar: calendar).first { $0.kind == .sleep })
         #expect(!sleep.canCompare)
         #expect(sleep.days == 7)
+    }
+
+    @Test func equallyGoodTimesOfDayAreBothNamed() throws {
+        let entries = (1...4).flatMap { day in
+            [8, 14, 20].map { hour in
+                EntrySample(start: date(day, hour: hour), seconds: 120, category: .fills, name: "x", rating: hour == 20 ? 1 : 5)
+            }
+        }
+        let time = try #require(Coach.factors(entries, days: [], calendar: calendar).first { $0.kind == .timeOfDay })
+        #expect(time.days == 4)
+        #expect(FactorsCard.verdict(time) == "You play best in the afternoon and in the morning.")
     }
 
     @Test func timeOfDayAndDaysOffAreReadFromThePracticeItself() throws {
@@ -1881,6 +1902,32 @@ struct CoachTests {
         ])
     }
 
+    @Test func stalledCountsDistinctSessionsEvenOnTheSameDay() throws {
+        let context = ModelContext(AppContainer.inMemory())
+        let roll = Exercise(name: "Roll", category: .rudiments)
+        context.insert(roll)
+        let entries = [(1, 9), (2, 9), (3, 9), (3, 16)].map { day, hour in
+            PracticeStore.logPast(
+                exercise: roll, start: date(day, hour: hour), minutes: 10, bpm: 100, rating: nil, context: context)
+        }
+        func stalled() -> Bool {
+            Coach.suggestions(
+                entries.map { $0.sample(at: date(4)) }, exercises: [roll.info], now: date(4), calendar: calendar
+            ).contains { $0.kind == .stalled }
+        }
+        #expect(stalled())
+        // Two stretches of the same exercise in a single session count once.
+        entries[3].session = entries[2].session
+        #expect(!stalled())
+    }
+
+    @Test func aBriefVisitToAnAreaCountsInTheReason() {
+        let entries = (1...3).map { sample(day: $0, minutes: 30) } + [sample(day: 2, minutes: 0.5, category: .reading)]
+        let suggestions = Coach.suggestions(
+            entries, exercises: [info(UUID(), "Etude", .reading)], now: date(3), calendar: calendar)
+        #expect(suggestions.first?.reason == "Only 30s of reading in four weeks")
+    }
+
     @Test func looseTimingIsSuggestedWithASlowerTempo() throws {
         let id = UUID()
         let entries = (1...3).map {
@@ -1892,6 +1939,14 @@ struct CoachTests {
     }
 
     // S17
+    @Test func sleepWindowEndsAtLocalSixOnBothClockChanges() {
+        for (month, day) in [(3, 29), (10, 25)] {
+            let nap = DateInterval(start: date(day, hour: 17, month: month), end: date(day, hour: 19, month: month))
+            #expect(Sleep.hours(asleep: [nap], wakeDay: nap.start, calendar: calendar) == 1)
+            #expect(Sleep.hours(asleep: [nap], wakeDay: date(day + 1, month: month), calendar: calendar) == 1)
+        }
+    }
+
     @Test func aNightCountsOverlappingSourcesOnceAndStopsAtTheWindow() throws {
         func span(_ fromDay: Int, _ fromHour: Int, _ toDay: Int, _ toHour: Int) -> DateInterval {
             DateInterval(start: date(fromDay, hour: fromHour), end: date(toDay, hour: toHour))

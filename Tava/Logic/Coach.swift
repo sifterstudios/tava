@@ -140,7 +140,7 @@ enum Coach {
         var ratingWeight: [ExerciseCategory: Double] = [:]
         var timingSum: [ExerciseCategory: Double] = [:]
         var timingWeight: [ExerciseCategory: Double] = [:]
-        var bestBPM: [UUID: Int] = [:]
+        var bestBPM: [ExerciseCategory: [UUID: Int]] = [:]
         for entry in entries where areas.contains(entry.category) {
             seconds[entry.category, default: 0] += entry.seconds
             let weight = max(entry.seconds, 60)
@@ -153,17 +153,15 @@ enum Coach {
                 timingWeight[entry.category, default: 0] += weight
             }
             if let id = entry.exerciseID, let bpm = entry.bpm {
-                bestBPM[id] = max(bestBPM[id] ?? 0, bpm)
+                bestBPM[entry.category, default: [:]][id] = max(bestBPM[entry.category]?[id] ?? 0, bpm)
             }
         }
         let total = seconds.values.reduce(0, +)
         guard total >= minimumWheelSeconds else { return nil }
 
-        var reached: [ExerciseCategory: [Double]] = [:]
-        for exercise in exercises {
-            guard let target = exercise.targetBPM, target > 0, let best = bestBPM[exercise.id] else { continue }
-            reached[exercise.category, default: []].append(min(1, Double(best) / Double(target)))
-        }
+        // Keep the tempo with the category recorded at practice time, even after an edit.
+        var targets: [UUID: Int] = [:]
+        for exercise in exercises { targets[exercise.id] = exercise.targetBPM }
 
         let levels = areas.map { area -> AreaLevel in
             let time = seconds[area] ?? 0
@@ -171,7 +169,11 @@ enum Coach {
             var parts: [Double] = []
             if let weight = ratingWeight[area], weight > 0 { parts.append(ratingSum[area]! / weight) }
             if let weight = timingWeight[area], weight > 0 { parts.append(timingSum[area]! / weight) }
-            if let shares = reached[area], !shares.isEmpty { parts.append(shares.reduce(0, +) / Double(shares.count)) }
+            let shares = (bestBPM[area] ?? [:]).compactMap { id, best -> Double? in
+                guard let target = targets[id], target > 0 else { return nil }
+                return min(1, Double(best) / Double(target))
+            }
+            if !shares.isEmpty { parts.append(shares.reduce(0, +) / Double(shares.count)) }
             let quality = parts.isEmpty ? nil : parts.reduce(0, +) / Double(parts.count)
             // Time carries the spoke out; how well it went moves it between half and all of
             // that. An area nobody has rated sits in the middle of that range.
@@ -277,7 +279,8 @@ enum Coach {
             let part = hour < 12 ? "in the morning" : hour < 17 ? "in the afternoon" : "in the evening"
             sittings[part, default: [:]][calendar.startOfDay(for: point.start), default: []].append(point)
         }
-        let timeOfDay = make(.timeOfDay, sittings.mapValues { $0.values.map(mean) })
+        var timeOfDay = make(.timeOfDay, sittings.mapValues { $0.values.map(mean) })
+        timeOfDay.days = dayForm.count
 
         return [sleep, mood, timeOfDay, rest, weather].sorted {
             if $0.isClear != $1.isClear { return $0.isClear }
@@ -317,10 +320,13 @@ enum Coach {
         let active = exercises.filter { !$0.isArchived }.sorted { $0.name < $1.name }
         let recent = entries.filter { $0.start >= from }
 
+        // Index once instead of scanning every entry for each exercise on every Today tick.
+        var tempos: [UUID: [EntrySample]] = [:]
         var lastPlayed: [UUID: Date] = [:]
         var totalSeconds: [UUID: TimeInterval] = [:]
         for entry in entries {
             guard let id = entry.exerciseID, entry.seconds > 0 else { continue }
+            if entry.bpm != nil { tempos[id, default: []].append(entry) }
             lastPlayed[id] = max(lastPlayed[id] ?? .distantPast, entry.start)
             totalSeconds[id, default: 0] += entry.seconds
         }
@@ -346,7 +352,7 @@ enum Coach {
         {
             let time = areaSeconds[thinnest] ?? 0
             let area = thinnest.title.lowercased()
-            add(.neglected, exercise, time < 60 ? "No \(area) in four weeks" : "Only \(Format.duration(time)) of \(area) in four weeks")
+            add(.neglected, exercise, time == 0 ? "No \(area) in four weeks" : "Only \(Format.duration(time)) of \(area) in four weeks")
         }
 
         // The exercise closest to its target tempo without having reached it.
@@ -382,10 +388,11 @@ enum Coach {
             add(.loose, exercise, "Your loosest timing lately.\(tempo)")
         }
 
-        // An exercise played on four days or more whose last three brought no new best.
+        // The last three sessions brought no new best. Several can fall on one day.
         let stalled = active.compactMap { exercise -> (ExerciseInfo, Int, Date)? in
-            let series = Stats.bpmSeries(entries, exerciseID: exercise.id, calendar: calendar)
-            guard series.filter({ $0.day >= from }).count >= 4,
+            guard let history = tempos[exercise.id], history.count >= 4 else { return nil }
+            let series = sessionTempos(history)
+            guard series.count >= 4, series[series.count - 4].start >= from,
                 let before = series.dropLast(3).map(\.bpm).max(),
                 let lately = series.suffix(3).map(\.bpm).max(),
                 lately <= before, exercise.targetBPM.map({ before < $0 }) ?? true
@@ -413,6 +420,23 @@ enum Coach {
         return Array(result.prefix(3))
     }
 
+    /// Keep the best take of each session. An entry with no session stands on its own.
+    private static func sessionTempos(_ entries: [EntrySample]) -> [(start: Date, bpm: Int)] {
+        var series: [(start: Date, bpm: Int)] = []
+        var positions: [UUID: Int] = [:]
+        for entry in entries {
+            guard let bpm = entry.bpm else { continue }
+            if let id = entry.sessionID, let index = positions[id] {
+                series[index].start = min(series[index].start, entry.start)
+                series[index].bpm = max(series[index].bpm, bpm)
+            } else {
+                if let id = entry.sessionID { positions[id] = series.count }
+                series.append((entry.start, bpm))
+            }
+        }
+        return series.sorted { $0.start < $1.start }
+    }
+
     /// A tenth under a tempo, on a multiple of five.
     private static func slower(_ bpm: Int) -> Int {
         max(40, Int((Double(bpm) * 0.9 / 5).rounded()) * 5)
@@ -423,9 +447,9 @@ enum Sleep {
     /// Hours asleep in the night that ended on `wakeDay`: from 18:00 the evening before to
     /// 18:00 that day. Overlapping stretches from two sources count once.
     static func hours(asleep: [DateInterval], wakeDay: Date, calendar: Calendar) -> Double? {
-        let start = calendar.startOfDay(for: wakeDay)
-        guard let end = calendar.date(byAdding: .hour, value: 18, to: start),
-            let begin = calendar.date(byAdding: .hour, value: -6, to: start)
+        // Adjacent local evenings can be 23 or 25 hours apart.
+        guard let end = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: wakeDay),
+            let begin = calendar.date(byAdding: .day, value: -1, to: end)
         else { return nil }
         let window = DateInterval(start: begin, end: end)
         var total: TimeInterval = 0

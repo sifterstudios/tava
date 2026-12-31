@@ -7,14 +7,14 @@ import SwiftUI
 struct SuggestionsCard: View {
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
-    @Query(sort: \PracticeEntry.startedAt) private var entries: [PracticeEntry]
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
 
+    let samples: [EntrySample]
     let now: Date
 
     var body: some View {
         let suggestions = Coach.suggestions(
-            entries.map { $0.sample(at: now) }, exercises: exercises.map(\.info), now: now, calendar: .current)
+            samples, exercises: exercises.map(\.info), now: now, calendar: .current)
         if !suggestions.isEmpty {
             Card {
                 VStack(alignment: .leading, spacing: 4) {
@@ -256,7 +256,7 @@ struct FactorsCard: View {
                             ZStack(alignment: .leading) {
                                 Rectangle().fill(Color.tavaWell)
                                 Rectangle()
-                                    .fill(group.id == effect.groups.first?.id && effect.isClear ? Color.accentColor : Color.secondary.opacity(0.5))
+                                    .fill(group.form == effect.groups.first?.form && effect.isClear ? Color.accentColor : Color.secondary.opacity(0.5))
                                     .frame(width: geometry.size.width * min(1, max(0, group.form / 100)))
                             }
                         }
@@ -271,7 +271,8 @@ struct FactorsCard: View {
 
     static func verdict(_ effect: FactorEffect) -> String {
         if effect.isClear, let best = effect.groups.first {
-            return "You play best \(best.label)."
+            let leaders = effect.groups.prefix { $0.form == best.form }.map(\.label)
+            return "You play best \(leaders.joined(separator: " and "))."
         }
         if effect.canCompare {
             return "No clear difference so far."

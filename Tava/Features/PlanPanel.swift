@@ -113,6 +113,8 @@ struct PlanPanel: View {
                 change(by: direction == .increment ? 5 : -5)
             }
             CodeStrip(parts: plan.blocks.enumerated().map { .init(id: $0, category: $1.category, weight: $1.seconds) })
+                // The rows below say the same in words.
+                .accessibilityHidden(true)
         }
     }
 

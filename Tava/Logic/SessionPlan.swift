@@ -441,6 +441,6 @@ enum Planner {
         if let up = chosen.first(where: { $0.tempo.move == .raise }) { return "\(up.candidate.name) is ready for \(up.tempo.bpm)." }
         if let down = chosen.first(where: { $0.tempo.move == .lower }) { return "\(down.candidate.name) goes back to \(down.tempo.bpm) to get even." }
         let reason = first.reason.hasSuffix(".") ? first.reason : first.reason + "."
-        return "\(first.candidate.name) leads. \(reason)"
+        return "First up, \(first.candidate.name). \(reason)"
     }
 }

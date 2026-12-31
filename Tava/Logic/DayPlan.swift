@@ -41,8 +41,8 @@ final class DayPlan {
         var request = request
         if request.angle == nil, let chosen = written?.day { request.angle = chosen.angle }
         let new = Planner.plan(request, input)
-        // The sentence speaks of these exercises at these tempos.
-        if new.focuses.map(\.name) != plan?.focuses.map(\.name) || new.angle != plan?.angle { sentence = nil }
+        // The sentence speaks of this kind of session, and of one exercise at one tempo.
+        if let said = sentence, new.angle != plan?.angle || CoachWriter.checked(said, plan: new.focuses) == nil { sentence = nil }
         plan = new
     }
 
@@ -137,8 +137,14 @@ final class DayPlan {
         let key = options.map { $0.focuses.map { "\($0.name) \($0.bpm)" } }
         guard written?.options != key else { return }
         writing?.cancel()
+        // What it chose for other options does not stand for these.
+        if written != nil {
+            written = nil
+            sentence = nil
+            replan()
+        }
         writing = Task { [weak self] in
-            let choice = await CoachWriter.choose(among: options, minutes: minutes)
+            let choice = await CoachWriter.choose(among: options)
             guard let self, !Task.isCancelled, !self.isAltered, self.request.minutes == minutes else { return }
             self.written = (key, choice)
             guard let choice else { return }

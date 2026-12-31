@@ -328,11 +328,40 @@ struct CoachQuestionTests {
         #expect(again.minutes == 10 && again.answers == memory.answers && again.traces.count == 1)
     }
 
-    @Test func wordsWithMadeUpNumbersAreNotShown() {
-        let facts = "Flam at 80 BPM. Not played for 14 days"
-        #expect(CoachWriter.checked("Flam comes back at 80 after 14 days away", facts: facts) == "Flam comes back at 80 after 14 days away.")
-        for bad in ["Flam goes up to 95 today", "Ready to play Flam at 80?", "Great work on that Flam!", "Flam", "Flam at 80.\nThen rest a while."] {
-            #expect(CoachWriter.checked(bad, facts: facts) == nil, "\(bad)")
+    @Test func aPairOfHeadphonesIsMeasuredOnceAndKnownByName() async throws {
+        let engine = AVAudioEngine()
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1))
+        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+        let defaults = scratch()
+        let metronome = Metronome(defaults: scratch(), engine: engine)
+        metronome.setBPM(190)
+        let listener = Listener(simulated: true, defaults: defaults)
+        await listener.measureHeadphones(with: metronome)
+        #expect(listener.calibrationSucceeded == true)
+        let known = Calibration.known(in: defaults)
+        #expect(known.count == 1 && known.first?.isMeasured == true && known.first?.name == "Demo headphones")
+        #expect(abs((known.first?.delayMs ?? 0) - 142) < 2)
+        #expect(metronome.bpm == 190 && !metronome.isPlaying, "the drummer’s own click is left alone")
+        listener.clearCalibration()
+        #expect(Calibration.known(in: defaults).isEmpty)
+    }
+
+    @Test func onlyTrueAndUsefulWordsAreShown() {
+        func block(_ name: String, _ bpm: Int, _ reason: String) -> PlanBlock {
+            PlanBlock(name: name, category: .rudiments, role: .focus, bpm: bpm, bars: 8, clicks: .quarter, reason: reason)
+        }
+        let plan = [block("Flam", 80, "Shaky at 88 last time"), block("Drag", 153, "7 BPM from your target of 160")]
+        let good = "Flam was shaky at 88 last time, so you take it at 80 today"
+        #expect(CoachWriter.checked(good, plan: plan) == good + ".")
+        for bad in [
+            "Drag was 7 BPM from your target of 160 last time, so you take it at 160 today.",
+            "Flam was shaky at 88 last time, so you take it at 153 today.",
+            "Flam was shaky at 95 last time, so you take it at 80 today.",
+            "The session is long, so there is enough time for all the parts.",
+            "Flam was shaky at 88 last time. Today's tempo is 80.",
+            "Flam was shaky at 88, so will you take it at 80?", "Great work on Flam, so take it at 80!",
+        ] {
+            #expect(CoachWriter.checked(bad, plan: plan) == nil, "\(bad)")
         }
     }
 }
@@ -626,6 +655,32 @@ struct GuidedSessionTests {
         #expect(stage.entries[0].bpm == nil)
         #expect(stage.heard[0..<44100].contains { abs($0) > 0.05 }, "it is counted in")
         #expect(!stage.heard[(3 * 44100)..<(8 * 44100)].contains { abs($0) > 0.01 })
+    }
+
+    @Test func anEarlyFirstNoteDoesNotTurnTheRhythmRound() throws {
+        let pattern = try #require(Score.pattern(named: "Groove and fill", notes: ""))
+        #expect(pattern.length == 8)
+        let ms = 600.0
+        // One bar of count-in from zero, then the exercise.
+        func position(_ seconds: Double) -> (bar: ProgramBar, beat: Double)? {
+            let beats = seconds * 1000 / ms
+            let bar = Int((beats / 4).rounded(.down)) - 1
+            return (ProgramBar(block: 0, bar: max(0, bar), bpm: 100, accents: Array(repeating: .normal, count: 4), isCountIn: bar < 0),
+                    beats - Double(bar + 1) * 4)
+        }
+        for early in [-8.0, 0, 8] {
+            var next = 0
+            var anchor: TimingHit?
+            for round in 0..<2 {
+                for note in pattern.notes {
+                    let beat = Double(round) * pattern.length + note.start
+                    let hit = TimingHit(beat: beat.truncatingRemainder(dividingBy: 4) + early / ms, msPerBeat: ms, hostSeconds: ((beat + 4) * ms + early) / 1000)
+                    if anchor == nil { anchor = Listener.programAnchor(for: hit, position: position) }
+                    let offset = pattern.offset(of: hit, from: try #require(anchor), reliable: true, next: &next)
+                    #expect(abs(try #require(offset) - early) < 0.01, "beat \(beat), \(early) ms")
+                }
+            }
+        }
     }
 
     @Test func nothingPlayedLeavesNothingBehind() async throws {

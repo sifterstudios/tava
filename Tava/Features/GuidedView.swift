@@ -8,11 +8,13 @@ struct GuidedView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isWide = false
     var isInline = false
     let onLeave: () -> Void
 
     private var guide: GuidedSession { app.guide }
+    private var isStand: Bool { isWide && !isInline }
 
     var body: some View {
         Group {
@@ -91,7 +93,7 @@ struct GuidedView: View {
         ScrollView {
             if let block = guide.current {
                 // Rotating a tablet moves the parts. It does not make new ones.
-                let layout = isWide && !isInline
+                let layout = isStand
                     ? AnyLayout(HStackLayout(alignment: .top, spacing: Metric.section * 2))
                     : AnyLayout(VStackLayout(alignment: .leading, spacing: Metric.large))
                 layout {
@@ -100,7 +102,7 @@ struct GuidedView: View {
                             .id(guide.index)
                             .transition(reduceMotion ? .opacity : .asymmetric(
                                 insertion: .offset(y: 24).combined(with: .opacity), removal: .offset(y: -16).combined(with: .opacity)))
-                        TempoFigure(block: block)
+                        TempoFigure(block: block, size: isStand ? 148 : 84)
                         BeatBar(beats: block.beats, color: block.category.color)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -111,6 +113,11 @@ struct GuidedView: View {
                                 playhead: Playhead(color: block.category.color) { [guide] in guide.patternBeat(length: pattern.length) })
                                 .id(guide.index)
                                 .transition(.opacity)
+                        } else if !block.isFree {
+                            Text("No notation for this one. Write its sticking in the notes, such as R L R R, and it shows here.")
+                                .font(.footnote)
+                                .foregroundStyle(Color.tavaSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         if let cue = block.cue {
                             Text(cue)
@@ -122,8 +129,10 @@ struct GuidedView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(Metric.large)
-                .frame(maxWidth: isWide && !isInline ? 1100 : 640)
+                .frame(maxWidth: isStand ? 1280 : 640)
                 .frame(maxWidth: .infinity)
+                // A tablet stands on the far side of the kit.
+                .environment(\.dynamicTypeSize, isStand ? max(typeSize, .accessibility1) : typeSize)
                 .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: guide.index)
             }
         }
@@ -196,6 +205,7 @@ private struct TempoFigure: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let block: PlanBlock
+    var size: CGFloat = 84
 
     var body: some View {
         let guide = app.guide
@@ -203,7 +213,7 @@ private struct TempoFigure: View {
             TimelineView(.animation(minimumInterval: 1 / 60, paused: guide.phase != .playing)) { _ in
                 let count = countNow
                 Text(count.map(String.init) ?? (block.isFree ? "–" : "\(block.bpm)"))
-                    .font(.figure(84))
+                    .font(.figure(size))
                     .foregroundStyle(count == nil ? AnyShapeStyle(Color.tavaInk) : AnyShapeStyle(block.category.color))
                     .contentTransition(.identity)
                     .lineLimit(1)
@@ -334,6 +344,7 @@ private struct LiveReading: View {
 /// What comes after this, and when.
 private struct NextUp: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let guide = app.guide
@@ -354,7 +365,7 @@ private struct NextUp: View {
                 }
                 Spacer(minLength: 0)
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-                    Text((guide.next == nil ? "" : "in ") + Format.clock(guide.remaining().block.rounded(.up)))
+                    Text((guide.next == nil || typeSize.isAccessibilitySize ? "" : "in ") + Format.clock(guide.remaining().block.rounded(.up)))
                         .font(.system(.title3, design: .monospaced))
                         .foregroundStyle(Color.tavaSecondary)
                 }
@@ -372,15 +383,13 @@ private struct GuideControls: View {
 
     var body: some View {
         let guide = app.guide
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: Metric.small)) : AnyLayout(HStackLayout(spacing: Metric.small))
         VStack(spacing: Metric.small) {
             if guide.failed {
                 Text("The click couldn’t start. Check that no call is active, then try again.")
                     .font(.footnote)
                     .foregroundStyle(Color.tavaLive)
             }
-            layout {
+            HStack(spacing: Metric.small) {
                 if guide.phase == .paused {
                     button("Finish", "stop.fill") { guide.finish() }.buttonStyle(.actionQuiet)
                     button("Skip", "forward.fill") { guide.skip() }.buttonStyle(.actionQuiet)
@@ -401,11 +410,18 @@ private struct GuideControls: View {
 
     private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.headline)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: Platform.height(40))
+            Group {
+                // The largest text leaves room for the music: symbols alone, named for VoiceOver.
+                if typeSize.isAccessibilitySize {
+                    Label(title, systemImage: symbol).labelStyle(.iconOnly)
+                } else {
+                    Label(title, systemImage: symbol)
+                }
+            }
+            .font(.headline)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, minHeight: Platform.height(40))
         }
     }
 }

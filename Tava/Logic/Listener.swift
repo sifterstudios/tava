@@ -329,7 +329,7 @@ final class Listener {
     /// land a little before its bar.
     private func enterBlock(at seconds: Double) {
         guard keeper != nil, let metronome,
-            let bar = metronome.programPosition(atHostSeconds: seconds + 0.06)?.bar, bar.block != block else { return }
+            let bar = metronome.programPosition(atHostSeconds: seconds + Self.earlySeconds)?.bar, bar.block != block else { return }
         if block != nil { completeTake() }
         block = bar.block
         pattern = keeper?.pattern(forBlock: bar.block)
@@ -339,10 +339,19 @@ final class Listener {
     /// Where the written rhythm starts, from the click's own bars: a late entry does not
     /// turn the pattern round. Only with a delay that is known.
     private func programAnchor(for hit: TimingHit) -> TimingHit? {
-        guard keeper != nil, offsetIsReliable, let seconds = hit.hostSeconds,
-            let position = metronome?.programPosition(atHostSeconds: seconds) else { return nil }
-        let beats = Double(position.bar.bar * position.bar.beats) + position.beat
-        return TimingHit(beat: 0, msPerBeat: hit.msPerBeat, hostSeconds: seconds - beats * hit.msPerBeat / 1000)
+        guard keeper != nil, offsetIsReliable, let metronome else { return nil }
+        return Self.programAnchor(for: hit) { metronome.programPosition(atHostSeconds: $0) }
+    }
+
+    /// How early a stroke can be and still belong to the bar it opens.
+    static let earlySeconds = 0.06
+
+    /// A first note a little ahead of its bar lands in the bar before, often the count-in.
+    /// Looking just past it keeps the rhythm from being read a whole bar off.
+    static func programAnchor(for hit: TimingHit, position: (Double) -> (bar: ProgramBar, beat: Double)?) -> TimingHit? {
+        guard let seconds = hit.hostSeconds, let place = position(seconds + earlySeconds) else { return nil }
+        let beats = Double(place.bar.bar * place.bar.beats) + place.beat
+        return TimingHit(beat: 0, msPerBeat: hit.msPerBeat, hostSeconds: seconds + earlySeconds - beats * hit.msPerBeat / 1000)
     }
 
     private func practiceResult() -> TimingResult? {
@@ -416,7 +425,7 @@ final class Listener {
         // waits several beats before playing again.
         let skip = metronome.scheduleCount == initialSchedule ? 0.0 : 0.3
         // Playing along with the count-in is not part of the take.
-        if metronome.isProgrammed, metronome.programPosition(atHostSeconds: seconds + 0.06)?.bar.isCountIn != false { return }
+        if metronome.isProgrammed, metronome.programPosition(atHostSeconds: seconds + Self.earlySeconds)?.bar.isCountIn != false { return }
         guard let pulse = metronome.pulse(atHostSeconds: seconds, ignoringFirst: skip) else { return }
         add(TimingHit(beat: pulse.beat, msPerBeat: pulse.msPerBeat, hostSeconds: seconds))
     }
@@ -666,6 +675,7 @@ final class Listener {
         var schedule = metronome.scheduleCount
         // The written rhythm if there is one, or plain sixteenths.
         let calibrating = isCalibrating
+        let touching = isTouching
         let written = calibrating ? nil : pattern
         task = Task { [weak self] in
             while !Task.isCancelled {
@@ -682,8 +692,10 @@ final class Listener {
                 let length = calibrating ? 1 : note?.duration ?? 0.25
                 let msPerBeat = 60_000 / Double(tempo)
                 // A little ahead all round, with a left hand that trails the right.
-                let late = Double.random(in: -11...9, using: &random) + Double.random(in: -8...4, using: &random)
-                    + (note?.hand == .left ? 13 : 0) - self.correctionMs
+                let hand = Double.random(in: -11...9, using: &random) + Double.random(in: -8...4, using: &random)
+                    + (note?.hand == .left ? 13 : 0)
+                // The click itself, out of a pair of wireless headphones, has no hand in it.
+                let late = (calibrating && touching ? 142 + Double.random(in: -1.5...1.5, using: &random) : hand) - self.correctionMs
                 // Clock times too, so the take can be read against the written rhythm.
                 self.add(TimingHit(
                     beat: beats.truncatingRemainder(dividingBy: 4) + late / msPerBeat, msPerBeat: msPerBeat,

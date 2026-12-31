@@ -15,7 +15,7 @@ enum CoachWriter {
     struct Choice {
         @Guide(description: "The kind of session that suits today best", .anyOf(["balance", "push", "repair"]))
         var angle: String
-        @Guide(description: "One plain sentence, at most 18 words, telling the drummer why, using only the facts given")
+        @Guide(description: "One plain sentence, at most 18 words, naming one exercise from that option and what happened with it last time")
         var sentence: String
     }
 
@@ -24,36 +24,46 @@ enum CoachWriter {
         return false
     }
 
-    static func facts(_ plan: SessionPlan, minutes: Int) -> String {
-        (["The session is \(minutes) minutes."] + plan.focuses.map { "\($0.name) at \($0.bpm) BPM. \($0.reason)" }).joined(separator: "\n")
+    static func facts(_ block: PlanBlock) -> String {
+        "\(block.name): \(block.reason). Today's tempo is \(block.bpm)."
     }
 
     /// `options` are complete plans, one for each angle on offer.
-    static func choose(among options: [SessionPlan], minutes: Int) async -> Day? {
+    static func choose(among options: [SessionPlan]) async -> Day? {
         guard isAvailable, options.count > 1 else { return nil }
-        let facts = options.map { "Option \($0.angle.rawValue):\n" + self.facts($0, minutes: minutes) }.joined(separator: "\n\n")
+        let facts = options.map { "Option \($0.angle.rawValue):\n" + $0.focuses.map(facts).joined(separator: "\n") }.joined(separator: "\n\n")
         let session = LanguageModelSession(instructions: """
             You plan practice for an experienced drummer. Choose one of the options and say why. \
             Speak to the drummer as "you". Be concrete and calm. No praise, no exclamation marks, no questions. \
-            Never mention anything that is not in the facts.
+            Never mention anything that is not in the facts. \
+            Write a whole sentence that links what happened to what you do today, such as \
+            "Flam tap was uneven at 95 last time, so you take it at 88 today."
             """)
         guard let choice = try? await session.respond(to: facts, generating: Choice.self).content,
             let angle = SessionPlan.Angle(rawValue: choice.angle),
             let plan = options.first(where: { $0.angle == angle }),
-            let sentence = checked(choice.sentence, facts: self.facts(plan, minutes: minutes))
+            let sentence = checked(choice.sentence, plan: plan.focuses)
         else { return nil }
         return Day(angle: angle, sentence: sentence)
     }
 
-    /// A sentence is used only if it is short, asks nothing, and every number in it was in
-    /// the facts. A made-up tempo is worse than no sentence.
-    static func checked(_ text: String, facts: String) -> String? {
+    /// A sentence is used only if it is short, asks nothing, and says of one exercise in the
+    /// plan what happened and what tempo that leads to today. Every number in it has to be
+    /// that exercise's own: a wrong tempo is worse than no sentence, and so are words that
+    /// would fit any day.
+    static func checked(_ text: String, plan: [PlanBlock]) -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"“”")))
-        guard (12...150).contains(text.count), !text.contains("?"), !text.contains("!"), !text.contains("\n") else { return nil }
+        guard (12...150).contains(text.count), !text.contains("?"), !text.contains("!"), !text.contains("\n"),
+            text.contains(", so "),
+            // "Flam tap" is not about "Flam".
+            let block = plan.filter({ text.localizedCaseInsensitiveContains($0.name) }).max(by: { $0.name.count < $1.name.count })
+        else { return nil }
         func numbers(_ text: String) -> Set<String> {
             Set(text.split { !$0.isNumber }.map(String.init))
         }
-        guard numbers(text).isSubset(of: numbers(facts)) else { return nil }
+        // Where the tempo leads is the last number said.
+        let last = text.split { !$0.isNumber }.last.map(String.init)
+        guard last == String(block.bpm), numbers(text).isSubset(of: numbers(facts(block))) else { return nil }
         return text.hasSuffix(".") ? text : text + "."
     }
 }

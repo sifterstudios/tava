@@ -91,6 +91,10 @@ struct GuidedSummaryView: View {
             .frame(maxWidth: .infinity)
         }
         .background(Color.tavaGround)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            // Keeps the page from sliding up under the clock.
+            Color.tavaGround.frame(height: 0).background(Color.tavaGround, ignoresSafeAreaEdges: .top)
+        }
         .safeAreaInset(edge: .bottom) {
             Button(action: onDone) {
                 Text("Done")

@@ -127,7 +127,22 @@ enum Timing {
         // or flip a take exactly halfway between two lines from behind to ahead.
         let tolerance = Double(hits.count) * 1e-12
         let centre: Double
-        if hypot(x, y) < tolerance {
+        if let slowest = hits.map(\.msPerBeat).max(), hits.contains(where: { $0.msPerBeat != slowest }) {
+            // Across a tempo ramp the same lateness is a different share of the cell at each
+            // tempo, so a circle does not add up. Look for the lateness itself, in
+            // milliseconds, that the hits gather around most closely. Smaller offsets are
+            // tried first and win a tie.
+            let reach = Int((slowest / Double(grid)).rounded(.up))
+            var best = (cost: Double.infinity, offset: 0.0)
+            for step in 0...reach {
+                for candidate in step == 0 ? [0.0] : [Double(step) / 2, -Double(step) / 2] {
+                    let cost = deviations(hits, grid: grid, around: candidate)
+                        .reduce(0) { $0 + abs($1 - candidate) }
+                    if cost < best.cost - 1e-9 { best = (cost, candidate) }
+                }
+            }
+            centre = best.offset
+        } else if hypot(x, y) < tolerance {
             centre = 0
         } else if x < 0 && abs(y) < tolerance {
             centre = cell / 2

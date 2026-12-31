@@ -34,6 +34,8 @@ final class Listener {
     /// What the click counts decides the grid. Set directly only where there is no click.
     @ObservationIgnored var subdivision: Subdivision?
     private var countsTriplets: Bool { (subdivision ?? metronome?.subdivision) == .triplet }
+    /// What the click counted when the take's first hit came. A take keeps one grid.
+    @ObservationIgnored private var takeTriplets: Bool?
     #if os(iOS)
     @ObservationIgnored private let input = AVAudioEngine()
     #endif
@@ -167,7 +169,7 @@ final class Listener {
         if !isSimulated, let metronome, metronome.isPlaying { metronome.restartForPlaybackOnly() }
         #endif
         // Include the last one to three hits since the most recent live reading.
-        if !hitCount.isMultiple(of: 4) { result = Timing.analyse(hits, triplets: countsTriplets) }
+        if !hitCount.isMultiple(of: 4) { result = Timing.analyse(hits, triplets: takeTriplets ?? countsTriplets) }
         if let result { report?(result, offsetIsReliable) }
         report = nil
         hits = []
@@ -179,6 +181,7 @@ final class Listener {
         recent = []
         result = nil
         hitCount = 0
+        takeTriplets = nil
         initialSchedule = metronome?.scheduleCount ?? 0
         isListening = true
     }
@@ -214,19 +217,31 @@ final class Listener {
     }
 
     func add(_ hit: TimingHit) {
+        // Switching the click between triplets and straight notes mid-take would judge what
+        // was already played by the new grid. End the take there, as it stood.
+        if let takeTriplets, takeTriplets != countsTriplets {
+            let wasListening = isListening
+            stop()
+            self.takeTriplets = nil
+            if wasListening { return }
+            hits = []
+            result = nil
+            hitCount = 0
+        }
+        if takeTriplets == nil { takeTriplets = countsTriplets }
         hits.append(hit)
         // Ten minutes of fast sixteenths. Beyond that the oldest hits make room.
         if hits.count > 6000 { hits.removeFirst(hits.count - 6000) }
         hitCount += 1
         if hitCount.isMultiple(of: 4) || result == nil {
-            result = Timing.analyse(hits, triplets: countsTriplets)
+            result = Timing.analyse(hits, triplets: takeTriplets ?? countsTriplets)
         }
         // Keep what has been measured even if the app is closed mid-take.
         if hitCount.isMultiple(of: 32), let result { report?(result, offsetIsReliable) }
         // Replot all visible marks when the grid or the wireless centre changes.
         let offset = result?.offsetMs ?? 0
         recent = Timing.deviations(
-            Array(hits.suffix(24)), grid: result?.grid ?? Timing.grid(for: hits, triplets: countsTriplets), around: offset
+            Array(hits.suffix(24)), grid: result?.grid ?? Timing.grid(for: hits, triplets: takeTriplets ?? countsTriplets), around: offset
         ).map { offsetIsReliable ? $0 : $0 - offset }
     }
 

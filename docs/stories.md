@@ -240,6 +240,8 @@ I sit on it or scatter around it.
   as triplets, or as sextuplets when I play more than four and a half notes to the beat. The
   grid is never picked by which one my hits happen to fit, so loose playing is not excused.
 - If I sit steadily ahead or behind, even half-way between two notes, I am still tight.
+  The same holds while the tempo speeds up: the same lateness at every tempo is one offset.
+- Switching the click between triplets and straight notes ends the take as it stood.
 - The take ends when I stop it, stop the click, move to the next exercise, finish, leave
   the app or lose the headphones. The click then goes back to a session that cannot record,
   with a short gap if it is still playing. It is saved to the exercise being played, and a new take replaces it.

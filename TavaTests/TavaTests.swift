@@ -2294,6 +2294,43 @@ struct TimingTests {
         }
     }
 
+    @Test func theSameLatenessAcrossATempoRampIsOneOffsetNotAScatter() throws {
+        // Sixteen sixteenths at each tempo from 100 to 160, every hit 60 ms late.
+        var ramp: [TimingHit] = []
+        for bpm in stride(from: 100.0, through: 160, by: 5) {
+            ramp += hits((0..<16).map { Double($0) / 4 }, lateMs: { $0 % 2 == 0 ? 59 : 61 }, bpm: bpm)
+        }
+        let result = try #require(Timing.analyse(ramp))
+        #expect(result.score > 90)
+        #expect(abs(result.offsetMs - 60) < 1.5)
+        // Two stretches at very different tempos, 20 ms early throughout.
+        let two = hits((0..<32).map { Double($0 % 16) / 4 }, lateMs: { _ in -20 }, bpm: 100)
+            + hits((0..<32).map { Double($0 % 16) / 4 }, lateMs: { _ in -20 }, bpm: 160)
+        let early = try #require(Timing.analyse(two))
+        #expect(early.score == 100)
+        #expect(abs(early.offsetMs + 20) < 0.001)
+        // Loose stays loose across a ramp.
+        var random = SeededGenerator(seed: 5)
+        var loose: [TimingHit] = []
+        for bpm in [100.0, 130, 160] {
+            loose += hits((0..<64).map { Double($0 % 16) / 4 }, lateMs: { _ in Double.random(in: -30...30, using: &random) }, bpm: bpm)
+        }
+        #expect(try #require(Timing.analyse(loose)).score < 50)
+    }
+
+    @Test func switchingTheClickToTripletsMidTakeDoesNotRejudgeWhatWasPlayed() {
+        let listener = Listener(simulated: false)
+        let sloppy = hits((0..<32).map { Double($0 % 16) / 4 }, lateMs: { $0 % 2 == 0 ? -25 : 25 })
+        for hit in sloppy { listener.add(hit) }
+        let before = listener.result
+        #expect((before?.score ?? 100) < 15)
+        listener.subdivision = .triplet
+        // The straight take is over; the triplets start a new one.
+        for hit in hits((0..<4).map { Double($0) / 6 }) { listener.add(hit) }
+        #expect(listener.result == nil)
+        #expect(listener.hitCount == 4)
+    }
+
     @Test func fifteenHitsAreTooFewAndTheScoreStopsAtZero() {
         #expect(Timing.analyse(hits((0..<15).map { Double($0) / 4 })) == nil)
         #expect(Timing.score(spreadMs: 0) == 100)

@@ -63,6 +63,10 @@ extension Coach {
                 move: .lower, bpm: slower,
                 reason: "Two loose takes in a row at \(bpm). Get it even at \(slower) first.", focus: focus)
         }
+        // Tight against the click is half of a flam. Even it out before it gets faster.
+        if tight >= tightTakesToRaise, let flams = latest.notes?.flams, flams.isReadable, !flams.isEven, !reached {
+            return Advice(move: .hold, bpm: bpm, reason: "Tight at \(bpm). Even out the flams before moving up.", focus: flams.summary)
+        }
         if tight >= tightTakesToRaise {
             if let target, bpm >= target {
                 return Advice(
@@ -97,6 +101,9 @@ extension Coach {
             let (slow, other) = first > 0 ? ("left", "right") : ("right", "left")
             return "Your \(slow) hand lands \(lag) ms after your \(other). Start the pattern with the \(slow) for a few minutes."
         }
+        // The same flam twice running: what is wrong with it, if anything is.
+        let flams = read.compactMap(\.flams).filter { $0.played >= FlamReading.minimum }
+        if flams.count == 2, flams.allSatisfy({ !$0.isEven }), let latest = flams.last { return latest.summary }
         let offsets = takes.suffix(2).compactMap(\.offsetMs)
         if offsets.count == 2, offsets[0].sign == offsets[1].sign, offsets.map(abs).min() ?? 0 >= steadyOffsetMs {
             let size = Int(((abs(offsets[0]) + abs(offsets[1])) / 2).rounded())

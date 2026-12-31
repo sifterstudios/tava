@@ -67,6 +67,21 @@ enum PracticeStore {
         return entry
     }
 
+    /// Starts the log of one exercise in a guided session. It carries its planned length and
+    /// this device as its keeper, so if the app is closed mid-session the entry ends where
+    /// the exercise would have, instead of counting on.
+    static func beginGuidedEntry(
+        for exercise: Exercise, in session: PracticeSession, seconds: TimeInterval, bpm: Int?,
+        context: ModelContext, now: Date = .now
+    ) -> PracticeEntry {
+        session.routineStepIDs = []
+        session.routineRunnerID = runnerID
+        let entry = beginEntry(for: exercise, in: session, plannedSeconds: seconds, context: context, now: now)
+        entry.bpm = bpm
+        context.saveJournal()
+        return entry
+    }
+
     /// Where the tempo starts the first time an exercise is played: a fifth under the
     /// target, on a multiple of five, so there is room to work up to it.
     static func startingTempo(target: Int?) -> Int? {

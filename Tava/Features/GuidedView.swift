@@ -1,0 +1,404 @@
+import SwiftData
+import SwiftUI
+
+/// The session as it plays: what to play now, large enough to read from behind the kit,
+/// how it is going, and what comes next. Nothing has to be touched from start to finish.
+struct GuidedView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var verticalClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isWide = false
+    var isInline = false
+    let onLeave: () -> Void
+
+    private var guide: GuidedSession { app.guide }
+
+    var body: some View {
+        Group {
+            if let summary = guide.summary {
+                GuidedSummaryView(summary: summary, blocks: guide.blocks) {
+                    // Leave first: an empty session must not show for a moment.
+                    onLeave()
+                    guide.close()
+                }
+                .transition(.opacity)
+            } else {
+                VStack(spacing: 0) {
+                    bar
+                    SessionStrip()
+                        .padding(.horizontal, Metric.large)
+                        .padding(.bottom, Metric.small)
+                    page
+                }
+                .safeAreaInset(edge: .bottom) { GuideControls().pinnedAction() }
+            }
+        }
+        .background(Color.tavaGround)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: guide.phase)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 820 } action: { isWide = $0 }
+        .onChange(of: guide.phase) { _, phase in
+            // Nothing was played long enough to keep.
+            if phase == .idle { onLeave() }
+        }
+        .tavaFeedback(.impact(weight: .medium), trigger: guide.index)
+    }
+
+    private var bar: some View {
+        HStack(spacing: Metric.small) {
+            if !isInline {
+                Button("Minimise", systemImage: "chevron.down") { onLeave() }
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: Platform.minimumTarget, minHeight: Platform.minimumTarget)
+                    .contentShape(.rect)
+            }
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                let left = guide.remaining().session
+                Text(Format.clock(left.rounded(.up)) + " left")
+                    .font(.headline.monospacedDigit())
+                    .accessibilityLabel("\(Format.duration(left)) left of the session")
+            }
+            .frame(maxWidth: .infinity, alignment: isInline ? .leading : .center)
+            Menu {
+                Toggle("Voice", systemImage: "waveform", isOn: Binding(get: { guide.speaks }, set: { guide.speaks = $0 }))
+                if Listener.isAvailable {
+                    Toggle("Listen to my timing", systemImage: "ear", isOn: Binding(get: { guide.listens }, set: { guide.listens = $0 }))
+                }
+                Button("Finish now", systemImage: "stop.fill") { guide.finish() }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .frame(minWidth: Platform.minimumTarget, minHeight: Platform.minimumTarget)
+                    .contentShape(.rect)
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Session options")
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, Metric.small)
+        .padding(.leading, isInline ? Metric.small : 0)
+        .frame(minHeight: 48)
+    }
+
+    private var page: some View {
+        ScrollView {
+            if let block = guide.current {
+                // Rotating a tablet moves the parts. It does not make new ones.
+                let layout = isWide && !isInline
+                    ? AnyLayout(HStackLayout(alignment: .top, spacing: Metric.section * 2))
+                    : AnyLayout(VStackLayout(alignment: .leading, spacing: Metric.large))
+                layout {
+                    VStack(alignment: .leading, spacing: Metric.medium) {
+                        title(block)
+                            .id(guide.index)
+                            .transition(reduceMotion ? .opacity : .asymmetric(
+                                insertion: .offset(y: 24).combined(with: .opacity), removal: .offset(y: -16).combined(with: .opacity)))
+                        TempoFigure(block: block)
+                        BeatBar(beats: block.beats, color: block.category.color)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: Metric.large) {
+                        if let pattern = guide.pattern(forBlock: guide.index) {
+                            NotationView(
+                                pattern: pattern,
+                                playhead: Playhead(color: block.category.color) { [guide] in guide.patternBeat(length: pattern.length) })
+                                .id(guide.index)
+                                .transition(.opacity)
+                        }
+                        if let cue = block.cue {
+                            Text(cue)
+                                .font(.body)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        LiveReading(index: guide.index, color: block.category.color)
+                        NextUp()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(Metric.large)
+                .frame(maxWidth: isWide && !isInline ? 1100 : 640)
+                .frame(maxWidth: .infinity)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: guide.index)
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .opacity(guide.phase == .paused ? 0.55 : 1)
+    }
+
+    private func title(_ block: PlanBlock) -> some View {
+        VStack(alignment: .leading, spacing: Metric.tight) {
+            HStack(spacing: Metric.small) {
+                CodeBlock(color: block.category.color)
+                Text(block.role == .warmup ? "Warm-up" : block.role == .focus || block.role == .again ? block.category.title : "To end on")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.tavaSecondary)
+            }
+            Text(block.name)
+                .font(.largeTitle.weight(.semibold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
+            if block.role != .warmup, block.role != .close, !block.reason.isEmpty, block.reason != block.cue {
+                Text(block.reason)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.tavaSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The session as a strip that fills as it is played.
+private struct SessionStrip: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let guide = app.guide
+        TimelineView(.animation(minimumInterval: 0.1, paused: guide.phase != .playing)) { _ in
+            let left = guide.remaining().block
+            Canvas { context, size in
+                let gap = min(3, size.width / CGFloat(max(1, guide.blocks.count)) / 2)
+                let total = max(1, guide.blocks.reduce(0) { $0 + $1.seconds })
+                let width = size.width - gap * CGFloat(max(0, guide.blocks.count - 1))
+                var x: CGFloat = 0
+                for (index, block) in guide.blocks.enumerated() {
+                    let own = width * block.seconds / total
+                    let rect = CGRect(x: x, y: 0, width: own, height: size.height)
+                    let color = block.category.color
+                    if index < guide.index {
+                        context.fill(Path(rect), with: .color(color))
+                    } else {
+                        context.fill(Path(rect), with: .color(color.opacity(0.28)))
+                        if index == guide.index {
+                            let share = 1 - left / max(0.1, block.seconds)
+                            context.fill(Path(CGRect(x: x, y: 0, width: own * share, height: size.height)), with: .color(color))
+                        }
+                    }
+                    x += own + gap
+                }
+            }
+        }
+        .frame(height: 8)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Exercise \(guide.index + 1) of \(guide.blocks.count)")
+    }
+}
+
+/// The tempo, or the count while the exercise is counted in.
+private struct TempoFigure: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let block: PlanBlock
+
+    var body: some View {
+        let guide = app.guide
+        HStack(alignment: .firstTextBaseline, spacing: Metric.medium) {
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: guide.phase != .playing)) { _ in
+                let count = countNow
+                Text(count.map(String.init) ?? (block.isFree ? "–" : "\(block.bpm)"))
+                    .font(.figure(92))
+                    .foregroundStyle(count == nil ? AnyShapeStyle(Color.tavaInk) : AnyShapeStyle(block.category.color))
+                    .contentTransition(.identity)
+                    .lineLimit(1)
+                    .accessibilityLabel(block.isFree ? "Your own time" : "\(block.bpm) beats per minute")
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(block.isFree ? "own time" : "BPM").font(.headline)
+                if let before = block.previousBPM, !block.isFree {
+                    Text("from \(before)")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(Color.tavaSecondary)
+                }
+            }
+            Spacer(minLength: 0)
+            if !block.isFree {
+                HStack(spacing: Metric.small) {
+                    button("minus", -2, "Slower")
+                    button("plus", 2, "Faster")
+                }
+            }
+        }
+    }
+
+    /// The beat of the last bar of a count-in, from one.
+    private var countNow: Int? {
+        guard let position = app.guide.heardPosition(), position.bar.isCountIn, position.bar.bar < block.bars else { return nil }
+        return min(position.bar.beats, max(1, Int(position.beat) + 1))
+    }
+
+    private func button(_ symbol: String, _ delta: Int, _ name: String) -> some View {
+        Button { app.guide.changeTempo(by: delta) } label: {
+            Image(systemName: symbol).frame(width: Platform.minimumTarget, height: Platform.minimumTarget)
+        }
+        .buttonStyle(.actionIcon)
+        .accessibilityLabel(name)
+    }
+}
+
+/// The beats of the bar as blocks. The one sounding is lit and fades until the next.
+private struct BeatBar: View {
+    @Environment(AppModel.self) private var app
+    let beats: Int
+    let color: Color
+
+    var body: some View {
+        let guide = app.guide
+        TimelineView(.animation(paused: guide.phase != .playing)) { _ in
+            let position = guide.heardPosition()
+            Canvas { context, size in
+                let gap: CGFloat = 4
+                let width = (size.width - gap * CGFloat(beats - 1)) / CGFloat(beats)
+                for beat in 0..<beats {
+                    let rect = CGRect(x: CGFloat(beat) * (width + gap), y: 0, width: width, height: size.height)
+                    context.fill(Path(rect), with: .color(.tavaWell))
+                    if let position, Int(position.beat) == beat {
+                        let age = position.beat - Double(beat)
+                        context.fill(Path(rect), with: .color(color.opacity(1 - 0.7 * age)))
+                    }
+                }
+            }
+        }
+        .frame(height: 14)
+        .accessibilityHidden(true)
+    }
+}
+
+/// How this exercise is going: each hit against the click, how tight it is, and the flams.
+private struct LiveReading: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Listener.self) private var listener
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let index: Int
+    let color: Color
+
+    var body: some View {
+        if app.guide.current?.isFree != true {
+            if listener.isListening {
+                VStack(alignment: .leading, spacing: Metric.medium) {
+                    TimingLane(deviations: listener.recent, showDirection: listener.offsetIsReliable)
+                        .frame(height: 44)
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(listener.result.map { "\($0.score)" } ?? "–")
+                            .font(.figure(40))
+                            .contentTransition(reduceMotion ? .identity : .numericText(value: Double(listener.result?.score ?? 0)))
+                        Text(words)
+                            .font(.subheadline.weight(.semibold))
+                            .contentTransition(.opacity)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        // Where the last exercise ended up, to play against in round two.
+                        if let before = earlier {
+                            Text("round one \(before)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(Color.tavaSecondary)
+                        }
+                    }
+                    .animation(reduceMotion ? nil : .smooth, value: listener.result?.score)
+                    .accessibilityElement(children: .combine)
+                    if let flams = listener.notes?.flams { FlamSummary(flams: flams, color: color) }
+                }
+            } else if Listener.isAvailable, app.guide.listens, let problem = listener.problem {
+                Text(problem == .needsHeadphones ? "With the click in headphones, Tava hears how tight you play." : ListenPanel.explanation(problem))
+                    .font(.footnote)
+                    .foregroundStyle(Color.tavaSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var earlier: Int? {
+        let guide = app.guide
+        guard let block = guide.current, block.role == .again,
+            let first = guide.blocks.indices.last(where: { $0 < index && guide.blocks[$0].name == block.name }) else { return nil }
+        return guide.results[first]?.timing?.score
+    }
+
+    /// A word that can be taken in while playing.
+    private var words: String {
+        guard let result = listener.result else { return listener.hitCount == 0 ? "Listening" : "Settling in" }
+        let feel = result.score >= Coach.tightScore ? "Locked in" : result.score >= 65 ? "Steady" : result.score >= Coach.looseScore ? "A little loose" : "Loose"
+        guard listener.offsetIsReliable, abs(result.offsetMs) > 8 else { return feel }
+        return feel + (result.offsetMs < 0 ? ", ahead of the click" : ", behind the click")
+    }
+}
+
+/// What comes after this, and when.
+private struct NextUp: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let guide = app.guide
+        VStack(spacing: 0) {
+            Rule()
+            HStack(spacing: Metric.medium) {
+                if let next = guide.next {
+                    CodeBlock(color: next.category.color)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(next.role == .again ? next.name + " again" : next.name)
+                            .font(.body.weight(.medium))
+                            .lineLimit(1)
+                        Text(next.isFree ? "Your own time" : "\(next.bpm) BPM")
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(Color.tavaSecondary)
+                    }
+                } else {
+                    Text("Last one").font(.body.weight(.medium))
+                }
+                Spacer(minLength: 0)
+                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                    Text((guide.next == nil ? "" : "in ") + Format.clock(guide.remaining().block.rounded(.up)))
+                        .font(.system(.title3, design: .monospaced))
+                        .foregroundStyle(Color.tavaSecondary)
+                }
+            }
+            .padding(.vertical, Metric.medium)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct GuideControls: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let guide = app.guide
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Metric.small)) : AnyLayout(HStackLayout(spacing: Metric.small))
+        VStack(spacing: Metric.small) {
+            if guide.failed {
+                Text("The click couldn’t start. Check that no call is active, then try again.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.tavaLive)
+            }
+            layout {
+                if guide.phase == .paused {
+                    button("Finish", "stop.fill") { guide.finish() }.buttonStyle(.actionQuiet)
+                    button("Skip", "forward.fill") { guide.skip() }.buttonStyle(.actionQuiet)
+                    button("Resume", "play.fill") { Task { await guide.resume() } }.buttonStyle(.action)
+                } else {
+                    button("+1 min", "arrow.trianglehead.clockwise") { guide.stay() }.buttonStyle(.actionQuiet)
+                        .accessibilityLabel("Another minute of this")
+                    button(guide.next == nil ? "Finish" : "Skip", guide.next == nil ? "stop.fill" : "forward.fill") { guide.skip() }
+                        .buttonStyle(.actionQuiet)
+                    // Sticks in hand: stopping is what has to be found without looking.
+                    button("Pause", "pause.fill") { guide.pause() }.buttonStyle(.action)
+                }
+            }
+            .disabled(guide.phase == .starting)
+        }
+        .frame(maxWidth: 640)
+    }
+
+    private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.headline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: Platform.height(40))
+        }
+    }
+}

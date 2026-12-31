@@ -137,8 +137,8 @@ enum Timing {
 
     /// `triplets` says the click is counting triplets, so that is what is being played.
     /// `notesPerBeat` fixes the grid instead, for a take where what is played is known.
-    static func analyse(_ hits: [TimingHit], triplets: Bool = false, notesPerBeat: Int? = nil) -> TimingResult? {
-        guard hits.count >= minimumHits, notesPerBeat ?? 1 > 0,
+    static func analyse(_ hits: [TimingHit], triplets: Bool = false, notesPerBeat: Int? = nil, minimum: Int = minimumHits) -> TimingResult? {
+        guard hits.count >= minimum, notesPerBeat ?? 1 > 0,
             hits.allSatisfy({ $0.beat.isFinite && $0.msPerBeat.isFinite && $0.msPerBeat > 0 }) else { return nil }
         let grid = notesPerBeat ?? grid(for: hits, triplets: triplets)
         guard let tempo = Int(exactly: (60_000 / hits[0].msPerBeat).rounded()) else { return nil }

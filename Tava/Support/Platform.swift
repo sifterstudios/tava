@@ -8,6 +8,12 @@ import UIKit
 enum Demo {
     static let isOn = ProcessInfo.processInfo.arguments.contains("-demoData") || appearance != nil
 
+    /// An empty set of defaults of the demo's own.
+    static func freshDefaults() -> UserDefaults {
+        UserDefaults.standard.removePersistentDomain(forName: "tava.demo")
+        return UserDefaults(suiteName: "tava.demo") ?? .standard
+    }
+
     static var appearance: ColorScheme? {
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-demoDataDark") { return .dark }

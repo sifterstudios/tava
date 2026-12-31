@@ -12,6 +12,8 @@ struct TodayView: View {
     #if os(iOS)
     @State private var isMetronomePresented = false
     @State private var isSettingsPresented = false
+    /// Choosing an exercise for the plan, in place of another one if it is named.
+    @State private var choice: PlanChoice?
     #else
     @Environment(\.openWindow) private var openWindow
     #endif
@@ -82,6 +84,12 @@ struct TodayView: View {
         #if os(iOS)
         .navigationDestination(isPresented: $isMetronomePresented) { MetronomeView() }
         .navigationDestination(isPresented: $isSettingsPresented) { SettingsView() }
+        .navigationDestination(item: $choice) { choice in
+            ExercisePicker(title: choice.replacing.map { "Instead of \($0)" } ?? "Add to today") { exercise in
+                app.day.put(exercise.name, inPlaceOf: choice.replacing)
+                self.choice = nil
+            }
+        }
         #endif
     }
 
@@ -136,7 +144,6 @@ struct TodayView: View {
             ScrollView {
                 VStack(spacing: Metric.large) {
                     positionPanel(week, samples: weekSamples, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
-                    SuggestionsPanel(samples: samples, now: now)
                     TodayRoutinesPanel()
                 }
                 .padding(.bottom, Metric.large)
@@ -144,7 +151,7 @@ struct TodayView: View {
             .scrollIndicators(.never)
             // The sides give up width first, so the session keeps room in a small window.
             .frame(minWidth: 250, idealWidth: 320, maxWidth: 320)
-            SessionDesk()
+            SessionDesk(journal: planKey(entries, now: now))
                 .frame(minWidth: 420)
                 .layoutPriority(1)
                 .padding(.bottom, Metric.large)
@@ -175,8 +182,16 @@ struct TodayView: View {
                 VStack(spacing: Metric.large) {
                     // What to play comes first; where the week stands follows.
                     // A phone pins the one large target above the tab bar instead.
-                    if sizeClass != .compact { startButton }
-                    SuggestionsPanel(samples: samples, now: now, ruled: false)
+                    if activeSessions.isEmpty {
+                        PlanPanel(journal: planKey(entries, now: now), ruled: false) { choice = PlanChoice(replacing: $0) }
+                        if sizeClass != .compact { startButton }
+                        Button("Practise freely") { app.showPractice(in: context) }
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: Platform.minimumTarget)
+                            .contentShape(.rect)
+                    } else if sizeClass != .compact {
+                        startButton
+                    }
                     TodayRoutinesPanel()
                     positionPanel(week, samples: weekSamples, today: today, streak: streak, best: best, todaySeconds: todaySeconds)
                 }
@@ -261,19 +276,36 @@ struct TodayView: View {
         return streak >= best ? "Your longest so far." : "Best \(best)."
     }
 
-    /// The one large target: start, or get back to what is running.
+    /// The one large target: play today's session, or get back to what is running.
+    @ViewBuilder
     private var startButton: some View {
-        Button {
-            app.showPractice(in: context)
-        } label: {
-            Label(
-                activeSessions.isEmpty ? "Start practice" : "Continue practice",
-                systemImage: activeSessions.isEmpty ? "play.fill" : "arrow.up.forward"
-            )
-            .font(.headline)
-            .frame(maxWidth: .infinity, minHeight: 36)
+        if activeSessions.isEmpty {
+            PlayPlanButton()
+        } else {
+            Button {
+                app.showSession()
+            } label: {
+                Label("Continue practice", systemImage: "arrow.up.forward")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+            }
+            .buttonStyle(.action)
         }
-        .buttonStyle(.action)
+    }
+
+    /// Changes when something the plan rests on does: the day, what was played last, how it
+    /// was rated, or an answer to the coach.
+    private func planKey(_ entries: [PracticeEntry], now: Date) -> Int {
+        var hasher = Hasher()
+        hasher.combine(Calendar.current.startOfDay(for: now))
+        hasher.combine(entries.count)
+        hasher.combine(app.memory.answers.count)
+        for entry in entries.prefix(12) {
+            hasher.combine(entry.isFinished)
+            hasher.combine(entry.rating)
+            hasher.combine(entry.bpm)
+        }
+        return hasher.finalize()
     }
 
     private func practicePanel(_ todayEntries: [PracticeEntry], now: Date) -> some View {
@@ -286,6 +318,11 @@ struct TodayView: View {
             }
         }
     }
+}
+
+struct PlanChoice: Hashable, Identifiable {
+    var replacing: String?
+    var id: Self { self }
 }
 
 /// One day of the week as a line of the pulse plot: the weekday, the day's practice as a

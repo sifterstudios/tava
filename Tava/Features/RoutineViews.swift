@@ -6,6 +6,8 @@ import SwiftUI
 struct TodayRoutinesPanel: View {
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
+    @Environment(Metronome.self) private var metronome
+    @Environment(Listener.self) private var listener
     @Query(sort: \PracticeRoutine.createdAt) private var routines: [PracticeRoutine]
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
 
@@ -18,7 +20,7 @@ struct TodayRoutinesPanel: View {
                         .sectionLabel()
                     ForEach(startable) { routine in
                         Button {
-                            app.practise(routine, context: context)
+                            app.practise(routine, context: context, metronome: metronome, listener: listener)
                         } label: {
                             VStack(alignment: .leading, spacing: Metric.small) {
                                 HStack(spacing: Metric.medium) {
@@ -138,6 +140,8 @@ struct RoutineEditorView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
+    @Environment(Metronome.self) private var metronome
+    @Environment(Listener.self) private var listener
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
     @State private var routine: PracticeRoutine
     @State private var isDraft: Bool
@@ -232,7 +236,7 @@ struct RoutineEditorView: View {
             Section {
                 Toggle("Move on automatically", isOn: $routine.autoAdvance)
             } footer: {
-                Text("When an exercise's time is up, Tava plays a short signal and starts the next one. Turn it off to move on yourself with Next.")
+                Text("Tava plays the routine as one piece: the click keeps going, a voice names the next exercise and counts it in. Turn it off to move on yourself with Next.")
                     .font(.footnote)
                     .foregroundStyle(Color.tavaSecondary)
             }
@@ -266,7 +270,7 @@ struct RoutineEditorView: View {
         .safeAreaInset(edge: .bottom) {
             Button {
                 isNameFocused = false
-                app.practise(routine, context: context)
+                app.practise(routine, context: context, metronome: metronome, listener: listener)
             } label: {
                 Label("Start routine", systemImage: "play.fill")
                     .font(.headline)

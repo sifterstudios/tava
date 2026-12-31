@@ -39,10 +39,10 @@ struct RootView: View {
         .safeAreaInset(edge: .top) { SaveWarning() }
         #if os(macOS)
         // The window owns the routine clock, even while navigating back to the desk.
-        .modifier(RoutineRunner(session: activeSessions.first))
+        .modifier(RoutineRunner(session: app.guide.isActive ? nil : activeSessions.first))
         .sessionBar(app.isSessionDeskVisible ? nil : activeSessions.first)
         #else
-        .modifier(RoutineRunner(session: app.isSessionPresented ? nil : activeSessions.first))
+        .modifier(RoutineRunner(session: app.isSessionPresented || app.guide.isActive ? nil : activeSessions.first))
         .sessionBar(activeSessions.first)
         #endif
         .focusedSceneValue(\.hasActiveSession, !activeSessions.isEmpty)

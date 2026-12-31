@@ -527,7 +527,7 @@ struct ExerciseDetailView: View {
                 .listRowBackground(Color.clear)
             }
 
-            let pattern = Rudiments.pattern(named: exercise.name)
+            let pattern = exercise.pattern
             let guidance = exercise.guidance(for: pattern)
             if let pattern {
                 let latest = guidance.timing

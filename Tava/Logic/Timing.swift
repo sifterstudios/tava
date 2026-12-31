@@ -90,8 +90,8 @@ struct TimingResult: Equatable, Sendable {
     var hits: Int
     /// Zero for a reading that spans more than one tempo.
     var bpm: Int
-    /// Notes per beat the hits are judged against: 4 for sixteenths and anything coarser,
-    /// 3 for triplets, 6 for sextuplets, 8 for thirty-seconds, 1 for calibration.
+    /// Notes per beat. Written grids span quarters through thirty-seconds.
+    /// Free playing uses 4, 3 or 6 from the click. Calibration always uses 1.
     var grid: Int
     /// Where the hits sit against the click, in milliseconds. Negative is ahead of it.
     var offsetMs: Double

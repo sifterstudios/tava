@@ -77,6 +77,8 @@ final class Listener {
     @ObservationIgnored private weak var keeper: TakeKeeper?
     /// The exercise of the guided session this take belongs to.
     @ObservationIgnored private var block: Int?
+    /// The click's schedule when that was last checked.
+    @ObservationIgnored private var blockSchedule = 0
     @ObservationIgnored private var grouper = StrokeGrouper()
     @ObservationIgnored private var filler = RollFiller()
     @ObservationIgnored private var flamStrokes: [(stroke: Stroke, hand: Hand)] = []
@@ -310,7 +312,13 @@ final class Listener {
     private var hearsFlams: Bool { !isCalibrating && pattern?.hasFlams == true }
 
     /// One drum or pad: strokes its ring hides can be told from the ring of a kit.
-    private var fillsRolls: Bool { !isCalibrating && pattern?.isKit == false }
+    private var fillsRolls: Bool { !isCalibrating && pattern?.isPlainRoll == true }
+
+    /// The shortest time between two written strokes at the present tempo.
+    private var writtenGap: Double? {
+        guard let pattern, let metronome else { return nil }
+        return pattern.shortestGap * 60 / Double(metronome.bpm)
+    }
 
     private func hear(hit seconds: Double) {
         enterBlock(at: seconds)
@@ -321,7 +329,9 @@ final class Listener {
     private func hear(attack seconds: Double, strength: Float) {
         enterBlock(at: seconds)
         guard hearsFlams else {
-            if fillsRolls, filler.isMissed(attack: seconds, strength: strength) { record(atHostSeconds: seconds) }
+            if fillsRolls, let writtenGap, filler.isMissed(attack: seconds, strength: strength, written: writtenGap) {
+                record(atHostSeconds: seconds)
+            }
             return
         }
         if let stroke = grouper.add(time: seconds, strength: strength) { take(stroke) }
@@ -343,11 +353,22 @@ final class Listener {
     /// land a little before its bar.
     private func enterBlock(at seconds: Double) {
         guard keeper != nil, let metronome,
-            let bar = metronome.programPosition(atHostSeconds: seconds + Self.earlySeconds)?.bar, bar.block != block else { return }
+            let bar = metronome.programPosition(atHostSeconds: seconds + Self.earlySeconds)?.bar else { return }
+        let schedule = metronome.scheduleCount
+        defer { blockSchedule = schedule }
+        guard Self.enters(bar.block, from: block, sameSchedule: schedule == blockSchedule) else { return }
         if block != nil { completeTake() }
         block = bar.block
         pattern = keeper?.pattern(forBlock: bar.block)
         begin()
+    }
+
+    /// The two detectors can report a few milliseconds out of order, so a sound from just
+    /// before the line may come after one from just past it. Only a new schedule, as when
+    /// the drummer goes back, leads to an earlier exercise.
+    static func enters(_ next: Int, from block: Int?, sameSchedule: Bool) -> Bool {
+        guard let block else { return true }
+        return sameSchedule ? next > block : next != block
     }
 
     /// Where the written rhythm starts, from the click's own bars: a late entry does not
@@ -388,10 +409,7 @@ final class Listener {
         lastFlam = nil
         grouper = StrokeGrouper()
         filler = RollFiller()
-        if let pattern, let ms = metronome.map({ 60_000 / Double($0.bpm) }) {
-            let gap = zip(pattern.notes, pattern.notes.dropFirst()).map { $1.start - $0.start }.min() ?? pattern.length
-            grouper.reach = min(StrokeGrouper.reach, gap * ms / 1000 * 0.6)
-        }
+        if let writtenGap { grouper.reach = min(StrokeGrouper.reach, writtenGap * 0.6) }
         initialSchedule = metronome?.scheduleCount ?? 0
         isListening = true
     }
@@ -758,7 +776,7 @@ private nonisolated final class Detector: @unchecked Sendable {
     }
 
     func process(_ samples: UnsafeBufferPointer<Float>, onset: (Int) -> Void, attack: (Attack) -> Void) {
-        // In steps this short the two report in the order things happened.
+        // In steps this short the two report nearly in the order things happened.
         for start in stride(from: 0, to: samples.count, by: 96) {
             let part = UnsafeBufferPointer(rebasing: samples[start..<min(samples.count, start + 96)])
             detector.process(part, onset: onset)

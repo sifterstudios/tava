@@ -63,8 +63,13 @@ and the audio had been compressed for the web.
 The last row is why the limits stay at 80 and 55: a good player is steady, is tight in the best
 stretches and is never told to slow down. It is one player.
 
-Filling in fast strokes is only done for a rhythm written on one drum. On toms and cymbals the same
-method counts the ring as extra hits, so kit grooves and free playing go without it.
+Filling in fast strokes is only done for a rhythm written on one drum, without grace notes, with
+strokes 200 ms apart or closer. On toms and cymbals the same method counts the ring as extra hits, and
+in slow playing it would count a stick noise, so kit grooves, drags, slow rhythms and free playing go
+without it. None of the filled-in strokes in the roll recording fell between the written ones.
+
+Two sounds as loud as each other are read as a flam only from 30 ms apart. Closer than that they can
+be one stroke and its ring.
 
 ## The model on the device
 

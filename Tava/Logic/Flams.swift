@@ -125,6 +125,13 @@ nonisolated struct RollFiller: Sendable {
     /// Closer than this to the last hit it is more likely a flam than a roll, whose
     /// strokes are 69 ms apart at the fastest we have on record.
     static let gap = 0.060
+    /// Further from the last hit than this the drum has stopped ringing and `OnsetDetector`
+    /// needs no help: a sound of its own there is a stick or the room.
+    static let reach = 0.250
+    /// The written rhythm has to be at least this fast for anything to be hidden.
+    static let fast = 0.200
+    /// Nearer to the last hit than this share of the fastest written stroke, it is none.
+    static let early = 0.6
     /// The same stroke, heard by both.
     static let same = 0.035
 
@@ -138,10 +145,12 @@ nonisolated struct RollFiller: Sendable {
         return true
     }
 
-    /// True when this attack is a stroke that was missed.
-    mutating func isMissed(attack time: Double, strength: Float) -> Bool {
+    /// True when this attack is a stroke that was missed. `written` is the shortest time
+    /// between two strokes of the rhythm at the present tempo.
+    mutating func isMissed(attack time: Double, strength: Float, written: Double) -> Bool {
         defer { level = max(strength, level * 0.9) }
-        guard time - last >= Self.gap, strength >= level * Self.share else { return false }
+        guard written <= Self.fast, time - last >= max(Self.gap, written * Self.early), time - last <= Self.reach,
+            strength >= level * Self.share else { return false }
         last = time
         return true
     }
@@ -206,8 +215,11 @@ nonisolated struct StrokeGrouper: Sendable {
 
     private mutating func close() -> Stroke? {
         defer { pending = [] }
-        guard let main = pending.max(by: { $0.strength < $1.strength }), main.strength >= level * Self.strokeFloor else { return nil }
-        level = max(main.strength, level * 0.9)
+        guard let main = pending.max(by: { $0.strength < $1.strength }) else { return nil }
+        // Down also when this one is too soft, or one loud accent would silence a quiet
+        // passage for good.
+        defer { level = max(main.strength, level * 0.9) }
+        guard main.strength >= level * Self.strokeFloor else { return nil }
         guard let first = pending.first(where: { $0.strength >= main.strength * Self.graceFloor }) else { return nil }
         guard first.time < main.time, first.strength < main.strength * Self.graceCeiling else {
             if let last = pending.last, last.time - first.time >= Self.certain, last.strength >= first.strength * 0.6 {

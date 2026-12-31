@@ -89,7 +89,7 @@ struct TimingResult: Equatable, Sendable {
     /// Zero for a reading that spans more than one tempo.
     var bpm: Int
     /// Notes per beat the hits are judged against: 4 for sixteenths and anything coarser,
-    /// 3 for triplets, 6 for sextuplets.
+    /// 3 for triplets, 6 for sextuplets, 8 for thirty-seconds, 1 for calibration.
     var grid: Int
     /// Where the hits sit against the click, in milliseconds. Negative is ahead of it.
     var offsetMs: Double
@@ -135,7 +135,8 @@ enum Timing {
     /// `triplets` says the click is counting triplets, so that is what is being played.
     /// `notesPerBeat` fixes the grid instead, for a take where what is played is known.
     static func analyse(_ hits: [TimingHit], triplets: Bool = false, notesPerBeat: Int? = nil) -> TimingResult? {
-        guard hits.count >= minimumHits else { return nil }
+        guard hits.count >= minimumHits, notesPerBeat ?? 1 > 0,
+            hits.allSatisfy({ $0.beat.isFinite && $0.msPerBeat.isFinite && $0.msPerBeat > 0 }) else { return nil }
         let grid = notesPerBeat ?? grid(for: hits, triplets: triplets)
         let centre: Double
         let bpm: Int
@@ -143,7 +144,8 @@ enum Timing {
             bpm = 0
             centre = rampCentre(hits, grid: grid, slowestCell: slowest / Double(grid))
         } else {
-            bpm = Int((60_000 / hits[0].msPerBeat).rounded())
+            guard let tempo = Int(exactly: (60_000 / hits[0].msPerBeat).rounded()) else { return nil }
+            bpm = tempo
             centre = circularCentre(hits, grid: grid)
         }
         let all = deviations(hits, grid: grid, around: centre).sorted()

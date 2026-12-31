@@ -3064,6 +3064,22 @@ struct NotationTests {
         #expect(NoteTiming.analyse(play(pattern, times: 2), pattern: pattern) == nil)
     }
 
+    @Test func perfectWrittenRudimentsScoreAsTightOnTheDefaultClick() throws {
+        for rudiment in Rudiments.all {
+            let pattern = try #require(Rudiments.pattern(for: rudiment))
+            let listener = Listener(simulated: true)
+            listener.pattern = pattern
+            for hit in play(pattern, times: 8, bpm: 96, from: 0.5, late: { _ in 5 }) { listener.add(hit) }
+            let result = try #require(listener.result)
+            #expect(result.score == 100, "\(rudiment.name)")
+            #expect(abs(result.offsetMs - 5) < 0.001, "\(rudiment.name)")
+            #expect(listener.recent.allSatisfy { abs($0 - 5) < 0.001 }, "\(rudiment.name)")
+        }
+        let hits = Array(repeating: TimingHit(beat: 0, msPerBeat: 0), count: 16)
+        #expect(Timing.analyse(hits) == nil)
+        #expect(Timing.analyse(hits, notesPerBeat: 0) == nil)
+    }
+
     @Test func theListenerReadsATakeAgainstItsPattern() throws {
         let listener = Listener(simulated: true)
         let pattern = try #require(Rudiments.pattern(named: "Single paradiddle"))

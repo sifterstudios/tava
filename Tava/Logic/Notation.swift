@@ -35,6 +35,15 @@ struct RhythmPattern: Equatable, Sendable {
     /// A sextuplet can be played and written as two groups of three.
     var tupletSize = 3
 
+    /// The grid is fixed by the score before listening. A sixteenth grid cannot
+    /// represent a roll in thirty-seconds or a ratamacue’s sixteenth triplet.
+    var timingGrid: Int {
+        if notes.contains(where: { $0.duration == 0.125 }) { return 8 }
+        if notes.contains(where: { $0.duration == 1.0 / 6 }) { return 6 }
+        if notes.contains(where: { $0.duration == 1.0 / 3 }) { return 3 }
+        return 4
+    }
+
     /// The sticking and the note values side by side. `sticking` is one token per stroke,
     /// separated by spaces: a capital is the hand, small letters before it are grace
     /// notes, a `z` after it is a buzz, and a doubled capital is a diddle of two strokes.

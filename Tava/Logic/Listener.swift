@@ -49,7 +49,7 @@ final class Listener {
     @ObservationIgnored private var initialSchedule = 0
     @ObservationIgnored private weak var metronome: Metronome?
     @ObservationIgnored private var report: ((TimingResult, Bool) -> Void)?
-    /// What the click counts decides the grid. Set directly only where there is no click.
+    /// Without a written rhythm, what the click counts decides the grid.
     @ObservationIgnored var subdivision: Subdivision?
     private var countsTriplets: Bool { (subdivision ?? metronome?.subdivision) == .triplet }
     /// What the click counted when the take's first hit came. A take keeps one grid.
@@ -204,9 +204,11 @@ final class Listener {
         #endif
         // Include the last one to three hits since the most recent live reading.
         if !hitCount.isMultiple(of: 4), !isCalibrating {
-            result = Timing.analyse(hits, triplets: takeTriplets ?? countsTriplets)
+            result = Timing.analyse(hits, triplets: takeTriplets ?? countsTriplets, notesPerBeat: pattern?.timingGrid)
         }
-        if let pattern, !isCalibrating { notes = NoteTiming.analyse(hits, pattern: pattern, anchor: anchor, reliable: offsetIsReliable) }
+        if let pattern, !isCalibrating {
+            notes = NoteTiming.analyse(hits, pattern: pattern, anchor: anchor, reliable: offsetIsReliable)
+        }
         if !isCalibrating, let result { report?(result, offsetIsReliable) }
         report = nil
         hits = []
@@ -286,7 +288,13 @@ final class Listener {
             anchor = hit
             notes = nil
         }
-        hits.append(hit)
+        var measured = hit
+        // Three lines per beat repeat on whole beats. Align them to a half-beat
+        // pickup too, without changing the anchor used to assign written notes.
+        if !isCalibrating, pattern?.timingGrid == 3, let anchor {
+            measured.beat -= (anchor.beat * 2).rounded() / 2
+        }
+        hits.append(measured)
         // Ten minutes of fast sixteenths. Beyond that the oldest hits make room.
         if hits.count > 6000 { hits.removeFirst(hits.count - 6000) }
         hitCount += 1
@@ -297,7 +305,7 @@ final class Listener {
             return
         }
         if hitCount.isMultiple(of: 4) || result == nil {
-            result = Timing.analyse(hits, triplets: takeTriplets ?? countsTriplets)
+            result = Timing.analyse(hits, triplets: takeTriplets ?? countsTriplets, notesPerBeat: pattern?.timingGrid)
         }
         if let pattern, hitCount.isMultiple(of: 8) {
             notes = NoteTiming.analyse(hits, pattern: pattern, anchor: anchor, reliable: offsetIsReliable)
@@ -306,9 +314,9 @@ final class Listener {
         if hitCount.isMultiple(of: 32), let result { report?(result, offsetIsReliable) }
         // Replot all visible marks when the grid or the wireless centre changes.
         let offset = result?.offsetMs ?? 0
-        recent = Timing.deviations(
-            Array(hits.suffix(24)), grid: result?.grid ?? Timing.grid(for: hits, triplets: takeTriplets ?? countsTriplets), around: offset
-        ).map { offsetIsReliable ? $0 : $0 - offset }
+        let grid = result?.grid ?? pattern?.timingGrid ?? Timing.grid(for: hits, triplets: takeTriplets ?? countsTriplets)
+        recent = Timing.deviations(Array(hits.suffix(24)), grid: grid, around: offset)
+            .map { offsetIsReliable ? $0 : $0 - offset }
     }
 
     /// Starts a take that sets the zero for these headphones: the drummer plays on every

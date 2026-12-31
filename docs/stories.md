@@ -248,7 +248,8 @@ I sit on it or scatter around it.
   and whether I am ahead of, behind or on the click. They update as I play.
 - Tightness comes from the scatter alone: 100 is no scatter, 0 is 40 ms or more. Playing
   steadily ahead of the click is still tight.
-- The grid comes from what the click counts. With the click on beats, eighths or
+- For a written rudiment the grid comes from its note values, including thirty-seconds
+  and sixteenth-note triplets. Otherwise it comes from what the click counts. With the click on beats, eighths or
   sixteenths, hits are judged on a sixteenth grid. With the click on triplets they are judged
   as triplets, or as sextuplets when I play more than four and a half notes to the beat. The
   grid is never picked by which one my hits happen to fit, so loose playing is not excused.
@@ -259,7 +260,7 @@ I sit on it or scatter around it.
   the app or lose the headphones. The click then goes back to a session that cannot record,
   with a short gap if it is still playing. It is saved to the exercise being played, and a new take replaces it.
 - The click must be in headphones. On the speaker the button explains why instead of
-  listening. With wireless headphones ahead and behind are left out, since their delay is
+  listening. With uncalibrated wireless headphones ahead and behind are left out, since their delay is
   only estimated; tightness is still shown.
 - No sound is stored or sent anywhere. Only the time of each hit is used, and only during
   the take.
@@ -362,7 +363,7 @@ the live colour with the number of milliseconds.
 - A note needs three hits before it gets a mark. A hit half-way between two notes counts
   for neither.
 - Headphones play the click a little late, wireless ones a lot. "Calibrate" asks me to play
-  one hit on every click, 24 times, and from then on ahead and behind are measured from where
+  one hit on each beat at a steady tempo of 120 BPM or less, 24 times. Ahead and behind are then measured from where
   I hear the click, on those headphones. A calibration that was too uneven is not kept, and
   says so. "Redo" measures again and "Forget" drops it.
 - On wireless headphones that are not calibrated Tava still shows how the notes and the
@@ -374,6 +375,7 @@ Tava reads the takes it has listened to for an exercise and says what to do next
 reason in a sentence.
 
 - Three takes in a row at 80 or more at the same tempo: move up 4 BPM, never past my target.
+  A take spanning multiple tempos breaks the run. Changing the click later leaves the take at the tempo heard.
 - Two takes in a row under 55: drop back 8 BPM.
 - Otherwise stay, with how many tight takes are still missing.
 - Tight at my target: it says so and leaves the target to me.

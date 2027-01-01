@@ -10,6 +10,7 @@ the device and syncs through the owner's iCloud account. There is no server and 
 
 What the app should do, story by story, is in [docs/stories.md](docs/stories.md). How it
 plans a session, and what that rests on, is in [docs/coaching.md](docs/coaching.md).
+The guided session is drawn in [design/](design/README.md), a FigCraft file.
 
 ## Build and run
 

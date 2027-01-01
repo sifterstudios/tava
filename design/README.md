@@ -21,8 +21,9 @@ Insights and the older session screens are not.
   by itself, as the session does. Skip moves on at once, one exercise at a time. Minimise, Pause,
   Resume and Finish work too.
 - **One question** starts at the summary and follows both answers to the plan they lead to.
-- The summary at the end is that of a session played to the end, also after a skip. Resume after a
-  pause in round one leads on through the same session.
+- There are four endings: played through, finished early, one skip, and everything skipped. Other
+  mixes of waiting, skipping and pausing end on the nearest of these, so their times can differ.
+- A skip into round two of Paradiddle keeps its tempo. Only playing up to it raises it, as in the app.
 - The count-in is drawn for the start and after a pause, not between exercises. The buttons for
   tempo, length and another minute do nothing.
 - Clocks, strips and minutes in rows 1 to 4 are worked out with the rules of `SessionPlan.swift`.

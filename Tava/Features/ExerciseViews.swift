@@ -278,6 +278,7 @@ struct ExerciseFields: View {
                         .buttonStyle(.actionQuiet)
                 }
             }
+            .motion(.swap, value: exercise.targetBPM == nil)
             TextField(
                 "Notes", text: $exercise.notes, prompt: Text("Sticking, book and page, things to watch").foregroundStyle(Color.tavaSecondary),
                 axis: .vertical
@@ -395,7 +396,7 @@ struct LibraryView: View {
                 #endif
             }
             if exercises.isEmpty {
-                EmptyLibrary { isCreating = true }
+                EmptyLibrary { withMotion(.unfold) { isCreating = true } }
                     .listRowBackground(Color.clear)
             } else {
                 ForEach(ExerciseCategory.allCases) { category in
@@ -438,7 +439,7 @@ struct LibraryView: View {
                     Menu("Add", systemImage: "plus") {
                         Button("New exercise", systemImage: "plus") {
                             search = ""
-                            isCreating = true
+                            withMotion(.unfold) { isCreating = true }
                         }
                         let own = Repertoire.missing(from: exercises.map(\.name)).count
                         if own > 0 {
@@ -468,7 +469,7 @@ struct LibraryView: View {
 
     private func closeNew() {
         newName = ""
-        isCreating = false
+        withMotion(.unfold) { isCreating = false }
     }
 
     private func row(_ exercise: Exercise) -> some View {
@@ -477,13 +478,14 @@ struct LibraryView: View {
         }
         .swipeActions(edge: .leading) {
             Button(exercise.isFavorite ? "Unfavourite" : "Favourite", systemImage: exercise.isFavorite ? "star.slash" : "star") {
-                exercise.isFavorite.toggle()
+                withMotion(.quick) { exercise.isFavorite.toggle() }
                 context.saveJournal()
             }
         }
         .swipeActions(edge: .trailing) {
             Button(exercise.isArchived ? "Restore" : "Archive", systemImage: exercise.isArchived ? "tray.and.arrow.up" : "archivebox") {
-                exercise.isArchived.toggle()
+                // The row travels to where it now belongs instead of vanishing from here.
+                withMotion(.unfold) { exercise.isArchived.toggle() }
                 context.saveJournal()
             }
         }
@@ -500,7 +502,6 @@ struct ExerciseDetailView: View {
     @Environment(AppModel.self) private var app
     @State private var isEditing = false
     private static let fieldsID = "fields"
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editingEntry: UUID?
 
     let exercise: Exercise
@@ -590,7 +591,7 @@ struct ExerciseDetailView: View {
                         let isOpen = editingEntry == entry.id && entry.canEdit
                         VStack(alignment: .leading, spacing: 0) {
                             Button {
-                                withAnimation(reduceMotion ? nil : .snappy) { editingEntry = isOpen ? nil : entry.id }
+                                withMotion(.unfold) { editingEntry = isOpen ? nil : entry.id }
                             } label: {
                                 HStack {
                                     Text(entry.startedAt.formatted(.dateTime.day().month().year()))
@@ -612,7 +613,7 @@ struct ExerciseDetailView: View {
                             .accessibilityHint(isOpen ? "Closes the editor" : "Opens this entry for editing")
                             if isOpen {
                                 EntryEditFields(entry: entry) {
-                                    withAnimation(reduceMotion ? nil : .snappy) { editingEntry = nil }
+                                    withMotion(.unfold) { editingEntry = nil }
                                 }
                             }
                         }
@@ -636,7 +637,7 @@ struct ExerciseDetailView: View {
         }
         .onChange(of: isEditing) {
             // The fields open at the top of the page, which may be scrolled out of view.
-            if isEditing { withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(Self.fieldsID, anchor: .top) } }
+            if isEditing { withMotion(.unfold) { proxy.scrollTo(Self.fieldsID, anchor: .top) } }
         }
         }
 
@@ -646,7 +647,7 @@ struct ExerciseDetailView: View {
         .toolbar {
             ToolbarItem(placement: .tavaTrailing) {
                 Button(isEditing ? "Done" : "Edit") {
-                    withAnimation(reduceMotion ? nil : .snappy) { isEditing.toggle() }
+                    withMotion(.unfold) { isEditing.toggle() }
                 }
             }
         }
@@ -678,6 +679,8 @@ struct StatFigure: View {
                 .font(.system(.title3, design: .monospaced))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                // A figure rolls to its new value when the period or the data changes.
+                .rolls(on: value)
         }
         .padding(Metric.medium)
         .frame(maxWidth: .infinity, alignment: .leading)

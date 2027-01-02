@@ -127,6 +127,11 @@ struct SettingsView: View {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                 }
             }
+            // A row that a switch or a button brings in makes room for itself.
+            .motion(.unfold, value: reminderOn)
+            .motion(.unfold, value: reminderDenied)
+            .motion(.swap, value: exportURL)
+            .motion(.swap, value: exportFailed)
             .onChange(of: reminderOn) { _, _ in updateReminder() }
             .onChange(of: reminderMinutes) { _, _ in updateReminder() }
             .task {
@@ -176,7 +181,6 @@ struct SettingsView: View {
 private struct HeadphonesSection: View {
     @Environment(Metronome.self) private var metronome
     @Environment(Listener.self) private var listener
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(PracticeStore.activeSessions) private var activeSessions: [PracticeSession]
     @State private var known = Calibration.known()
 
@@ -196,7 +200,7 @@ private struct HeadphonesSection: View {
                     Button {
                         Calibration.clear(route: pair.route)
                         listener.refreshCalibration()
-                        known = Calibration.known()
+                        withMotion(.unfold) { known = Calibration.known() }
                     } label: {
                         Image(systemName: "xmark")
                             .frame(width: Platform.minimumTarget, height: Platform.minimumTarget)
@@ -215,7 +219,7 @@ private struct HeadphonesSection: View {
                 Button("Measure these headphones", systemImage: "headphones") {
                     Task {
                         await listener.measureHeadphones(with: metronome)
-                        withAnimation(reduceMotion ? nil : .smooth) { known = Calibration.known() }
+                        withMotion(.unfold) { known = Calibration.known() }
                     }
                 }
                 // The click belongs to the session while one is running.
@@ -227,6 +231,10 @@ private struct HeadphonesSection: View {
             Text(note)
                 .font(.footnote)
                 .foregroundStyle(listener.calibrationSucceeded == false ? Color.tavaLive : Color.tavaSecondary)
+        }
+        .motion(.unfold, value: listener.isCalibrating)
+        .tavaFeedback(trigger: listener.calibrationSucceeded) { _, succeeded in
+            succeeded.map { $0 ? .success : .error }
         }
         .onDisappear { if listener.isCalibrating { listener.stop() } }
     }

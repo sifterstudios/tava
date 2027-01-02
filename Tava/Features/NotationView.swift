@@ -41,6 +41,8 @@ struct NotationView: View {
         VStack(alignment: .leading, spacing: Metric.tight) {
             ForEach(rows, id: \.start) { $0 }
         }
+        // The lane for a take opens under the notes; the notes stay where they are.
+        .motion(.unfold, value: marks == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Notation")
         .accessibilityValue(spoken)
@@ -425,8 +427,10 @@ struct NotationPanel: View {
             NotationView(pattern: pattern, timing: timing)
             if let timing, timing.notes.count == pattern.notes.count {
                 NoteSummary(timing: timing)
+                    .transition(.opacity)
             }
         }
+        .motion(.unfold, value: timing?.notes.count == pattern.notes.count)
     }
 }
 
@@ -486,7 +490,6 @@ struct NoteSummary: View {
 struct FlamSummary: View {
     let flams: FlamReading
     var color = Color.tavaInk
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Milliseconds at the right end of the scale.
     private static let range = 60.0
@@ -520,7 +523,7 @@ struct FlamSummary: View {
                             .frame(width: max(3, (to - from) * unit), height: 8)
                             .offset(x: from * unit)
                     }
-                    .animation(reduceMotion ? nil : .smooth, value: gap)
+                    .motion(.settle, value: gap)
                 }
                 .frame(height: 16)
                 .clipShape(Surface.well)
@@ -557,8 +560,10 @@ struct AdvicePanel: View {
                         Button("Set \(advice.bpm)") { apply(advice.bpm) }
                             .buttonStyle(.actionQuiet)
                             .font(.subheadline.weight(.semibold))
+                            .transition(.opacity)
                     }
                 }
+                .motion(.quick, value: current == advice.bpm)
             } else {
                 header {
                     Text("\(advice.bpm)")

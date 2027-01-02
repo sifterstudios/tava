@@ -107,7 +107,9 @@ struct SessionView: View {
 
     private var stack: some View {
         NavigationStack {
-            Group {
+            // A container of its own, so the chooser, the session and the summary can
+            // cross-fade. As the stack's root itself they would cut.
+            ZStack {
                 if let summary {
                     // The session screen turns into its own summary. Done leaves it.
                     SessionSummaryView(summary: summary) { dismiss() }
@@ -132,6 +134,11 @@ struct SessionView: View {
                     ContentUnavailableView("No session running", systemImage: "music.note")
                 }
             }
+            // What comes in can be used at once. The animation belongs to the container and
+            // not to the call that changes the state, so it shares one update with the
+            // journal: a finished session goes straight to its summary.
+            .motion(.quick, value: isPickerPresented)
+            .motion(.swap, value: summary)
             #if os(iOS)
             .toolbar(summary == nil ? .automatic : .hidden, for: .navigationBar)
             #endif
@@ -205,6 +212,7 @@ struct SessionView: View {
                 }
             }
         }
+        .motion(.quick, value: isPickerPresented)
         .onChange(of: sessionTempo?.id) {
             // Practise now in Library can make the choice while this picker is offscreen.
             // Leave it open when an automatic routine simply advances to its next step.
@@ -289,6 +297,7 @@ struct SessionView: View {
                                 EntryRow(
                                     entry: entry, now: .now, showsChevron: false,
                                     isLast: index == done.count - 1)
+                                    .transition(.opacity)
                             }
                         }
                     }
@@ -297,6 +306,8 @@ struct SessionView: View {
             .padding(Metric.large)
             .frame(maxWidth: isWide ? 1100 : 640)
             .frame(maxWidth: .infinity)
+            // What was just finished takes its row under the exercise that follows.
+            .motion(.unfold, value: finished.count)
         }
         .background(Color.tavaGround)
     }
@@ -406,6 +417,7 @@ private struct CurrentEntryPanel: View {
     @AppStorage("trainer.step") private var step = 5
     @AppStorage("trainer.bars") private var bars = 4
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var entry: PracticeEntry
     let stepLabel: String?
     let nextName: String?
@@ -430,22 +442,29 @@ private struct CurrentEntryPanel: View {
             Panel(ruled: false) {
                 VStack(alignment: .leading, spacing: Metric.medium) {
                     // What is being played: its name, then its skill area, then the clock.
-                    Text(entry.exerciseName)
-                        .font(.title.weight(.semibold))
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: Metric.small) {
-                        CodeBlock(color: entry.category.color)
-                        Label(entry.category.title, systemImage: entry.category.symbol)
-                            .font(.subheadline)
-                            .foregroundStyle(Color.tavaSecondary)
+                    // A new exercise rises into place, as it does in a guided session, so a
+                    // glance shows that the page has turned. The clock itself never moves.
+                    VStack(alignment: .leading, spacing: Metric.medium) {
+                        Text(entry.exerciseName)
+                            .font(.title.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: Metric.small) {
+                            CodeBlock(color: entry.category.color)
+                            Label(entry.category.title, systemImage: entry.category.symbol)
+                                .font(.subheadline)
+                                .foregroundStyle(Color.tavaSecondary)
+                        }
+                        // The sticking, or whatever else the drummer wrote down to have at the kit.
+                        if let notes = entry.exercise?.notes, !notes.isEmpty {
+                            Text(notes)
+                                .font(.callout.monospaced())
+                                .foregroundStyle(Color.tavaSecondary)
+                                .lineLimit(3)
+                        }
                     }
-                    // The sticking, or whatever else the drummer wrote down to have at the kit.
-                    if let notes = entry.exercise?.notes, !notes.isEmpty {
-                        Text(notes)
-                            .font(.callout.monospaced())
-                            .foregroundStyle(Color.tavaSecondary)
-                            .lineLimit(3)
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id(entry.id)
+                    .transition(.nextExercise(reduced: reduceMotion))
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
                         // One column, so the clock stays on the left edge when a routine adds its meter.
                         VStack(alignment: .leading, spacing: Metric.medium) {
@@ -453,7 +472,10 @@ private struct CurrentEntryPanel: View {
                                 .font(.figure(84))
                                 .minimumScaleFactor(0.6)
                                 .lineLimit(1)
+                                // Digits are replaced, never blended: the clock reads at any instant.
+                                .contentTransition(.identity)
                                 .opacity(entry.isRunning ? 1 : 0.55)
+                                .motion(.swap, value: entry.isRunning)
                                 .accessibilityLabel("Exercise time \(Format.duration(entry.elapsed(at: timeline.date)))")
                             if let planned = entry.plannedSeconds, let stepLabel {
                                 let elapsed = entry.elapsed(at: timeline.date)
@@ -482,6 +504,7 @@ private struct CurrentEntryPanel: View {
                             }
                         } label: {
                             Label(entry.isRunning ? "Pause" : "Resume", systemImage: entry.isRunning ? "pause.fill" : "play.fill")
+                                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                                 .font(.headline)
                                 .lineLimit(1)
                                 .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
@@ -498,6 +521,9 @@ private struct CurrentEntryPanel: View {
                         }
                         .buttonStyle(.action)
                     }
+                    .motion(.swap, value: entry.isRunning)
+                    // Felt under the finger, so pausing needs no second look.
+                    .tavaFeedback(.impact(weight: .light), trigger: entry.isRunning)
                     if entry.plannedSeconds != nil {
                         Button("Choose another exercise", action: onChoose)
                             .secondaryAction()
@@ -506,6 +532,7 @@ private struct CurrentEntryPanel: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
+                .motion(.page, value: entry.id)
             }
         }
     }

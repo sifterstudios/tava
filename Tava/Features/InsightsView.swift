@@ -209,6 +209,7 @@ struct InsightsView: View {
                             Text("\(first.bpm) → \(last.bpm) BPM (\(change >= 0 ? "+" : "")\(change))")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(change >= 0 ? Color.tavaGain : Color.tavaSecondary)
+                                .rolls(on: [first.bpm, last.bpm])
                         }
                         BPMChart(series: series, target: chosen.targetBPM)
                             .frame(height: 190)

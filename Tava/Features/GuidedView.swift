@@ -43,13 +43,29 @@ struct GuidedView: View {
             }
         }
         .background(Color.tavaGround)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: guide.phase)
+        .motion(.page, value: guide.phase)
         .onGeometryChange(for: Bool.self) { $0.size.width >= 820 } action: { isWide = $0 }
         .onChange(of: guide.phase) { _, phase in
             // Nothing was played long enough to keep.
             if phase == .idle { onLeave() }
         }
         .tavaFeedback(.impact(weight: .medium), trigger: guide.index)
+        // Pausing, resuming, another minute and a tempo step are felt, so none of them
+        // needs a second look at the screen.
+        .tavaFeedback(trigger: guide.phase) { before, now in
+            [before, now].contains(.paused) && [before, now].contains(.playing) ? .impact(weight: .light) : nil
+        }
+        .tavaFeedback(trigger: Touch(index: guide.index, bars: guide.current?.bars, bpm: guide.current?.bpm)) { before, now in
+            guard before.index == now.index else { return nil }
+            return before.bars != now.bars ? .impact(weight: .light) : .selection
+        }
+    }
+
+    /// What a button of the session changed in the exercise that is playing.
+    private struct Touch: Equatable {
+        var index: Int
+        var bars: Int?
+        var bpm: Int?
     }
 
     private var bar: some View {
@@ -100,8 +116,7 @@ struct GuidedView: View {
                     VStack(alignment: .leading, spacing: Metric.medium) {
                         title(block)
                             .id(guide.index)
-                            .transition(reduceMotion ? .opacity : .asymmetric(
-                                insertion: .offset(y: 24).combined(with: .opacity), removal: .offset(y: -16).combined(with: .opacity)))
+                            .transition(.nextExercise(reduced: reduceMotion))
                         TempoFigure(block: block, size: isStand ? 148 : 84)
                         BeatBar(beats: block.beats, color: block.category.color)
                     }
@@ -133,7 +148,7 @@ struct GuidedView: View {
                 .frame(maxWidth: .infinity)
                 // A tablet stands on the far side of the kit.
                 .environment(\.dynamicTypeSize, isStand ? max(typeSize, .accessibility1) : typeSize)
-                .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: guide.index)
+                .motion(.page, value: guide.index)
             }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -284,11 +299,16 @@ private struct BeatBar: View {
 private struct LiveReading: View {
     @Environment(AppModel.self) private var app
     @Environment(Listener.self) private var listener
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let index: Int
     let color: Color
 
     var body: some View {
+        // The reading takes its place when listening starts; nothing above it moves.
+        reading.motion(.unfold, value: listener.isListening)
+    }
+
+    @ViewBuilder
+    private var reading: some View {
         if app.guide.current?.isFree != true {
             if listener.isListening {
                 VStack(alignment: .leading, spacing: Metric.medium) {
@@ -299,10 +319,12 @@ private struct LiveReading: View {
                         Text(listener.result.map { "\($0.score)" } ?? "00")
                             .font(.figure(40))
                             .opacity(listener.result == nil ? 0.18 : 1)
-                            .contentTransition(reduceMotion ? .identity : .numericText(value: Double(listener.result?.score ?? 0)))
+                            .rolls(listener.result?.score ?? 0)
+                            .motion(.swap, value: listener.result == nil)
                         Text(words)
                             .font(.subheadline.weight(.semibold))
                             .contentTransition(.opacity)
+                            .motion(.swap, value: words)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         // Where the last exercise ended up, to play against in round two.
@@ -312,7 +334,6 @@ private struct LiveReading: View {
                                 .foregroundStyle(Color.tavaSecondary)
                         }
                     }
-                    .animation(reduceMotion ? nil : .smooth, value: listener.result?.score)
                     .accessibilityElement(children: .combine)
                     if let flams = listener.notes?.flams { FlamSummary(flams: flams, color: color) }
                 }
@@ -371,6 +392,8 @@ private struct NextUp: View {
                 }
             }
             .padding(.bottom, Metric.small)
+            // What comes next changes with the exercise: cross-faded, so the line is never empty.
+            .motion(.swap, value: guide.index)
         }
         .frame(maxWidth: 640)
         .accessibilityElement(children: .combine)
@@ -388,6 +411,7 @@ private struct GuideControls: View {
                 Text("The click couldn’t start. Check that no call is active, then try again.")
                     .font(.footnote)
                     .foregroundStyle(Color.tavaLive)
+                    .transition(.opacity)
             }
             HStack(spacing: Metric.small) {
                 if guide.phase == .paused {
@@ -405,6 +429,9 @@ private struct GuideControls: View {
             }
             .disabled(guide.phase == .starting)
         }
+        // Faster than the page: the controls under the finger change first.
+        .motion(.quick, value: guide.phase)
+        .motion(.quick, value: guide.failed)
         .frame(maxWidth: 640)
     }
 

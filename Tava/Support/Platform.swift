@@ -133,6 +133,17 @@ extension View {
         #endif
     }
 
+    /// Feedback that depends on what changed: nil for a change that should stay silent.
+    func tavaFeedback<Trigger: Equatable>(
+        trigger: Trigger, _ feedback: @escaping (Trigger, Trigger) -> SensoryFeedback?
+    ) -> some View {
+        #if os(iOS)
+        sensoryFeedback(trigger: trigger, feedback)
+        #else
+        self
+        #endif
+    }
+
     func inlineTitle() -> some View {
         #if os(iOS)
         navigationBarTitleDisplayMode(.inline)

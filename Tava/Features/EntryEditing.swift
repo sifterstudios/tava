@@ -23,7 +23,6 @@ enum Rating {
 /// chosen step clears it. Used for how the day felt and for how an exercise went.
 struct LevelPicker: View {
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var level: Int?
     /// The word for each step, from 1 to 5.
     let title: (Int) -> String
@@ -62,7 +61,8 @@ struct LevelPicker: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .animation(reduceMotion ? nil : .snappy, value: level)
+        // The bar follows the finger: a second tap retargets it from where it is.
+        .motion(.step, value: level)
         .tavaFeedback(.selection, trigger: level)
     }
 }
@@ -142,6 +142,8 @@ struct ValueStepper: View {
                 }
             }
         }
+        // Each step is felt, so a held button can be counted without looking.
+        .tavaFeedback(.selection, trigger: value)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(spokenValue ?? text)
@@ -157,6 +159,7 @@ struct ValueStepper: View {
     private var reading: some View {
         Text(text)
             .font(.system(.body, design: .monospaced))
+            .rolls(value)
             .frame(minWidth: 64)
     }
 
@@ -276,6 +279,7 @@ struct EntryEditFields: View {
                     .buttonStyle(.actionQuiet)
                 }
             }
+            .motion(.swap, value: entry.bpm == nil)
             if let score = entry.timingScore, let spread = entry.timingSpreadMs {
                 FieldRow(label: "Timing") {
                     Text(
@@ -345,7 +349,7 @@ struct EntryRows: View {
             let isOpen = open == entry.id && entry.canEdit
             VStack(alignment: .leading, spacing: 0) {
                 Button {
-                    withAnimation(reduceMotion ? nil : .snappy) { open = isOpen ? nil : entry.id }
+                    withMotion(.unfold) { open = isOpen ? nil : entry.id }
                     pendingReveal = open
                 } label: {
                     EntryRow(entry: entry, now: now, isOpen: isOpen, isLast: true)
@@ -357,7 +361,7 @@ struct EntryRows: View {
                 .accessibilityHint(isOpen ? "Closes the editor" : "Opens this entry for editing")
                 if isOpen {
                     EntryEditFields(entry: entry) {
-                        withAnimation(reduceMotion ? nil : .snappy) { open = nil }
+                        withMotion(.unfold) { open = nil }
                         pendingReveal = nil
                     }
                     .task {
@@ -366,7 +370,7 @@ struct EntryRows: View {
                         if !reduceMotion { try? await Task.sleep(for: .milliseconds(300)) }
                         guard !Task.isCancelled, entry.canEdit, id == entry.id, id == pendingReveal else { return }
                         pendingReveal = nil
-                        withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .bottom) }
+                        withMotion(.unfold) { proxy.scrollTo(id, anchor: .bottom) }
                     }
                 }
                 if index < entries.count - 1 { Rule() }
@@ -470,6 +474,7 @@ struct LogPracticeFields: View {
                         .buttonStyle(.actionQuiet)
                 }
             }
+            .motion(.swap, value: bpm == nil)
             Text("How did it go?")
                 .sectionLabel()
                 .padding(.top, Metric.small)
@@ -484,6 +489,7 @@ struct LogPracticeFields: View {
                     else { return }
                     PracticeStore.logPast(
                         exercise: exercise, start: start, minutes: minutes, bpm: bpm, rating: rating, context: context)
+                    Platform.successHaptic()
                     onClose()
                 }
                 .buttonStyle(.action)
@@ -509,19 +515,25 @@ struct ConfirmDeleteRow: View {
     @State private var confirming = false
 
     var body: some View {
-        if confirming {
-            VStack(alignment: .leading, spacing: Metric.small) {
-                Text(question)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Cancel") { confirming = false }
+        Group {
+            if confirming {
+                VStack(alignment: .leading, spacing: Metric.small) {
+                    Text(question)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Cancel") { withMotion(.unfold) { confirming = false } }
+                        .buttonStyle(.actionQuiet)
+                    Button(title, role: .destructive, action: delete)
+                        .buttonStyle(.actionQuiet)
+                }
+                .onDisappear { confirming = false }
+                .transition(.opacity)
+            } else {
+                Button(title, role: .destructive) { withMotion(.unfold) { confirming = true } }
                     .buttonStyle(.actionQuiet)
-                Button(title, role: .destructive, action: delete)
-                    .buttonStyle(.actionQuiet)
+                    .transition(.opacity)
             }
-            .onDisappear { confirming = false }
-        } else {
-            Button(title, role: .destructive) { confirming = true }
-                .buttonStyle(.actionQuiet)
         }
+        // The question is felt as it opens: the next tap deletes.
+        .tavaFeedback(trigger: confirming) { _, asking in asking ? .warning : nil }
     }
 }

@@ -10,8 +10,11 @@ struct ListenPanel: View {
     @Environment(Metronome.self) private var metronome
     @Environment(Listener.self) private var listener
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var entry: PracticeEntry
+
+    /// What the panel is doing, which decides what it shows.
+    private enum Mode { case calibrating, listening, idle }
+    private var mode: Mode { listener.isCalibrating ? .calibrating : listener.isListening ? .listening : .idle }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -20,7 +23,7 @@ struct ListenPanel: View {
                     .sectionLabel()
                 Text("\(min(listener.hitCount, Calibration.hitsNeeded)) of \(Calibration.hitsNeeded)")
                     .font(.figure(34))
-                    .contentTransition(reduceMotion ? .identity : .numericText(value: Double(listener.hitCount)))
+                    .rolls(min(listener.hitCount, Calibration.hitsNeeded))
                 Text("One hit on every beat. Skip subdivisions. Tava measures how late these headphones play it.")
                     .font(.footnote)
                     .foregroundStyle(Color.tavaSecondary)
@@ -83,6 +86,14 @@ struct ListenPanel: View {
                 calibration
             }
         }
+        // The panel changes height between waiting, listening and calibrating. It opens
+        // and closes once per change; the hits themselves are never animated.
+        .motion(.unfold, value: mode)
+        .motion(.swap, value: listener.result == nil)
+        .motion(.swap, value: listener.calibrationSucceeded)
+        .tavaFeedback(trigger: listener.calibrationSucceeded) { _, succeeded in
+            succeeded.map { $0 ? .success : .error }
+        }
         .task { await listener.observeCalibration() }
         // A take belongs to one exercise, and to a session that is on screen.
         .onChange(of: entry.id) { listener.stop() }
@@ -141,7 +152,7 @@ struct ListenPanel: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("\(score)")
                 .font(.figure(34))
-                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(score)))
+                .rolls(score)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Tightness, of 100")
                     .font(.caption)

@@ -41,7 +41,8 @@ struct PlanPanel: View {
                     footer(plan)
                 }
             }
-            .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: day.plan)
+            // Rows make room for each other as the session is made shorter, longer or different.
+            .motion(.unfold, value: day.plan)
         }
         .task(id: journal) {
             day.refresh(context: context, memory: app.memory, sleep: sleep)
@@ -98,7 +99,7 @@ struct PlanPanel: View {
                 HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
                     Text("\(day.request.minutes)")
                         .font(.figure(56))
-                        .contentTransition(reduceMotion ? .identity : .numericText(value: Double(day.request.minutes)))
+                        .rolls(day.request.minutes)
                     Text("min")
                         .font(.headline)
                         .foregroundStyle(Color.tavaSecondary)
@@ -138,7 +139,7 @@ struct PlanPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             LogRow(isLast: isLast || isWarmupOpen, category: .warmup) {
                 HStack(spacing: Metric.medium) {
-                    Button { withAnimation(reduceMotion ? nil : .snappy) { isWarmupOpen.toggle() } } label: {
+                    Button { withMotion(.unfold) { isWarmupOpen.toggle() } } label: {
                         text(
                             "Warm-up", facts: "\(item.blocks[0].bpm) BPM · \(Self.minutes(item.seconds))",
                             reason: item.blocks.map(\.name).joined(separator: ", "))
@@ -161,6 +162,7 @@ struct PlanPanel: View {
                     }
                     .padding(.leading, 28 + Metric.medium)
                     .padding(.bottom, Metric.medium)
+                    .transition(.opacity)
                 }
                 if !isLast { Rule() }
             }
@@ -267,12 +269,14 @@ struct PlanPanel: View {
                 savedRoutine = true
             } label: {
                 Label(savedRoutine ? "Saved in Library" : "Save as routine", systemImage: savedRoutine ? "checkmark" : "square.and.arrow.down")
-                    .contentTransition(.opacity)
+                    .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                     .frame(minHeight: Platform.minimumTarget)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .disabled(savedRoutine)
+            .motion(.swap, value: savedRoutine)
+            .tavaFeedback(trigger: savedRoutine) { _, saved in saved ? .success : nil }
         }
         .font(.subheadline.weight(.semibold))
         .onChange(of: plan.blocks.map(\.name)) { savedRoutine = false }
@@ -293,7 +297,7 @@ struct PlayPlanButton: View {
         } label: {
             Label("Play \(app.day.request.minutes) minutes", systemImage: "play.fill")
                 .font(.headline)
-                .contentTransition(.numericText())
+                .rolls(app.day.request.minutes)
                 .frame(maxWidth: .infinity, minHeight: Platform.height(36))
         }
         .buttonStyle(.action)

@@ -28,6 +28,7 @@ struct SessionLiveActivity: Widget {
                     Text(context.state.exerciseName)
                         .font(.headline)
                         .lineLimit(1)
+                        .contentTransition(.opacity)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     DetailLine(state: context.state)
@@ -65,6 +66,7 @@ private struct LockScreenView: View {
                     .font(.headline)
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
+                    .contentTransition(.opacity)
                 DetailLine(state: state)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -108,5 +110,7 @@ private struct DetailLine: View {
         ].compactMap { $0 }
         Text(parts.isEmpty ? "Practising" : parts.joined(separator: " · "))
             .lineLimit(1)
+            // The system animates an update; the tempo rolls to its new value in it.
+            .contentTransition(.numericText())
     }
 }

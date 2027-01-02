@@ -317,7 +317,7 @@ There are four, and no fifth.
 - **`PanelList`**: a `List` drawn on the ground. On iOS each row gets the ground as its background and `tavaRule` separators. On the Mac rows are left as the plain list draws them. Pair it with `.readableWidth()`, which hides the list's own background and sets the plain style.
 
 ### Buttons
-`ActionButtonStyle` has three ranks. All share the 4 pt corner, a semibold label, a minimum height of `Platform.minimumTarget`, 70 % opacity while pressed, 35 % when disabled, a 0.12 s ease-out, and 86 % on hover on the Mac.
+`ActionButtonStyle` has three ranks. All share the 4 pt corner, a semibold label, a minimum height of `Platform.minimumTarget`, 70 % opacity and 98 % size while pressed, 35 % when disabled, and 86 % on hover on the Mac. The press shows at once; only the release is eased (`Motion.press`).
 - **Main** (`.buttonStyle(.action)`): solid ink, label in on-ink. Padding 16 horizontal and `Platform.buttonPadding` vertical. The label is usually `headline` in a frame of `minHeight: 36` (or `Platform.actionHeight`).
 - **Quiet** (`.buttonStyle(.actionQuiet)`): a 1 pt outline in `tavaMark`, label in ink, same padding.
 - **Icon** (`.buttonStyle(.actionIcon)`): the outline with no padding; the label sets the size. 44 by 36 (28 by 26 on the Mac) in a `ValueStepper`, 56 square (36 on the Mac) in `BPMStepper`.
@@ -378,7 +378,7 @@ There are four, and no fifth.
 The page belongs to what is played now. From the top: the session as a strip of skill codes that fills, the exercise, its tempo as the largest figure, the beats of the bar, the notation, one cue, the timing. What comes next and three controls are pinned at the bottom, with Pause as the one solid button.
 
 - **Motion follows the sound.** The lit beat, the light on the note (`Playhead`) and the count are read from the audio clock, moved by the delay of the headphones. Nothing moves on a timer of its own.
-- The count-in takes the tempo's place in the skill colour. Between exercises the title rises 24 pt and fades over 0.35 s. With Reduce Motion it only fades.
+- The count-in takes the tempo's place in the skill colour. Between exercises the title rises 24 pt and fades (`AnyTransition.nextExercise`, `Motion.page`). With Reduce Motion it only fades. The controls under the finger change faster than the page (`Motion.quick`).
 - A figure that is not known yet keeps its place, dimmed, so nothing jumps when it arrives.
 - At accessibility text sizes the controls are symbols alone, with names for VoiceOver.
 
@@ -395,9 +395,50 @@ The page belongs to what is played now. From the top: the session as a strip of 
 - **Contrast.** `tavaSecondary` is the darkest tone allowed for small supporting text: about 5.8:1 on the ground in light and 8.0:1 in dark, and above 5:1 on the well (computed from the token values). `tavaMark` is for outlines and marks; `tavaRule` is decorative and is hidden from accessibility.
 - **Colour never alone.** A code block is hidden from accessibility and always sits with a symbol or a name that carries the meaning. `CodeStrip` speaks its areas and writes them out under Differentiate Without Colour. A reached goal is a tick, a new best is "+N" with an arrow, a hit off the mark is also a position.
 - **Dynamic Type.** Interface text uses text styles. Rows that sit side by side (`FieldRow`, `LevelPicker`, `NewExerciseRow`, a pulse row, the streak header, the session's controls) check `dynamicTypeSize.isAccessibilitySize` and stack instead. Widths that hold text use `@ScaledMetric`. `ViewThatFits` picks a narrower arrangement for steppers and beat dots.
-- **Reduce Motion.** Editors opening and closing, the five-step bar and `LineMeter` pass `reduceMotion ? nil : animation`. A new animation must do the same.
+- **Reduce Motion.** Every animation goes through `Motion`, which drops movement and keeps fades when the setting is on (see Motion). A view never passes an animation of its own.
 - **VoiceOver.** Composite rows are one element with a label and a value. Section labels carry the header trait. An entry row says Expanded or Collapsed and what a tap does.
 - **Targets.** A control is at least `Platform.minimumTarget` high.
+
+## Motion
+
+Motion in Tava is an instrument's, not a toy's. It answers a touch, shows where something went, or lets a measurement settle, and then it is over. Nothing bounces, nothing loops for decoration, and nothing delays an action: what comes in can be used while it arrives.
+
+There are two kinds of motion, and they never mix.
+
+**Motion that follows the sound.** The lit beat, the light on the note (`Playhead`), the count-in and the session strip are read from the audio clock on every frame (`TimelineView(.animation)` and a `Canvas`). They have no duration and no curve, and they are not in `Motion`.
+
+**Motion that follows the hand or the app.** Eight named motions in `Motion` (`DesignSystem.swift`). A view names one; it never writes a duration or a curve.
+
+| Motion | Time | Curve | Use |
+| --- | --- | --- | --- |
+| `press` | 0.14 s | ease-out | A button letting go. Pressing down is not animated |
+| `quick` | 0.16 s | ease-out | A mark arriving or leaving: a tick, a hint, the controls of a session, the exercise chooser taking the session's place |
+| `swap` | 0.22 s | ease-out | Content swapped where it stands: a session turning into its summary, a label, weather that fills in |
+| `step` | 0.26 s | spring, no bounce | What a hand steps: a bar of the five steps, a number under a stepper |
+| `unfold` | 0.32 s | spring, no bounce | What opens, closes or makes room: an editor under its row, the plan reflowing, a row moving to Archived |
+| `page` | 0.35 s | cubic-bezier(0.23, 1, 0.32, 1) | One exercise giving way to the next |
+| `settle` | 0.40 s | spring, no bounce | A measurement finding its new value: `LineMeter`, a line of the pulse plot, the skill wheel |
+| `draw` | 0.60 s | cubic-bezier(0.77, 0, 0.175, 1) | A line drawn once: the mark on the welcome, a finished session's strip |
+
+How to use them:
+- `view.motion(.unfold, value: x)` in place of `animation(_:value:)`, and `withMotion(.unfold) { … }` in place of `withAnimation`. Both honour Reduce Motion.
+- `rolls(number)` and `rolls(on:)` for a figure that changes: the digits roll up or down with the value.
+- `AnyTransition.nextExercise(reduced:)` for the name of an exercise, in the guided session and in free practice alike.
+- `arrives(order)` for the rows of a page shown once (a summary, the welcome): each row follows the last by 40 ms, at most 8 steps. The figure the page is about is there from the start.
+- `drawnIn(after:)` for a line drawn from its leading edge, once.
+- A swap between whole screens (chooser, session, summary) needs a container of its own (`ZStack`) with the animation on the container. As the root of a `NavigationStack` it cuts, and an animation on the call that changes the state can show an empty frame before the journal catches up.
+
+What stays still, and why:
+- **The clock, the tempo and the count.** They are read at a glance. Their digits are replaced, never blended or rolled.
+- **A hit.** A tick in the timing lane and a mark under a note are where they are at once: up to sixteen arrive each second, and each is a measurement.
+- **Lists.** Rows of the Journal, the Library and the chooser do not stagger or fade in. Searching filters at once.
+- **Charts.** A chart is redrawn for a new period, not morphed: bars for other days are other bars. The skill wheel is the exception, because its eight spokes are the same eight.
+- **Tabs, keyboard shortcuts, the Mac's pane selection and hover.** Used many times a day, so they answer at once.
+- **A pulse line on appearing.** It settles only when the practice behind it changed.
+
+Under Reduce Motion `step`, `unfold`, `settle` and `draw` happen at once, `page` becomes a cross-fade, and the fades stay, because they still say what happened. Rolling figures stop rolling and the recording dot stops pulsing.
+
+Haptics (iPhone) mark what the hand did without a second look: a step of a stepper or of the five steps, pause and resume, another minute, a tempo step in a guided session, a new exercise, a finished session, a saved routine, a calibration that worked or failed, and the question before a deletion.
 
 ## Do's and Don'ts
 
@@ -409,7 +450,8 @@ The page belongs to what is played now. From the top: the session as a strip of 
 - **Do** give a screen one `.action` button and make the rest `.actionQuiet`, `.actionIcon` or `secondaryAction()`.
 - **Do** pin a phone screen's main action with `pinnedAction()` inside a bottom safe-area inset.
 - **Do** edit in place: `FieldRow` lines under the row, `ValueStepper` for a number, `LevelPicker` for how it went, a well for free text, and save on each change.
-- **Do** stack side-by-side rows at accessibility text sizes and pass `nil` for animations under Reduce Motion.
+- **Do** stack side-by-side rows at accessibility text sizes.
+- **Do** animate with `motion(_:value:)`, `withMotion`, `rolls` and the transitions in `DesignSystem.swift`, and name the purpose of the motion in a comment.
 - **Do** add `hoverRow()` or `hoverPanelRow()` to a row that can be clicked on the Mac.
 - **Do** leave navigation, lists, menus, pickers, switches and the Mac sidebar as the platform draws them.
 
@@ -427,4 +469,6 @@ The page belongs to what is played now. From the top: the session as a strip of 
 - **Don't** fade old data into its track; shorten it, as the timing lane does.
 - **Don't** let rows show through a pinned heading or action: give it the ground.
 - **Don't** animate for decoration. Today's line grows because the session runs; a number rolls because it changed.
+- **Don't** write a duration, a curve or `withAnimation` in a view, and don't let anything bounce.
+- **Don't** animate what follows the sound from a timer, and don't animate a hit, a clock digit or a tempo figure.
 - **Don't** redraw a control the platform already has.

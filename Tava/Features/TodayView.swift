@@ -38,6 +38,7 @@ struct TodayView: View {
                         // Keep the day clear of the window toolbar.
                         .padding(.top, Metric.medium)
                         .background(Color.tavaGround)
+                        .transition(.opacity)
                         .toolbar {
                             ToolbarItem(placement: .navigation) {
                                 Button("Today", systemImage: "chevron.left") { app.shownDay = nil }
@@ -45,6 +46,8 @@ struct TodayView: View {
                         }
                 }
             }
+            // The day is laid over the desk and lifted off it again; it does not cut.
+            .motion(.quick, value: app.shownDay)
         }
         #else
         NavigationStack { dashboard }
@@ -237,7 +240,7 @@ struct TodayView: View {
                     HStack(alignment: .firstTextBaseline, spacing: Metric.small) {
                         Text("\(streak)")
                             .font(.figure(56))
-                            .contentTransition(.numericText(value: Double(streak)))
+                            .rolls(streak)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("day streak")
                                 .font(.headline)
@@ -252,10 +255,12 @@ struct TodayView: View {
                     VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
                         Text(Format.duration(todaySeconds))
                             .font(.figure(28))
-                            .contentTransition(.numericText())
+                            .rolls(on: Format.duration(todaySeconds))
                         Text(progress >= 1 ? "goal reached" : "of \(Format.duration(goalSeconds)) today")
                             .font(.subheadline)
                             .foregroundStyle(Color.tavaSecondary)
+                            .contentTransition(.opacity)
+                            .motion(.quick, value: progress >= 1)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -401,6 +406,9 @@ private struct DayPulse: View {
                     Color.tavaInk.opacity(isFuture ? 0.3 : isToday ? 1 : 0.6),
                     style: StrokeStyle(lineWidth: isToday ? Metric.liveLine : Metric.line, lineJoin: .round))
                 .frame(height: 22)
+                // The line settles when the practice behind it changed: a session running
+                // beside it on the Mac, an entry logged or edited. It is not drawn in.
+                .motion(.settle, value: values)
                 .accessibilityHidden(true)
             HStack(spacing: Metric.tight) {
                 Text(day.seconds > 0 ? Format.duration(day.seconds) : "–")
@@ -410,6 +418,7 @@ private struct DayPulse: View {
                 Image(systemName: "checkmark")
                     .font(.caption2.weight(.bold))
                     .opacity(share >= 1 ? 1 : 0)
+                    .motion(.quick, value: share >= 1)
                     .accessibilityHidden(true)
             }
             .frame(minWidth: typeSize.isAccessibilitySize ? nil : durationWidth, alignment: .trailing)
@@ -491,6 +500,7 @@ struct EntryRow: View {
                 if entry.isFinished, showsChevron {
                     Image(systemName: "chevron.down")
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
+                        .motion(.unfold, value: isOpen)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color.tavaMark)
                         .accessibilityHidden(true)

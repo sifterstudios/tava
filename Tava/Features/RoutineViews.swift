@@ -163,21 +163,23 @@ struct RoutineEditorView: View {
     var body: some View {
         // Adding a step swaps the editor for the exercise list, the way a session chooses
         // its next exercise, and swaps back.
-        if isPickerPresented {
-            ExercisePicker(title: "Add to the routine", onCancel: { isPickerPresented = false }) { exercise in
-                isPickerPresented = false
-                if isDraft {
-                    context.insert(routine)
-                    isDraft = false
+        ZStack {
+            if isPickerPresented {
+                ExercisePicker(title: "Add to the routine", onCancel: { withMotion(.quick) { isPickerPresented = false } }) { exercise in
+                    withMotion(.quick) { isPickerPresented = false }
+                    if isDraft {
+                        context.insert(routine)
+                        isDraft = false
+                    }
+                    guard routine.modelContext != nil, !routine.isDeleted else { return }
+                    PracticeStore.addStep(exercise, to: routine, context: context)
                 }
-                guard routine.modelContext != nil, !routine.isDeleted else { return }
-                PracticeStore.addStep(exercise, to: routine, context: context)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+                .background(Color.tavaGround)
+            } else {
+                editor
             }
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
-            .background(Color.tavaGround)
-        } else {
-            editor
         }
     }
 
@@ -219,7 +221,7 @@ struct RoutineEditorView: View {
                 Button("Add exercise", systemImage: "plus") {
                     // Otherwise the keyboard comes back over the list when the picker closes.
                     isNameFocused = false
-                    isPickerPresented = true
+                    withMotion(.quick) { isPickerPresented = true }
                 }
                 .secondaryAction()
             } header: {

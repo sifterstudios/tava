@@ -8,18 +8,7 @@ struct MetronomeView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     BeatDots()
-                    BPMStepper(bpm: metronome.bpm) { metronome.setBPM($0) }
-                    Slider(
-                        value: Binding(
-                            get: { Double(metronome.bpm) },
-                            set: { metronome.setBPM(Int($0.rounded())) }
-                        ),
-                        in: Double(Metronome.bpmRange.lowerBound)...Double(Metronome.bpmRange.upperBound)
-                    )
-                    .tint(.tavaInk)
-                    .accessibilityLabel("Tempo")
-                    .accessibilityValue("\(metronome.bpm) beats per minute")
-
+                    TempoDial(bpm: metronome.bpm) { metronome.setBPM($0) }
                     SubdivisionPicker()
 
                     HStack(spacing: Metric.medium) {
@@ -69,17 +58,82 @@ struct MetronomeView: View {
     }
 }
 
+/// The clicks inside each beat, as four small drawn notes. One tap chooses one; a tap on
+/// the chosen one goes back to plain beats.
 struct SubdivisionPicker: View {
     @Environment(Metronome.self) private var metronome
 
     var body: some View {
-        Picker("Clicks per beat", selection: Binding(
-            get: { metronome.subdivision },
-            set: { metronome.setSubdivision($0) }
-        )) {
-            ForEach(Subdivision.allCases) { Text($0.title).tag($0) }
+        HStack(spacing: Metric.tight) {
+            ForEach(Subdivision.allCases) { subdivision in
+                let isChosen = subdivision == metronome.subdivision
+                Button {
+                    metronome.setSubdivision(metronome.subdivision.tapped(subdivision))
+                } label: {
+                    VStack(spacing: Metric.small) {
+                        SubdivisionGlyph(subdivision: subdivision)
+                            .foregroundStyle(isChosen ? Color.tavaInk : Color.tavaSecondary)
+                        Rectangle()
+                            .fill(isChosen ? Color.tavaInk : Color.clear)
+                            .frame(width: 36, height: Metric.liveLine)
+                    }
+                    .frame(width: Platform.height(56, mac: 44), height: Platform.minimumTarget)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(subdivision.title)
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
+            }
         }
-        .pickerStyle(.segmented)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Clicks per beat")
+        .tavaFeedback(.selection, trigger: metronome.subdivision)
+    }
+}
+
+/// One beat filled with its clicks: a quarter note, two eighths, a triplet, four
+/// sixteenths. Drawn as the notation draws them, in the colour of the text around it.
+struct SubdivisionGlyph: View {
+    let subdivision: Subdivision
+
+    var body: some View {
+        Canvas { context, size in
+            let ink = GraphicsContext.Shading.foreground
+            let notes = subdivision.rawValue
+            let head = CGSize(width: 6, height: 4.5)
+            let gap: CGFloat = notes == 4 ? 7 : 9
+            let width = CGFloat(notes - 1) * gap + head.width
+            let left = (size.width - width) / 2
+            let bottom = size.height - 1
+            let top: CGFloat = 6
+            for note in 0..<notes {
+                let x = left + CGFloat(note) * gap
+                var oval = Path(ellipseIn: CGRect(x: x, y: bottom - head.height, width: head.width, height: head.height))
+                oval = oval.applying(CGAffineTransform(translationX: -(x + head.width / 2), y: -(bottom - head.height / 2))
+                    .concatenating(CGAffineTransform(rotationAngle: -0.35))
+                    .concatenating(CGAffineTransform(translationX: x + head.width / 2, y: bottom - head.height / 2)))
+                context.fill(oval, with: ink)
+                var stem = Path()
+                stem.move(to: CGPoint(x: x + head.width - 0.6, y: bottom - head.height / 2))
+                stem.addLine(to: CGPoint(x: x + head.width - 0.6, y: top))
+                context.stroke(stem, with: ink, lineWidth: 1.2)
+            }
+            if notes > 1 {
+                let from = left + head.width - 1.2, to = left + width
+                context.fill(Path(CGRect(x: from, y: top, width: to - from, height: 2.5)), with: ink)
+                if notes == 4 {
+                    context.fill(Path(CGRect(x: from, y: top + 4, width: to - from, height: 2.5)), with: ink)
+                }
+            }
+            if notes == 3 {
+                context.draw(
+                    Text("3").font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundStyle(.foreground),
+                    at: CGPoint(x: left + width / 2 + 1, y: 1), anchor: .center)
+            }
+        }
+        .frame(width: 36, height: 22)
+        .scaleEffect(1.3)
+        .accessibilityHidden(true)
     }
 }
 

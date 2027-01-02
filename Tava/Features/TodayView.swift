@@ -89,6 +89,23 @@ struct TodayView: View {
             }
             #endif
         }
+        .task {
+            switch Demo.screen {
+            case "metronome":
+                #if os(macOS)
+                openWindow(id: "metronome")
+                #else
+                isMetronomePresented = true
+                #endif
+            case "session":
+                let named = FetchDescriptor<Exercise>(predicate: #Predicate { $0.name == "Four on a hand" })
+                guard activeSessions.isEmpty, let exercise = try? context.fetch(named).first else { return }
+                app.practise(exercise, context: context)
+                PracticeStore.currentEntry(of: PracticeStore.startSession(in: context))?.editableBPM = 120
+            default:
+                break
+            }
+        }
         #if os(iOS)
         .navigationDestination(isPresented: $isMetronomePresented) { MetronomeView() }
         .navigationDestination(isPresented: $isSettingsPresented) { SettingsView() }

@@ -16,7 +16,8 @@ working on, and not touch the phone again until I change exercise.
   On iPhone and iPad I can cancel before picking anything without leaving an empty session.
 - Picking an exercise starts its clock. The tempo starts from the last one I used for that
   exercise. If I have never logged one, I can add a tempo when I am ready (S12).
-- I can change the tempo with plus and minus, by holding either, or by tapping the beat.
+- I can change the tempo by turning the dial, with plus and minus, by typing the number, or
+  by tapping the beat (S30).
 - "Start click" plays a metronome at that tempo. It keeps playing with the screen locked and
   mixes with music from another app.
 - In free practice, "Next" pauses the exercise while I choose. The click can keep playing,
@@ -81,6 +82,9 @@ After a few weeks I want to see where my time went and whether my tempos are goi
 
 - Is one tap for "Next" enough at the kit, or does it need larger targets or a foot pedal or
   headphone-button shortcut? (assumption: on-screen buttons are enough)
+- Is the tempo dial's gearing right with sticks in hand: a quarter turn is about 22 BPM?
+  Does a drummer reach for the dial, the buttons or the number first? (assumption: the dial;
+  nobody has turned it at a kit yet)
 - Are five moods the right grain, or would three be quicker? (assumption: five)
 - Is "form" a number a drummer trusts? It mixes ratings, tempo and timing. (assumption: yes,
   as long as Insights says what it is made of)
@@ -112,8 +116,8 @@ about the clock.
 
 - Each beat of the bar is a dot. Tapping a dot steps that beat through normal, accented and
   silent, so I can accent 2 and 4 or drop a beat to test my time.
-- I can have the click play eighths, triplets or sixteenths inside each beat. Those clicks
-  are quieter than the beat.
+- I can have the click play eighths, triplets or sixteenths inside each beat, with one tap
+  (S30). Those clicks are quieter than the beat.
 - "Speed up gradually" raises the tempo by a step I choose every few bars until it reaches
   a target. In a session the target is the exercise's target tempo. Every change lands on a
   bar line.
@@ -464,3 +468,54 @@ The words "tight", "medium" and "wide" are ours (assumption): under 25 ms, to 45
 - Never more than one a day, and not the same thing again within ten days, answered or not.
 - The summary shows where each exercise's tempo has been going and what comes next time.
 - Answers stay on this device and are included in the export.
+
+## S30. Change the tempo and the subdivision without putting the sticks down
+
+I am at the kit with a stick in each hand and the click in my ears. The tempo is a little
+too fast, or I want sixteenths under it. I want to fix that with a knuckle in one movement,
+look back at the pad, and not have hunted for a small control.
+
+- The tempo is a dial: a ring of ticks around the number, one tick to a BPM and a longer
+  one at every ten. I put a finger anywhere on the dial and turn. Clockwise is faster. A
+  quarter turn is about 22 BPM. The scale ends at 30 and at 300, and so does the dial.
+- The number follows my finger. The click keeps its old tempo while I turn and takes the
+  new one, from beat one, when I stop or let go. It never stutters on the way.
+- On iPhone I feel a tick for each BPM and a stronger one on every ten.
+- Plus and minus stay. A tap moves one BPM. Holding one goes to the next ten and then on in
+  tens (123, 130, 140) until I let go.
+- Tapping the number lets me type it. Set, or Return, takes it. Anything outside 30 to 300
+  becomes the nearest end. Nothing typed, or Cancel, leaves the tempo as it was. Nothing
+  opens over the screen.
+- Tapping the beat, the trainer, the accents, the beats per bar and the coach's "set the
+  click to the advised tempo" work as before (S1, S8, S25). Turning, stepping or typing
+  ends a running trainer, as any change by hand does.
+- The subdivision is a row of four small drawn notes under the dial: beats, eighths,
+  triplets, sixteenths. One tap chooses one. Tapping the chosen one goes back to beats. The
+  same row is on the Metronome screen and in a session.
+- The same dial is on the Metronome screen and in a free or routine session. In a guided
+  session a change counts the exercise in again, so there the tempo keeps its two buttons:
+  a tap moves 2 BPM as before, holding goes in tens, and it is counted in once, when I let go.
+- On the Mac I turn the dial by dragging, with the scroll wheel or two fingers on the
+  trackpad while the pointer is over it. With the dial selected, the arrow keys move one
+  BPM and ten with Shift, and typing digits starts the number.
+- VoiceOver reads the dial as "Tempo, 120 beats per minute", adjustable up and down by one,
+  with actions to go up or down ten and to type it. Each subdivision is a button that says
+  whether it is chosen.
+- With Reduce Motion the scale and the number change without sliding or rolling.
+
+Acceptance, and how to show each:
+
+| # | Given | When | Then | Shown by |
+| --- | --- | --- | --- | --- |
+| 1 | 120 BPM | the dial is turned a quarter turn clockwise | 142 or 143 BPM | `TempoTurn` unit test; simulator drag |
+| 2 | 295 BPM | turned half a turn clockwise, then a little back | stops at 300, and comes down at once | unit test |
+| 3 | 123 BPM | plus is tapped | 124 | unit test; simulator |
+| 4 | 123 BPM | plus is held | 130, 140, 150 … while held | unit test; simulator |
+| 5 | any | "999", "7", "" or "12a" is typed | 300, 30, unchanged, 12 → 30 | `TempoEntry` unit test |
+| 6 | the click plays | the dial is turned through 20 BPM | the click is scheduled afresh once | `TempoSettle` unit test |
+| 7 | triplets chosen | triplets is tapped | beats | unit test |
+| 8 | Mac, dial selected | Shift-Up | next ten up | unit test of the step; by hand on the Mac |
+
+Not yet known, and only a kit will say: whether 4° to a BPM is the right gearing, whether
+the ticks can be felt through a stand, and whether a resting palm turns the dial by
+mistake (assumption: no, because a turn needs a drag of several points).

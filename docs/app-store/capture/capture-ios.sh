@@ -38,7 +38,7 @@ launch() { # launch arguments, one per word
   for a in "$@"; do args="$args --launch-args $a"; done
   # shellcheck disable=SC2086
   $AD open $bundle --relaunch --no-snapshot $args >/dev/null
-  sleep 3
+  sleep 4   # screens draw themselves in; let them settle
 }
 
 shot() { # name
@@ -72,10 +72,11 @@ fi
 sleep 17
 shot 02-session
 
-# 7. The Lock Screen activity of that same session (iPhone). The first time, iOS asks
+# 7. The Lock Screen activity of that same session (iPhone). After each install, iOS asks
 #    "Allow Live Activities from Tava?" under the activity, and the time after that whether
-#    to go on allowing them: choose Allow, then Always Allow, on the simulator and run this
-#    again. A press by label from here would bring the app back to the front.
+#    to go on allowing them. This script installs the app on each run, so it cannot get
+#    past them: the README says how to answer both and take this one screen by hand. A
+#    press by label from here would bring the app back to the front.
 if [ "$device" = iphone ]; then
   $AD lock-screen lock >/dev/null
   sleep 7   # sooner, the activity can still show its placeholder
@@ -96,8 +97,10 @@ sleep 2
 shot 03-notes
 
 # 4. The same exercise further down: the tempo to play next, and the tempo over time.
-$AD scroll down "${NEXT_SCROLL:-0.28}" >/dev/null
-sleep 1
+#    Scrolled until "Next" leads the page: part-way, the pinned "Notation" heading sits
+#    over the notes. Three short scrolls land more evenly than one long one.
+if [ "$device" = iphone ]; then steps="330 190 48"; else steps="330 150 44"; fi
+for pixels in $steps; do $AD scroll down --pixels "$pixels" >/dev/null; sleep 1; done
 shot 04-next
 
 # 5 and 6. Insights: the balance wheel, then what affects your playing.
@@ -111,5 +114,10 @@ else
   # In landscape the wheel and the list sit side by side, and fit without scrolling.
   shot 05-insights
 fi
+
+# 8. The tempo dial and the subdivision row, in a session timed by hand.
+launch -demoScreen session -demoDataDark
+sleep 3
+if [ "$device" = iphone ]; then shot 08-tempo-dial; else shot 06-tempo-dial; fi
 
 $AD close >/dev/null 2>&1 || true

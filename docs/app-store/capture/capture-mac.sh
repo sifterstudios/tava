@@ -49,3 +49,4 @@ shot 02-session  17 "Play 45 minutes" -demoDataDark
 shot 03-notes    3  ""                -demoOpen Paradiddle -demoDataDark
 shot 04-insights 3  ""                -startTab insights -demoDataDark
 shot 05-light    3  ""                -demoOpen "Flam accent" -demoDataLight
+shot 06-tempo-dial 6 ""               -demoScreen session -demoDataDark

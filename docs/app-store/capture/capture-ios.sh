@@ -108,8 +108,7 @@ if [ "$device" = iphone ]; then
   $AD scroll down "${HELPS_SCROLL:-0.55}" >/dev/null; sleep 1
   shot 06-what-helps
 else
-  # In landscape the wheel and the list sit side by side.
-  $AD scroll down 0.28 >/dev/null; sleep 1
+  # In landscape the wheel and the list sit side by side, and fit without scrolling.
   shot 05-insights
 fi
 

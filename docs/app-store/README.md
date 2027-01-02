@@ -114,5 +114,9 @@ How the captures are made:
 - On iPad in landscape the play button is below the fold on Today, and the device tool
   reports it and the Library's search results as covered. `capture-ios.sh` presses both by
   position. If the iPad layout changes, those two positions need checking.
+- A scroll by a share of the screen does not land in the same place on every run. After a
+  retake, look at `contact-sheet.png`: a heading pinned over the notation or the wheel means
+  that screen needs taking again. `raw/ipad/04-next.png` and `raw/ipad/05-insights.png` are
+  from the first run for that reason; the script now takes iPad Insights without scrolling.
 - The first Lock Screen capture on a fresh simulator asks whether to allow Live Activities.
   Choose Allow, and Always Allow the next time, then run the script again.

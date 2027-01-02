@@ -14,9 +14,9 @@ on 2 January 2027. PNG, sRGB, no alpha channel. Apple accepts one to ten per siz
 
 | Store slot | Size in pixels | Files |
 | --- | --- | --- |
-| iPhone 6.9" (Apple's list: "iPhone with Dynamic Island, large display"), portrait | 1320 x 2868 | `iphone/01` to `07` |
-| iPad 13", landscape | 2752 x 2064 | `ipad/01` to `05` |
-| Mac | 2880 x 1800 | `mac/01` to `05` |
+| iPhone 6.9" (Apple's list: "iPhone with Dynamic Island, large display"), portrait | 1320 x 2868 | `iphone/01` to `08` |
+| iPad 13", landscape | 2752 x 2064 | `ipad/01` to `06` |
+| Mac | 2880 x 1800 | `mac/01` to `06` |
 
 App Store Connect scales the 6.9" iPhone set down for smaller iPhones and the 13" iPad set
 for smaller iPads. Apple's page also lists iPhone Duo sizes, required from April 2027 for
@@ -35,16 +35,19 @@ Upload in this order. Each image is a caption over one real screen.
 | `iphone/05-wheel.png` | Your drumming, all round. | Insights, the wheel |
 | `iphone/06-what-helps.png` | Know what helps a good day. | Insights, what affects your playing |
 | `iphone/07-lock-screen.png` | The session, on your Lock Screen. | The Lock Screen during a session |
+| `iphone/08-tempo-dial.png` | Dial in the tempo and the subdivision. | A session timed by hand, with the tempo dial |
 | `ipad/01-today.png` | Today's session, already planned. | Today |
 | `ipad/02-session.png` | One tap. Play until it says that's it. | The guided session |
 | `ipad/03-notes.png` | See which notes you rush and which you drag. | Paradiddle |
 | `ipad/04-next.png` | What tempo next, and why. | Paradiddle, "Next" and tempo |
 | `ipad/05-insights.png` | Your balance, and what helps a good day. | Insights |
+| `ipad/06-tempo-dial.png` | Dial in the tempo and the subdivision. | A session timed by hand, with the tempo dial |
 | `mac/01-today.png` | Today's session, already planned. | Today, the three-column desk |
 | `mac/02-session.png` | One tap. Play until it says that's it. | The guided session |
 | `mac/03-notes.png` | Your last take, note by note. | Paradiddle |
 | `mac/04-insights.png` | Your balance, and what helps a good day. | Insights |
 | `mac/05-light.png` | Paper by day. Matte black at night. | Flam accent, light appearance |
+| `mac/06-tempo-dial.png` | Dial in the tempo and the subdivision. | A session timed by hand, with the tempo dial |
 
 Other files:
 
@@ -57,7 +60,7 @@ Other files:
 | `landing/framed-iphone-01-today.png`, `-02-session`, `-03-notes`, `-05-wheel` | 1200 x 2480 | Framed iPhone screens without captions |
 | `landing/framed-ipad-02-session.png` | 2560 x 2000 | Framed iPad screen without a caption |
 | `landing/framed-mac-01-today.png` | 2720 x 1760 | The Mac window without a caption |
-| `contact-sheet.png` | 2400 x 1620 | Overview of the store images |
+| `contact-sheet.png` | 2400 x 1405 | Overview of the store images |
 | `store-text.md` | | Draft name, subtitle, promotional text, description, keywords and What's New |
 | `raw/` | as captured | The unedited captures the images are built from |
 | `fonts/` | | Geist and Geist Mono, SIL Open Font License (`fonts/OFL.txt`) |
@@ -116,7 +119,6 @@ How the captures are made:
   position. If the iPad layout changes, those two positions need checking.
 - A scroll by a share of the screen does not land in the same place on every run. After a
   retake, look at `contact-sheet.png`: a heading pinned over the notation or the wheel means
-  that screen needs taking again. `raw/ipad/04-next.png` and `raw/ipad/05-insights.png` are
-  from the first run for that reason; the script now takes iPad Insights without scrolling.
-- The first Lock Screen capture on a fresh simulator asks whether to allow Live Activities.
+  that screen needs taking again. The script takes iPad Insights without scrolling.
+- The first Lock Screen capture after each install of the app asks whether to allow Live Activities.
   Choose Allow, and Always Allow the next time, then run the script again.

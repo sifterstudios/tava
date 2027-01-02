@@ -1,8 +1,8 @@
 # Store text for Tava 1.0 (draft)
 
 English (US). A draft for the owner to edit: nothing here has been entered in App Store
-Connect. It states only what is in `main` on 2 January 2027. It names no price and does not
-say what is free or paid, because that plan is not decided. There are no testimonials, user
+Connect. It states only what is in `main` on 2 January 2027 (7b5a36b). It names no price and does
+not say what is free or paid, because purchases are not in this build. There are no testimonials, user
 numbers, awards or press, because there are none (PRODUCT.md, "Evidence on Hand").
 
 ## Name (25 of 30)
@@ -44,6 +44,9 @@ Open Tava and there is a whole session: a warm-up, the exercises worth working o
 ONE TAP AT THE KIT
 Put the device on the stand and press play. The click never stops between exercises. A voice names the next one and counts you in, and the notation shows the note to play now. Pause, skip, take another minute, go slower or faster, or touch nothing until it says "That's it."
 
+THE CLICK
+Turn the dial to set the tempo and pick the subdivision, from quarters to sixteenths. Tap a tempo in, or let the click speed up gradually towards your target.
+
 HEAR HOW TIGHT YOU ARE
 With the click in headphones on iPhone or iPad, Tava listens to your hits and shows how tightly you sit on it. After a rudiment you see which notes you rush or drag, with a separate figure for each hand. Calibrate wireless headphones to compare against the click. Flams get their own reading. No audio is saved, and the Mac shows the results.
 
@@ -74,6 +77,7 @@ The first release of Tava.
 - Today's session planned for you, with the reason for every exercise
 - A guided session with click, voice, count-ins and notation
 - Timing against the click on iPhone and iPad, note by note
+- A tempo dial with subdivisions
 - The tempo to play next, and why
 - The balance wheel and what affects your playing
 - Lock Screen activity and a widget

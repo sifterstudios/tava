@@ -37,6 +37,7 @@ const captions = {
   insights: "Your balance, and what helps a good day.",
   lock: "The session, on your Lock Screen.",
   light: "Paper by day. Matte black at night.",
+  dial: "Dial in the tempo and the subdivision.",
 };
 
 // name, raw capture, caption. The order is the order on the store page.
@@ -51,6 +52,7 @@ const sets = {
       ["05-wheel", "05-wheel", captions.wheel],
       ["06-what-helps", "06-what-helps", captions.helps],
       ["07-lock-screen", "07-lock-screen", captions.lock],
+      ["08-tempo-dial", "08-tempo-dial", captions.dial],
     ],
   },
   ipad: {
@@ -61,6 +63,7 @@ const sets = {
       ["03-notes", "03-notes", captions.notes],
       ["04-next", "04-next", captions.next],
       ["05-insights", "05-insights", captions.insights],
+      ["06-tempo-dial", "06-tempo-dial", captions.dial],
     ],
   },
   mac: {
@@ -71,6 +74,7 @@ const sets = {
       ["03-notes", "03-notes", captions.notesMac],
       ["04-insights", "04-insights", captions.insights],
       ["05-light", "05-light", captions.light],
+      ["06-tempo-dial", "06-tempo-dial", captions.dial],
     ],
   },
 };
@@ -198,11 +202,11 @@ try {
     const label = (t) => `<p style="font:500 22px 'Geist Mono'; letter-spacing:.08em; color:${secondary}; margin-bottom:20px">${t}</p>`;
     const width = 2400;
     const body = `<body style="width:${width}px; padding:56px">
-      ${label("IPHONE 6.9″ · 1320 × 2868")}${row("iphone", 660)}
-      ${label("IPAD 13″ · 2752 × 2064")}${row("ipad", 330)}
-      ${label("MAC · 2880 × 1800")}${row("mac", 280)}
+      ${label("IPHONE 6.9″ · 1320 × 2868")}${row("iphone", 560)}
+      ${label("IPAD 13″ · 2752 × 2064")}${row("ipad", 270)}
+      ${label("MAC · 2880 × 1800")}${row("mac", 225)}
     </body>`;
-    render("contact-sheet", width, 56 + 42 * 3 + 660 + 330 + 280 + 56 * 3, body);
+    render("contact-sheet", width, 56 + 42 * 3 + 560 + 270 + 225 + 56 * 3, body);
   }
 } finally {
   rmSync(work, { recursive: true, force: true });

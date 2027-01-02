@@ -38,7 +38,7 @@ launch() { # launch arguments, one per word
   for a in "$@"; do args="$args --launch-args $a"; done
   # shellcheck disable=SC2086
   $AD open $bundle --relaunch --no-snapshot $args >/dev/null
-  sleep 3
+  sleep 4   # screens draw themselves in; let them settle
 }
 
 shot() { # name
@@ -72,7 +72,7 @@ fi
 sleep 17
 shot 02-session
 
-# 7. The Lock Screen activity of that same session (iPhone). The first time, iOS asks
+# 7. The Lock Screen activity of that same session (iPhone). After each install, iOS asks
 #    "Allow Live Activities from Tava?" under the activity, and the time after that whether
 #    to go on allowing them: choose Allow, then Always Allow, on the simulator and run this
 #    again. A press by label from here would bring the app back to the front.
@@ -111,5 +111,10 @@ else
   # In landscape the wheel and the list sit side by side, and fit without scrolling.
   shot 05-insights
 fi
+
+# 8. The tempo dial and the subdivision row, in a session timed by hand.
+launch -demoScreen session -demoDataDark
+sleep 3
+if [ "$device" = iphone ]; then shot 08-tempo-dial; else shot 06-tempo-dial; fi
 
 $AD close >/dev/null 2>&1 || true

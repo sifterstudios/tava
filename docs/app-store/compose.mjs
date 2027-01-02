@@ -191,6 +191,15 @@ try {
     for (const [name, shot, caption] of set.shots) {
       if (!existsSync(join(here, "raw", device, `${shot}.png`))) throw new Error(`missing raw/${device}/${shot}.png`);
       render(`${device}/${name}`, set.width, set.height, storePage(device, shot, caption));
+      // Apple also asks for the medium iPhone size. The shape is the same to within a
+      // pixel, so that set is the large one made smaller.
+      if (device === "iphone" && made.includes(`iphone/${name}`)) {
+        const out = join(here, "iphone-6.3", `${name}.png`);
+        mkdirSync(dirname(out), { recursive: true });
+        execFileSync("magick", [join(here, "iphone", `${name}.png`), "-resize", "1206x2622!", "-strip",
+          "-define", "png:color-type=2", out]);
+        console.log(`iphone-6.3/${name}.png 1206x2622`);
+      }
     }
   }
   for (const [name, [width, height, body]] of Object.entries(extras)) render(name, width, height, body);

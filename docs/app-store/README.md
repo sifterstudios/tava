@@ -15,11 +15,15 @@ on 2 January 2027. PNG, sRGB, no alpha channel. Apple accepts one to ten per siz
 | Store slot | Size in pixels | Files |
 | --- | --- | --- |
 | iPhone 6.9" (Apple's list: "iPhone with Dynamic Island, large display"), portrait | 1320 x 2868 | `iphone/01` to `08` |
+| iPhone 6.3" (Apple's list: "iPhone with Dynamic Island, medium display"), portrait | 1206 x 2622 | `iphone-6.3/01` to `08` |
 | iPad 13", landscape | 2752 x 2064 | `ipad/01` to `06` |
 | Mac | 2880 x 1800 | `mac/01` to `06` |
 
-App Store Connect scales the 6.9" iPhone set down for smaller iPhones and the 13" iPad set
-for smaller iPads. Apple's page also lists iPhone Duo sizes, required from April 2027 for
+Apple's page names the medium iPhone size as the one every iPhone app must have, and also
+says the largest size is scaled down for the others. Both are here so either reading is
+covered: `iphone-6.3/` holds the same eight images as `iphone/`, made smaller by
+`compose.mjs` (the two shapes differ by less than a pixel), not captured on a smaller
+iPhone. App Store Connect scales the 13" iPad set for smaller iPads. Apple's page also lists iPhone Duo sizes, required from April 2027 for
 apps built with the iOS 27.1 SDK. There is no set for it here.
 
 ## Files
@@ -120,5 +124,9 @@ How the captures are made:
 - A scroll by a share of the screen does not land in the same place on every run. After a
   retake, look at `contact-sheet.png`: a heading pinned over the notation or the wheel means
   that screen needs taking again. The script takes iPad Insights without scrolling.
-- The first Lock Screen capture after each install of the app asks whether to allow Live Activities.
-  Choose Allow, and Always Allow the next time, then run the script again.
+- The first Lock Screen capture after each install of the app asks whether to allow Live
+  Activities, and the one after that whether to go on allowing them. The script installs
+  the app each time it runs, so it cannot get past this by itself: after it has run, start
+  a session, lock the simulator and choose Allow; do it once more and choose Always Allow;
+  then take the Lock Screen a third time by hand with the script's own three commands
+  (lock, wait seven seconds, screenshot to `raw/iphone/07-lock-screen.png`).

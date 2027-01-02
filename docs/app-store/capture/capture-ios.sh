@@ -96,8 +96,10 @@ sleep 2
 shot 03-notes
 
 # 4. The same exercise further down: the tempo to play next, and the tempo over time.
-$AD scroll down "${NEXT_SCROLL:-0.28}" >/dev/null
-sleep 1
+#    Scrolled until "Next" leads the page: part-way, the pinned "Notation" heading sits
+#    over the notes. Three short scrolls land more evenly than one long one.
+if [ "$device" = iphone ]; then steps="330 190 48"; else steps="330 150 44"; fi
+for pixels in $steps; do $AD scroll down --pixels "$pixels" >/dev/null; sleep 1; done
 shot 04-next
 
 # 5 and 6. Insights: the balance wheel, then what affects your playing.

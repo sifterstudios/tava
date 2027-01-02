@@ -103,6 +103,7 @@ struct GuidedView: View {
                             .transition(reduceMotion ? .opacity : .asymmetric(
                                 insertion: .offset(y: 24).combined(with: .opacity), removal: .offset(y: -16).combined(with: .opacity)))
                         TempoFigure(block: block, size: isStand ? 148 : 84)
+                            .id(guide.index)
                         BeatBar(beats: block.beats, color: block.category.color)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -206,18 +207,22 @@ private struct TempoFigure: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let block: PlanBlock
     var size: CGFloat = 84
+    /// The tempo a held button has reached. The exercise is counted in again once, when
+    /// the button is let go, and not for every ten on the way.
+    @State private var settle = TempoSettle()
 
     var body: some View {
         let guide = app.guide
+        let bpm = settle.pending ?? block.bpm
         HStack(alignment: .firstTextBaseline, spacing: Metric.medium) {
             TimelineView(.animation(minimumInterval: 1 / 60, paused: guide.phase != .playing)) { _ in
                 let count = countNow
-                Text(count.map(String.init) ?? (block.isFree ? "–" : "\(block.bpm)"))
+                Text(count.map(String.init) ?? (block.isFree ? "–" : "\(bpm)"))
                     .font(.figure(size))
                     .foregroundStyle(count == nil ? AnyShapeStyle(Color.tavaInk) : AnyShapeStyle(block.category.color))
                     .contentTransition(.identity)
                     .lineLimit(1)
-                    .accessibilityLabel(block.isFree ? "Your own time" : "\(block.bpm) beats per minute")
+                    .accessibilityLabel(block.isFree ? "Your own time" : "\(bpm) beats per minute")
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(block.isFree ? "own time" : "BPM").font(.headline)
@@ -230,8 +235,8 @@ private struct TempoFigure: View {
             Spacer(minLength: 0)
             if !block.isFree {
                 HStack(spacing: Metric.small) {
-                    button("minus", -2, "Slower")
-                    button("plus", 2, "Faster")
+                    button("minus", up: false, "Slower")
+                    button("plus", up: true, "Faster")
                 }
             }
         }
@@ -243,12 +248,20 @@ private struct TempoFigure: View {
         return min(position.bar.beats, max(1, Int(position.beat) + 1))
     }
 
-    private func button(_ symbol: String, _ delta: Int, _ name: String) -> some View {
-        Button { app.guide.changeTempo(by: delta) } label: {
-            Image(systemName: symbol).frame(width: Platform.minimumTarget, height: Platform.minimumTarget)
+    /// A tap moves two BPM. Held, it goes on in tens.
+    private func button(_ symbol: String, up: Bool, _ name: String) -> some View {
+        TempoStepButton(symbol: symbol, name: name, side: Platform.minimumTarget) {
+            guard app.guide.current?.id == block.id else { return }
+            settle.cancel()
+            app.guide.changeTempo(by: up ? 2 : -2)
+        } onHold: {
+            settle.propose(TempoStep.held(settle.pending ?? block.bpm, up: up), rest: nil) { tempo in
+                guard let now = app.guide.current, now.id == block.id else { return }
+                app.guide.changeTempo(by: tempo - now.bpm)
+            }
+        } onRelease: {
+            settle.finish()
         }
-        .buttonStyle(.actionIcon)
-        .accessibilityLabel(name)
     }
 }
 

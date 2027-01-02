@@ -239,7 +239,7 @@ The skill-area codes, from `ExerciseCategory.color`. Each is the same in every l
 **Character:** The interface speaks in the platform's sans and the data speaks in monospace. A light monospaced figure reads as a measurement, and its digits do not jump as it counts.
 
 ### Hierarchy
-- **Figure** (light 300, monospaced, fixed size): the number a screen is about, set with `Font.figure(size)`. Sizes in use: 84 for the exercise clock in a session, 72 for the session total in the summary, 64 for the tempo in `BPMStepper`, 56 for the streak, 34 for the tightness score, 28 for today's time. The two largest carry `minimumScaleFactor(0.6)` and one line.
+- **Figure** (light 300, monospaced, fixed size): the number a screen is about, set with `Font.figure(size)`. Sizes in use: 84 for the exercise clock in a session, 72 for the session total in the summary, 64 for the tempo in `TempoDial`, 56 for the streak, 34 for the tightness score, 28 for today's time. The two largest carry `minimumScaleFactor(0.6)` and one line.
 - **Inline figure** (regular, monospaced, `title3`): a figure among others: the value in `StatFigure`, the day number in a Journal row.
 - **Title** (semibold, `title`, `title2` or `title3`): the exercise name in a session (`title`), a Mac pane heading (`title2` bold), the picker heading and prompts (`title3`). Screen titles are the navigation bar's own.
 - **Headline** (semibold, `headline`): the label of a main action, a point heading on Welcome, "day streak".
@@ -304,7 +304,7 @@ Flat. There are no shadows, no gradients and no blur in the app's content. Depth
 
 - **One radius.** `Metric.radius` is 4, continuous, through `Surface.well`. It is the corner of a button, a field and a well. Nothing is rounder. There are no capsules or pills.
 - **Square data.** Code blocks, strips, meters, five-step bars, mood bars and timing ticks are plain rectangles with no radius.
-- **Circles are data points only.** The beat dots of the metronome (18 accented, 11 normal, an 11 outline for a silent beat) and the 8 pt points of the skill wheel. A circle is never a container, a badge or an avatar.
+- **Circles are data points only.** The beat dots of the metronome (18 accented, 11 normal, an 11 outline for a silent beat) and the 8 pt points of the skill wheel. A circle is never a container, a badge or an avatar. The tempo dial is a scale bent round, not a circle: it is drawn as ticks alone, with no outline and no fill.
 - **Strokes.** `Metric.hair` 1: a rule, a button outline, the outline of a step not yet played, a dashed target line. `Metric.line` 1.5: a data line. `Metric.liveLine` 2.5: the data line that is now (today in the pulse plot) and the series line of a chart. Line joins are round.
 
 ## Components
@@ -320,7 +320,7 @@ There are four, and no fifth.
 `ActionButtonStyle` has three ranks. All share the 4 pt corner, a semibold label, a minimum height of `Platform.minimumTarget`, 70 % opacity while pressed, 35 % when disabled, a 0.12 s ease-out, and 86 % on hover on the Mac.
 - **Main** (`.buttonStyle(.action)`): solid ink, label in on-ink. Padding 16 horizontal and `Platform.buttonPadding` vertical. The label is usually `headline` in a frame of `minHeight: 36` (or `Platform.actionHeight`).
 - **Quiet** (`.buttonStyle(.actionQuiet)`): a 1 pt outline in `tavaMark`, label in ink, same padding.
-- **Icon** (`.buttonStyle(.actionIcon)`): the outline with no padding; the label sets the size. 44 by 36 (28 by 26 on the Mac) in a `ValueStepper`, 56 square (36 on the Mac) in `BPMStepper`.
+- **Icon** (`.buttonStyle(.actionIcon)`): the outline with no padding; the label sets the size. 44 by 36 (28 by 26 on the Mac) in a `ValueStepper`, 56 square (36 on the Mac) beside `TempoDial`.
 - **`pinnedAction()`**: wraps the one action pinned under a scrolling page: 16 and 8 padding, full width, the ground behind it and a rule on top. Use it inside `.safeAreaInset(edge: .bottom)`.
 - **`secondaryAction()`**: a supporting action inside content. On iPhone and iPad it stays the system's plain text button in ink. On the Mac it takes the quiet outline, because the system would draw a rounded grey button.
 
@@ -355,6 +355,18 @@ There are four, and no fifth.
 
 **The In Place Rule.** Nothing opens in a sheet, a popover or an alert. An editor unfolds under its row. A new exercise is named at the top of its list. The exercise chooser replaces the session controls or routine editor until a choice or Cancel brings them back. Editors confirm deletion in the row. The one cover in the app is the running session on iPhone and iPad, because at the kit it should be the only thing there. On the Mac the session and its summary take the middle of the Today window. The system's own menus, pickers and date pickers are left as they are.
 
+### The tempo dial
+- **`TempoDial(bpm:isArc:onChange:)`** (in `TempoDial.swift`): the tempo as a ring of ticks around the figure, with minus and plus beside it as icon buttons. One tick to a BPM in `tavaMark` (8 pt, a hairline), a longer one at every ten in ink (16 pt, `Metric.line`), and a fixed index at the top in ink (`Metric.liveLine`, round cap). A full turn is 90 BPM (4° to a BPM), so the tens close the ring evenly. The scale turns under the index and ends where `Metronome.bpmRange` ends. The ring is 248, 216 or 184 across, whichever fits between the buttons.
+- **Turning.** A drag anywhere on the dial turns it about its centre, clockwise for faster; the middle quarter of the radius is ignored. On the Mac the scroll wheel and the trackpad turn it while the pointer is over it, and with the dial selected the arrow keys move one BPM, ten with Shift.
+- **The number follows the hand; the click follows the rest.** While the tempo moves the dial shows it, and `onChange` gets it once, 180 ms after the last movement or when the finger lifts (`TempoSettle`). The click is scheduled afresh for each tempo it is given, so it is given one.
+- **Buttons.** A tap is one BPM. A hold goes to the next ten and on in tens every 0.4 s (`TempoStepButton`, `TempoStep`).
+- **Typing.** Tapping the figure turns it into a field in the same place, with a number pad on iPhone and iPad. Minus and plus become Cancel (`xmark`) and Set (`checkmark`) until it is done. A number outside the range becomes the nearest end.
+- **`isArc`** shows the top 62 % of the same ring. Use it where the tempo shares a phone screen with something else that must stay in sight: the session, under its clock. The Metronome screen and the wide session use the whole ring.
+- On iPhone each BPM passed by hand is a selection tick, and each ten a medium impact.
+- **`SubdivisionPicker`**: four drawn notes in a row (`SubdivisionGlyph`: a quarter, two eighths, a triplet with its 3, four sixteenths), each a target 56 wide (44 on the Mac) and `Platform.minimumTarget` high. The notes grow with the text size, up to double. The chosen one is ink with a `Metric.liveLine` bar under it; the others are `tavaSecondary`. One tap chooses; a tap on the chosen one goes back to beats. It sits directly under the dial.
+
+**The One Dial Rule.** A tempo the drummer sets while playing is a `TempoDial`. A tempo among other fields of an editor stays a `ValueStepper`. In the guided session a change counts the exercise in again, so the tempo there keeps two `TempoStepButton`s (a tap is 2 BPM, a hold goes in tens and is handed on once, on release).
+
 ### The pulse plot (signature)
 - **`PulseLine(values:)`**: a `Shape`. Values are amplitudes from 0 to 1, evenly spaced. The line sits on a baseline 1 pt above the bottom and rises where a value is above zero.
 - **`Stats.dayPulse(samples, day:)`**: the values of one day: 54 buckets from 06:00 to midnight, each the share of that bucket spent practising. Time before 06:00 folds into the first bucket.
@@ -383,7 +395,7 @@ The page belongs to what is played now. From the top: the session as a strip of 
 - At accessibility text sizes the controls are symbols alone, with names for VoiceOver.
 
 ### Navigation and platform
-- **Tabs**: a system `TabView` with `.sidebarAdaptable`: a tab bar on iPhone, a sidebar on iPad and Mac. The platform draws titles, toolbars, back buttons, search, swipe actions, menus, segmented pickers, sliders, Settings steppers and switches. Routine minutes and the trainer target use `ValueStepper`. Pulse adds only the ink tint and the live colour for a switch that is on.
+- **Tabs**: a system `TabView` with `.sidebarAdaptable`: a tab bar on iPhone, a sidebar on iPad and Mac. The platform draws titles, toolbars, back buttons, search, swipe actions, menus, segmented pickers, sliders, Settings steppers and switches. Routine minutes and the trainer target use `ValueStepper`. The subdivision is the app's own row of drawn notes, because a segmented control of four words took a full row and named the notes instead of showing them. Pulse adds only the ink tint and the live colour for a switch that is on.
 - **The Mac sidebar is deliberately unstyled.** `tavaStyle(sidebar: true)` sets the window's ground and toolbar background and leaves the sidebar to the system. Ink forced onto it would make the selected item's label vanish into its own highlight. Each tab's content takes `tavaContentStyle()` and the plain list style for itself.
 - **Mac windows**: Settings is the system's column form (`SettingsForm`, `Form` with `.formStyle(.columns)`), with `formHeading()` headers. The metronome is its own window. On iPhone and iPad both are screens pushed from Today.
 - **Rows that select**: `PaneLink` pushes on iPhone and iPad and selects into the detail pane on the Mac.
@@ -395,8 +407,8 @@ The page belongs to what is played now. From the top: the session as a strip of 
 - **Contrast.** `tavaSecondary` is the darkest tone allowed for small supporting text: about 5.8:1 on the ground in light and 8.0:1 in dark, and above 5:1 on the well (computed from the token values). `tavaMark` is for outlines and marks; `tavaRule` is decorative and is hidden from accessibility.
 - **Colour never alone.** A code block is hidden from accessibility and always sits with a symbol or a name that carries the meaning. `CodeStrip` speaks its areas and writes them out under Differentiate Without Colour. A reached goal is a tick, a new best is "+N" with an arrow, a hit off the mark is also a position.
 - **Dynamic Type.** Interface text uses text styles. Rows that sit side by side (`FieldRow`, `LevelPicker`, `NewExerciseRow`, a pulse row, the streak header, the session's controls) check `dynamicTypeSize.isAccessibilitySize` and stack instead. Widths that hold text use `@ScaledMetric`. `ViewThatFits` picks a narrower arrangement for steppers and beat dots.
-- **Reduce Motion.** Editors opening and closing, the five-step bar and `LineMeter` pass `reduceMotion ? nil : animation`. A new animation must do the same.
-- **VoiceOver.** Composite rows are one element with a label and a value. Section labels carry the header trait. An entry row says Expanded or Collapsed and what a tap does.
+- **Reduce Motion.** Editors opening and closing, the five-step bar, `LineMeter` and the tempo dial's scale and figure pass `reduceMotion ? nil : animation`. A new animation must do the same.
+- **VoiceOver.** Composite rows are one element with a label and a value. The tempo dial is one adjustable element, "Tempo, 120 beats per minute", with actions for the next ten up or down and for typing. Section labels carry the header trait. An entry row says Expanded or Collapsed and what a tap does.
 - **Targets.** A control is at least `Platform.minimumTarget` high.
 
 ## Do's and Don'ts
@@ -408,6 +420,7 @@ The page belongs to what is played now. From the top: the session as a strip of 
 - **Do** set the number a screen is about with `Font.figure`, and a line of facts in the monospaced design of a text style.
 - **Do** give a screen one `.action` button and make the rest `.actionQuiet`, `.actionIcon` or `secondaryAction()`.
 - **Do** pin a phone screen's main action with `pinnedAction()` inside a bottom safe-area inset.
+- **Do** use `TempoDial` for a tempo set while playing, and put `SubdivisionPicker` directly under it.
 - **Do** edit in place: `FieldRow` lines under the row, `ValueStepper` for a number, `LevelPicker` for how it went, a well for free text, and save on each change.
 - **Do** stack side-by-side rows at accessibility text sizes and pass `nil` for animations under Reduce Motion.
 - **Do** add `hoverRow()` or `hoverPanelRow()` to a row that can be clicked on the Mac.

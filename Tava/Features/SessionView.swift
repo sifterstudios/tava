@@ -524,12 +524,6 @@ private struct CurrentEntryPanel: View {
                             .foregroundStyle(bpm >= target ? Color.tavaGain : Color.tavaSecondary)
                     }
                     Menu {
-                        Picker("Clicks per beat", selection: Binding(
-                            get: { metronome.subdivision },
-                            set: { metronome.setSubdivision($0) }
-                        )) {
-                            ForEach(Subdivision.allCases) { Text($0.title).tag($0) }
-                        }
                         Button("No tempo for this", systemImage: "xmark", role: .destructive) {
                             metronome.stop()
                             entry.editableBPM = nil
@@ -542,7 +536,15 @@ private struct CurrentEntryPanel: View {
                     }
                     .accessibilityLabel("Tempo options")
                 }
-                BPMStepper(bpm: bpm) { setBPM($0) }
+                // Beside the clock there is room for the whole ring. Under it, the top of the
+                // ring keeps the beats and the click's button on the first screen.
+                TempoDial(bpm: bpm, isArc: !isWide) { value in
+                    // A routine may advance or the tempo may be removed before release.
+                    guard !entry.isDeleted, !entry.isFinished, entry.bpm != nil else { return }
+                    setBPM(value)
+                }
+                .id(entry.id)
+                SubdivisionPicker()
                 #if os(macOS)
                 // The desk stays mounted under a day. Only its visible dots need the audio clock.
                 BeatDots(paused: !app.isSessionDeskVisible)

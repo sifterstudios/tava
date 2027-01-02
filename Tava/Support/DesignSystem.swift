@@ -14,13 +14,17 @@ import AppKit
 
 extension Color {
     /// A colour with a value for each appearance, given as 0xRRGGBB.
+    ///
+    /// The closures are `@Sendable` so they belong to no actor: SwiftUI resolves a colour
+    /// that is changing on its render thread, and one bound to the main actor stops the
+    /// app there.
     init(light: UInt32, dark: UInt32) {
         #if os(iOS)
-        self.init(uiColor: UIColor { traits in
+        self.init(uiColor: UIColor { @Sendable traits in
             UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
         })
         #else
-        self.init(nsColor: NSColor(name: nil) { appearance in
+        self.init(nsColor: NSColor(name: nil) { @Sendable appearance in
             NSColor(hex: appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light)
         })
         #endif
@@ -52,7 +56,7 @@ extension Color {
 }
 
 #if os(iOS)
-private extension UIColor {
+nonisolated private extension UIColor {
     convenience init(hex: UInt32) {
         self.init(
             red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
@@ -60,7 +64,7 @@ private extension UIColor {
     }
 }
 #else
-private extension NSColor {
+nonisolated private extension NSColor {
     convenience init(hex: UInt32) {
         self.init(
             srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,

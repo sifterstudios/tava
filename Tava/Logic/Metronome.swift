@@ -120,6 +120,15 @@ final class Metronome {
 
     // MARK: Settings
 
+    /// A session and the Mac metronome window can both have a dial. Only the last
+    /// movement may commit, and a later tap, trainer or coach choice takes precedence.
+    @ObservationIgnored private weak var movingDial: TempoSettle?
+
+    func trackDial(_ dial: TempoSettle) {
+        if movingDial !== dial { movingDial?.cancel() }
+        movingDial = dial
+    }
+
     func followSessionTempo(_ tempo: Int?, entryID: UUID? = nil) {
         guard !isProgrammed else { return }
         if let tempo {
@@ -135,6 +144,7 @@ final class Metronome {
     /// Sets the tempo by hand. This ends a running tempo trainer.
     func setBPM(_ value: Int) {
         guard !isProgrammed else { return }
+        movingDial?.cancel()
         let clamped = Self.clamp(value)
         guard clamped != bpm || trainer != nil else { return }
         endTrainer()
@@ -193,6 +203,7 @@ final class Metronome {
         guard !isProgrammed else { return }
         let target = Self.clamp(target)
         guard target > bpm, step > 0, bars > 0 else { return }
+        movingDial?.cancel()
         trainerContext = entry?.modelContext
         trainer = Trainer(target: target, step: step, bars: bars, entryID: entry?.id)
         if isPlaying {
@@ -247,6 +258,7 @@ final class Metronome {
     /// Stops raising the tempo and keeps the click at the tempo reached.
     func holdTempo() {
         guard trainer != nil else { return }
+        movingDial?.cancel()
         updateTrainer()
         endTrainer()
         restartIfPlaying()
@@ -301,6 +313,7 @@ final class Metronome {
         if let last = taps.last, now.timeIntervalSince(last) > 2 {
             taps.removeAll()
         }
+        movingDial?.cancel()
         taps.append(now)
         taps = Array(taps.suffix(5))
         guard let tempo = Self.tempo(fromTaps: taps) else { return nil }

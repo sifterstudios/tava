@@ -55,6 +55,8 @@ launch -demoDataDark
 # Rotate once. Rotating a second time leaves the app in half the screen.
 if [ "$device" = ipad ]; then $AD orientation landscape-left >/dev/null; sleep 2; fi
 $AD wait 'label="Today"' 20000 >/dev/null
+# On iPad the play button is under the plan. Bring it wholly into view.
+if [ "$device" = ipad ]; then $AD scroll down 0.13 >/dev/null; sleep 1; fi
 shot 01-today
 
 # 2. The guided session, a few bars into the first exercise. The demo's simulated hits
@@ -103,7 +105,7 @@ launch -startTab insights -demoDataDark
 if [ "$device" = iphone ]; then
   $AD scroll down 0.7 >/dev/null; sleep 1
   shot 05-wheel
-  $AD scroll down 0.7 >/dev/null; sleep 1
+  $AD scroll down "${HELPS_SCROLL:-0.55}" >/dev/null; sleep 1
   shot 06-what-helps
 else
   # In landscape the wheel and the list sit side by side.

@@ -78,7 +78,8 @@ __attribute__((constructor)) static void start(void) {
             if (press.length > 0) {
                 id control = findLabelled(window, press, 0);
                 if (control == nil) finish(5, [NSString stringWithFormat:@"nothing is labelled \"%@\"", press]);
-                [control accessibilityPerformPress];
+                if (![control accessibilityPerformPress])
+                    finish(6, [NSString stringWithFormat:@"\"%@\" could not be pressed", press]);
             }
             after(wait, ^{ shoot(); });
         });

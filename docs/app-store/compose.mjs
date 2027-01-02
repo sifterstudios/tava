@@ -30,6 +30,7 @@ const captions = {
   today: "Today’s session, already planned.",
   session: "One tap. Play until it says that’s it.",
   notes: "See which notes you rush and which you drag.",
+  notesMac: "Your last take, note by note.",
   next: "What tempo next, and why.",
   wheel: "Your drumming, all round.",
   helps: "Know what helps a good day.",
@@ -67,7 +68,7 @@ const sets = {
     shots: [
       ["01-today", "01-today", captions.today],
       ["02-session", "02-session", captions.session],
-      ["03-notes", "03-notes", captions.notes],
+      ["03-notes", "03-notes", captions.notesMac],
       ["04-insights", "04-insights", captions.insights],
       ["05-light", "05-light", captions.light],
     ],
@@ -118,7 +119,7 @@ function storePage(device, shot, caption) {
   if (device === "iphone") {
     return `<body style="width:1320px; height:2868px">
       <h1 style="position:absolute; left:104px; right:104px; top:168px; font-size:132px">${caption}</h1>
-      <div style="position:absolute; left:140px; top:690px">${phone(src, 1040)}</div>
+      <div style="position:absolute; left:170px; top:650px">${phone(src, 980)}</div>
     </body>`;
   }
   // Landscape: the whole screen is shown, and the caption sits on its top edge however

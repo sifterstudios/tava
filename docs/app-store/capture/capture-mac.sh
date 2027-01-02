@@ -13,7 +13,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../.." && pwd)
 out="$here/../raw/mac"
 build="$repo/build/mac"
-mkdir -p "$out"
+mkdir -p "$out" "$repo/build"
 
 if [ -z "${TAVA_APP:-}" ]; then
   xcodebuild -project "$repo/Tava.xcodeproj" -scheme Tava -configuration Debug \
@@ -29,11 +29,18 @@ clang -dynamiclib -fobjc-arc -framework AppKit -o "$lib" "$here/MacShot.m"
 
 shot() { # name, seconds to wait, control to press or "", launch arguments...
   name=$1; wait=$2; press=$3; shift 3
-  DYLD_INSERT_LIBRARIES="$lib" TAVA_SHOT_OUT="$out/$name.png" TAVA_SHOT_SIZE=1440x900 \
+  # Into a fresh file, so a failed run can never pass for the screenshot it should replace.
+  new="$repo/build/$name.new.png"
+  rm -f "$new"
+  DYLD_INSERT_LIBRARIES="$lib" TAVA_SHOT_OUT="$new" TAVA_SHOT_SIZE=1440x900 \
     TAVA_SHOT_WAIT="$wait" TAVA_SHOT_PRESS="$press" \
-    "$TAVA_APP/Contents/MacOS/Tava" "$@" 2>&1 | grep MacShot
-  size=$(sips -g pixelWidth -g pixelHeight "$out/$name.png" | awk '/pixel/ {printf "%s ", $2}')
+    "$TAVA_APP/Contents/MacOS/Tava" "$@" >"$repo/build/$name.log" 2>&1 \
+    || { grep MacShot "$repo/build/$name.log" >&2; echo "$name: the capture failed" >&2; exit 1; }
+  [ -f "$new" ] || { echo "$name: nothing was written" >&2; exit 1; }
+  size=$(sips -g pixelWidth -g pixelHeight "$new" | awk '/pixel/ {printf "%s ", $2}')
   [ "$size" = "2880 1800 " ] || { echo "$name.png is $size, expected 2880 1800" >&2; exit 1; }
+  mv "$new" "$out/$name.png"
+  echo "mac/$name.png 2880x1800"
 }
 
 # `-demoOpen <name>` must come before `-demoDataDark` (see Tava/Support/Platform.swift).

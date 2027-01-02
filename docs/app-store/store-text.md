@@ -17,10 +17,10 @@ Tava: Drum Practice Coach
 Rudiments, click and timing
 ```
 
-## Promotional text (143 of 170)
+## Promotional text (146 of 170)
 
 ```
-Today’s session is already planned. Press play, follow the click and the notation, then see which notes you rushed and what tempo to take next.
+Today’s session is already planned. Press play and follow the click and the notation. On iPhone and iPad, Tava hears which notes you rush or drag.
 ```
 
 ## Keywords (98 of 100)
@@ -45,10 +45,10 @@ ONE TAP AT THE KIT
 Put the device on the stand and press play. The click never stops between exercises. A voice names the next one and counts you in, and the notation shows the note to play now. Pause, skip, take another minute, go slower or faster, or touch nothing until it says "That's it."
 
 HEAR HOW TIGHT YOU ARE
-With the click in headphones on iPhone or iPad, Tava listens to your hits and shows how tightly you sit on it. After a rudiment, every note has a mark: ahead of the click or behind it, in milliseconds, with each hand's figure. Flams get their own reading. Nothing is recorded.
+With the click in headphones on iPhone or iPad, Tava listens to your hits and shows how tightly you sit on it. After a rudiment you see which notes you rush or drag, with a separate figure for each hand. Calibrate wireless headphones to compare against the click. Flams get their own reading. No audio is saved, and the Mac shows the results.
 
 WHAT TEMPO NEXT, AND WHY
-From the takes it has heard, Tava says whether to move up, stay or drop back, with the reason in a sentence, and names one thing to work on.
+From the takes it has heard, Tava says whether to move up, stay or drop back, with the reason in a sentence. When a pattern repeats, it names one thing to work on.
 
 YOUR DRUMMING, ALL ROUND
 A wheel shows how rudiments, technique, grooves, fills, independence, reading, songs and improvisation stand against each other. No grades. Tempo over time for every exercise, and where the hours went.
@@ -63,7 +63,7 @@ ON THE LOCK SCREEN
 While a session runs, the Lock Screen and the Dynamic Island show the exercise, its clock and the tempo. A widget shows today's practice against your goal and your streak.
 
 IPHONE, IPAD AND MAC
-One layout made for each. The journal syncs through your own iCloud. There is no account and no server. Sleep read from Health stays on the device it was read on.
+One layout made for each. The journal syncs through your own iCloud. There is no Tava account and no Tava server. Sleep read from Health stays on the device it was read on.
 ```
 
 ## What's New in 1.0
@@ -73,7 +73,7 @@ The first release of Tava.
 
 - Today's session planned for you, with the reason for every exercise
 - A guided session with click, voice, count-ins and notation
-- Timing against the click, with a mark under every note
+- Timing against the click on iPhone and iPad, note by note
 - The tempo to play next, and why
 - The balance wheel and what affects your playing
 - Lock Screen activity and a widget

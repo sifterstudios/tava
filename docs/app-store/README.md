@@ -42,7 +42,7 @@ Upload in this order. Each image is a caption over one real screen.
 | `ipad/05-insights.png` | Your balance, and what helps a good day. | Insights |
 | `mac/01-today.png` | Today's session, already planned. | Today, the three-column desk |
 | `mac/02-session.png` | One tap. Play until it says that's it. | The guided session |
-| `mac/03-notes.png` | See which notes you rush and which you drag. | Paradiddle |
+| `mac/03-notes.png` | Your last take, note by note. | Paradiddle |
 | `mac/04-insights.png` | Your balance, and what helps a good day. | Insights |
 | `mac/05-light.png` | Paper by day. Matte black at night. | Flam accent, light appearance |
 

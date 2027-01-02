@@ -5,6 +5,8 @@
 //
 //   node docs/app-store/compose.mjs            every image
 //   node docs/app-store/compose.mjs iphone     only the names that contain "iphone"
+//                                              (iphone-6.3/ is made along with iphone/,
+//                                              so filter on "iphone", not "iphone-6.3")
 //
 // Needs Google Chrome (CHROME=/path/to/chrome overrides) and ImageMagick's `magick`.
 // The style is Pulse (DESIGN.md): the matte ground, ink, hairlines, no shadows or

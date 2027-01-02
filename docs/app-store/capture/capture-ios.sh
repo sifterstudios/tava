@@ -74,8 +74,9 @@ shot 02-session
 
 # 7. The Lock Screen activity of that same session (iPhone). After each install, iOS asks
 #    "Allow Live Activities from Tava?" under the activity, and the time after that whether
-#    to go on allowing them: choose Allow, then Always Allow, on the simulator and run this
-#    again. A press by label from here would bring the app back to the front.
+#    to go on allowing them. This script installs the app on each run, so it cannot get
+#    past them: the README says how to answer both and take this one screen by hand. A
+#    press by label from here would bring the app back to the front.
 if [ "$device" = iphone ]; then
   $AD lock-screen lock >/dev/null
   sleep 7   # sooner, the activity can still show its placeholder

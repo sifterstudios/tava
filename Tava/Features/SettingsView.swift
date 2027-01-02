@@ -130,8 +130,8 @@ struct SettingsView: View {
             // A row that a switch or a button brings in makes room for itself.
             .motion(.unfold, value: reminderOn)
             .motion(.unfold, value: reminderDenied)
-            .motion(.swap, value: exportURL)
-            .motion(.swap, value: exportFailed)
+            .motion(.unfold, value: exportURL)
+            .motion(.unfold, value: exportFailed)
             .onChange(of: reminderOn) { _, _ in updateReminder() }
             .onChange(of: reminderMinutes) { _, _ in updateReminder() }
             .task {

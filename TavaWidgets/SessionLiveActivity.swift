@@ -100,6 +100,7 @@ private struct ExerciseClock: View {
 }
 
 private struct DetailLine: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let state: SessionActivityAttributes.ContentState
 
     var body: some View {
@@ -111,6 +112,6 @@ private struct DetailLine: View {
         Text(parts.isEmpty ? "Practising" : parts.joined(separator: " · "))
             .lineLimit(1)
             // The system animates an update; the tempo rolls to its new value in it.
-            .contentTransition(.numericText())
+            .contentTransition(reduceMotion ? .identity : .numericText())
     }
 }

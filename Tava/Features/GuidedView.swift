@@ -53,12 +53,18 @@ struct GuidedView: View {
         // Pausing, resuming, another minute and a tempo step are felt, so none of them
         // needs a second look at the screen.
         .tavaFeedback(trigger: guide.phase) { before, now in
-            [before, now].contains(.paused) && [before, now].contains(.playing) ? .impact(weight: .light) : nil
+            Self.isPauseOrResume(from: before, to: now) ? .impact(weight: .light) : nil
         }
         .tavaFeedback(trigger: Touch(index: guide.index, bars: guide.current?.bars, bpm: guide.current?.bpm)) { before, now in
-            guard before.index == now.index else { return nil }
+            guard before.index == now.index, before.bars != nil, now.bars != nil else { return nil }
             return before.bars != now.bars ? .impact(weight: .light) : .selection
         }
+    }
+
+    // Starting can be visible while Listen waits for the microphone, or coalesced with playing.
+    static func isPauseOrResume(from before: GuidedSession.Phase, to now: GuidedSession.Phase) -> Bool {
+        (before == .playing && now == .paused) ||
+            (before == .paused && (now == .starting || now == .playing))
     }
 
     /// What a button of the session changed in the exercise that is playing.
@@ -431,7 +437,7 @@ private struct GuideControls: View {
         }
         // Faster than the page: the controls under the finger change first.
         .motion(.quick, value: guide.phase)
-        .motion(.quick, value: guide.failed)
+        .motion(.unfold, value: guide.failed)
         .frame(maxWidth: 640)
     }
 

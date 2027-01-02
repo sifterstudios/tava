@@ -89,8 +89,8 @@ struct ListenPanel: View {
         // The panel changes height between waiting, listening and calibrating. It opens
         // and closes once per change; the hits themselves are never animated.
         .motion(.unfold, value: mode)
-        .motion(.swap, value: listener.result == nil)
-        .motion(.swap, value: listener.calibrationSucceeded)
+        .motion(.unfold, value: listener.result == nil)
+        .motion(.unfold, value: listener.calibrationSucceeded)
         .tavaFeedback(trigger: listener.calibrationSucceeded) { _, succeeded in
             succeeded.map { $0 ? .success : .error }
         }
@@ -223,6 +223,9 @@ struct TimingLane: View {
                         .position(x: middle + clamped / range * (middle - 2), y: geometry.size.height / 2)
                 }
             }
+            // A first score can change the panel layout on the very hit that produced it.
+            // Never interpolate a measured tick from its previous position.
+            .transaction { $0.animation = nil }
             .clipShape(Surface.well)
             .overlay(alignment: .bottomLeading) { if showDirection { edge("ahead") } }
             .overlay(alignment: .bottomTrailing) { if showDirection { edge("behind") } }

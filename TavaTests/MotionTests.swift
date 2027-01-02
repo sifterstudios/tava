@@ -6,6 +6,15 @@ import Testing
 // MARK: The motion language
 
 struct MotionTests {
+    @MainActor @Test func resumeIsFeltOnceEvenWhenStartingIsVisible() {
+        #expect(GuidedView.isPauseOrResume(from: .playing, to: .paused))
+        #expect(GuidedView.isPauseOrResume(from: .paused, to: .playing))
+        #expect(GuidedView.isPauseOrResume(from: .paused, to: .starting))
+        #expect(!GuidedView.isPauseOrResume(from: .starting, to: .playing))
+        #expect(!GuidedView.isPauseOrResume(from: .starting, to: .paused))
+        #expect(!GuidedView.isPauseOrResume(from: .paused, to: .finished))
+    }
+
     @Test func everyMotionIsShortEnoughToStayOutOfTheWay() {
         for motion in Motion.allCases {
             #expect(motion.duration > 0, "\(motion)")

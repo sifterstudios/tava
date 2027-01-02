@@ -126,6 +126,7 @@ struct ValueStepper: View {
     var step = 1
     let label: String
     var spokenValue: String?
+    @State private var stepFeedback = false
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -143,7 +144,7 @@ struct ValueStepper: View {
             }
         }
         // Each step is felt, so a held button can be counted without looking.
-        .tavaFeedback(.selection, trigger: value)
+        .tavaFeedback(.selection, trigger: stepFeedback)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(spokenValue ?? text)
@@ -185,7 +186,10 @@ struct ValueStepper: View {
 
     private func change(by delta: Int) {
         let next = adjusted(by: delta)
-        if next != value { value = next }
+        guard next != value else { return }
+        value = next
+        // A sync can also change the binding. Only a step taken here should be felt.
+        stepFeedback.toggle()
     }
 }
 

@@ -54,7 +54,10 @@ and sleep filled in automatically.
   on-device model may pick between plans the rules allow and word the reason. No server and no
   "ask the coach anything" box (owner's decision, December 2026).
 - One tap plays the plan as one seamless session. Each exercise is logged on its own.
-- Undecided: pricing, the App Store page, whether the iCloud production schema is deployed.
+- Free practice, paid coaching: the journal, the metronome, notation and basic Listen are
+  free; Tava Pro is the coach. Prices, the promises on cancelling and what 1.0 holds are in
+  `docs/pricing.md` (owner, 2 January 2027). Not built yet.
+- Undecided: the App Store page, whether the iCloud production schema is deployed.
 
 ## Brand Commitments
 

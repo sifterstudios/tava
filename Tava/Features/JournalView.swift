@@ -232,11 +232,11 @@ struct DayDetailView: View {
                         if !entries.isEmpty { Rule() }
                         if isLogging {
                             LogPracticeFields(day: day) {
-                                withAnimation(reduceMotion ? nil : .snappy) { isLogging = false }
+                                withMotion(.unfold) { isLogging = false }
                             }
                         } else {
                             Button("Add practice", systemImage: "plus") {
-                                withAnimation(reduceMotion ? nil : .snappy) { isLogging = true }
+                                withMotion(.unfold) { isLogging = true }
                             }
                             .secondaryAction()
                             .padding(.vertical, Metric.medium)
@@ -259,9 +259,7 @@ struct DayDetailView: View {
                 guard isLogging else { return }
                 if !reduceMotion { try? await Task.sleep(for: .milliseconds(250)) }
                 guard !Task.isCancelled else { return }
-                withAnimation(reduceMotion ? nil : .default) {
-                    proxy.scrollTo(Self.practiceID, anchor: .bottom)
-                }
+                withMotion(.unfold) { proxy.scrollTo(Self.practiceID, anchor: .bottom) }
             }
         }
         .readableWidth()

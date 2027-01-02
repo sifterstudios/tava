@@ -117,6 +117,9 @@ struct CheckInPanel: View {
                 .font(.subheadline.weight(.medium))
                 .frame(minHeight: 44)
                 .contentShape(.rect)
+                // Weather that fills in by itself fades in; it does not pop.
+                .motion(.swap, value: log?.weather)
+                .motion(.swap, value: log?.temperatureC)
             }
             Spacer()
             if isToday, weatherProvider.isLoading {
@@ -128,6 +131,7 @@ struct CheckInPanel: View {
                     .multilineTextAlignment(.trailing)
             }
         }
+        .motion(.quick, value: weatherProvider.isLoading)
     }
 
     /// Last night's sleep. Health fills it in; days Health knows nothing about can be set by
@@ -170,6 +174,7 @@ struct CheckInPanel: View {
                 .font(.subheadline.weight(.medium))
                 .frame(minHeight: 44)
                 .contentShape(.rect)
+                .motion(.swap, value: slept)
             }
             Spacer()
             if isToday, sleepProvider.isLoading {
@@ -181,6 +186,7 @@ struct CheckInPanel: View {
                     .multilineTextAlignment(.trailing)
             }
         }
+        .motion(.quick, value: sleepProvider.isLoading)
     }
 
     private var slept: Double? { sleepProvider.hours(on: day) }

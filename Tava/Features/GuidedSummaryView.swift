@@ -6,7 +6,6 @@ import SwiftUI
 struct GuidedSummaryView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var entries: [PracticeEntry]
     @State private var answered: CoachQuestion.Option?
     @State private var tomorrow: SessionPlan?
@@ -58,15 +57,18 @@ struct GuidedSummaryView: View {
                         .font(.figure(72))
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
+                    // The session is drawn once more, in the order it was played.
                     CodeStrip(parts: summary.lines.enumerated().map { .init(id: $0, category: $1.category, weight: $1.seconds) })
+                        .drawnIn(after: 0.1)
                 }
                 .padding(.vertical, Metric.large)
 
-                if let question = app.guide.question { ask(question) }
+                if let question = app.guide.question { ask(question).arrives(1) }
 
                 if !warmups.isEmpty {
                     let warm = groups.filter { warmups.contains($0.name) }
                     if !warm.isEmpty {
+                        VStack(spacing: 0) {
                         Rule()
                         HStack(spacing: Metric.medium) {
                             SkillSymbol(category: .warmup).font(.subheadline)
@@ -78,11 +80,18 @@ struct GuidedSummaryView: View {
                         }
                         .padding(.vertical, Metric.medium)
                         .accessibilityElement(children: .combine)
+                        }
+                        .arrives(2)
                     }
                 }
-                ForEach(groups.filter { !warmups.contains($0.name) }) { group in
-                    Rule()
-                    row(group)
+                // The total is there at once; the exercises follow it down the page.
+                let played = groups.filter { !warmups.contains($0.name) }
+                ForEach(Array(played.enumerated()), id: \.element.id) { index, group in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Rule()
+                        row(group)
+                    }
+                    .arrives(index + 3)
                 }
                 if let tomorrow { next(tomorrow) }
             }
@@ -118,7 +127,7 @@ struct GuidedSummaryView: View {
         guard let day = Calendar.current.date(byAdding: .day, value: 1, to: .now) else { return }
         let input = DayPlan.input(context: context, answers: app.memory.answers, now: day, calendar: .current)
         let minutes = app.memory.minutes ?? Planner.usualMinutes(input.entries, calendar: .current)
-        withAnimation(reduceMotion ? nil : .smooth) { tomorrow = Planner.plan(PlanRequest(minutes: minutes), input) }
+        withMotion(.unfold) { tomorrow = Planner.plan(PlanRequest(minutes: minutes), input) }
     }
 
     private func row(_ group: Group) -> some View {
@@ -192,7 +201,7 @@ struct GuidedSummaryView: View {
         ForEach(question.options) { option in
             Button(option.title) {
                 app.guide.answer(option)
-                withAnimation(reduceMotion ? nil : .smooth) { answered = option }
+                withMotion(.unfold) { answered = option }
             }
             .buttonStyle(.actionQuiet)
         }

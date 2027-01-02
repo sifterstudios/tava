@@ -90,9 +90,9 @@ struct SkillWheelChart: View {
 
                 // A spoke at zero still shows as a small shape instead of a line.
                 let reach = areas.map { radius * max($0.level, 0.04) }
-                polygon(center, reach)
+                WheelReach(reach: reach)
                     .fill(Color.tavaInk.opacity(0.30))
-                polygon(center, reach)
+                WheelReach(reach: reach)
                     .stroke(Color.tavaInk, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 ForEach(areas.indices, id: \.self) { index in
                     Circle()
@@ -114,13 +114,13 @@ struct SkillWheelChart: View {
                     .position(labelPoint(center, radius, index))
                 }
             }
+            // Another period reshapes the same wheel: each spoke moves to its new reach, so
+            // it shows which areas grew and which fell back.
+            .motion(.settle, value: areas.map(\.level))
         }
     }
 
-    private func angle(_ index: Int) -> Double {
-        let share = Double(index) / Double(max(areas.count, 1))
-        return Double.pi * (2 * share - 0.5)
-    }
+    private func angle(_ index: Int) -> Double { WheelReach.angle(index, of: areas.count) }
 
     private func point(_ center: CGPoint, _ radius: Double, _ index: Int) -> CGPoint {
         CGPoint(x: center.x + radius * cos(angle(index)), y: center.y + radius * sin(angle(index)))
@@ -136,6 +136,32 @@ struct SkillWheelChart: View {
         Path { path in
             for index in radii.indices {
                 let next = point(center, radii[index], index)
+                if index == 0 { path.move(to: next) } else { path.addLine(to: next) }
+            }
+            path.closeSubpath()
+        }
+    }
+}
+
+/// The shape of the wheel: how far out each area reaches, in points from the centre.
+private nonisolated struct WheelReach: SwiftUI.Shape {
+    var reach: [Double]
+
+    var animatableData: Readings {
+        get { Readings(values: reach) }
+        set { reach = newValue.values }
+    }
+
+    /// The first spoke points up and the rest follow clockwise.
+    static func angle(_ index: Int, of count: Int) -> Double {
+        Double.pi * (2 * Double(index) / Double(max(count, 1)) - 0.5)
+    }
+
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            for index in reach.indices {
+                let angle = Self.angle(index, of: reach.count)
+                let next = CGPoint(x: rect.midX + reach[index] * cos(angle), y: rect.midY + reach[index] * sin(angle))
                 if index == 0 { path.move(to: next) } else { path.addLine(to: next) }
             }
             path.closeSubpath()

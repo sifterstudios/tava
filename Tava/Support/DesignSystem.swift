@@ -198,6 +198,193 @@ extension View {
     }
 }
 
+// MARK: Motion
+
+/// The one motion language. Motion in Tava is an instrument's, not a toy's: it answers a
+/// touch, shows where something went, or lets a measurement settle, and then it is over.
+/// Nothing bounces. Views name one of these; they never write a duration or a curve of
+/// their own. What follows the sound (the lit beat, the light on the note, the count) is
+/// not here: it is read from the audio clock on every frame.
+nonisolated enum Motion: CaseIterable, Sendable {
+    /// A button letting go. Pressing down is not animated: the press shows at once.
+    case press
+    /// A mark arriving or leaving: a tick, a hint, a label taking another's place.
+    case quick
+    /// Content the app swaps where it stands: one set of controls for another.
+    case swap
+    /// Something stepped by hand: a bar of the five steps, a number under a stepper.
+    case step
+    /// Something opening, closing or making room: an editor under its row, a plan reflowing.
+    case unfold
+    /// One exercise giving way to the next.
+    case page
+    /// A measurement finding its new value: a meter, a line of the pulse plot, the wheel.
+    case settle
+    /// A line being drawn, once: the mark on the welcome, a finished session's strip.
+    case draw
+
+    /// Seconds until it has arrived. For a spring, the time it is felt to take.
+    var duration: Double {
+        switch self {
+        case .press: 0.14
+        case .quick: 0.16
+        case .swap: 0.22
+        case .step: 0.26
+        case .unfold: 0.32
+        case .page: 0.35
+        case .settle: 0.4
+        case .draw: 0.6
+        }
+    }
+
+    /// True when it changes where things are or how large. Those stop under Reduce Motion;
+    /// a change of opacity or colour stays, because it still says what happened.
+    var movesThings: Bool {
+        switch self {
+        case .press, .quick, .swap: false
+        case .step, .unfold, .page, .settle, .draw: true
+        }
+    }
+
+    var animation: Animation {
+        switch self {
+        // A fade is eased out gently. A steeper curve is over in its first frames and
+        // reads as a cut.
+        case .press, .quick, .swap: .easeOut(duration: duration)
+        // What the app moves leaves fast and lands softly.
+        case .page: .timingCurve(0.23, 1, 0.32, 1, duration: duration)
+        // What the user moves, and what gives way to it, is a spring with no bounce. A
+        // second tap retargets it from where it is, at the speed it has.
+        case .step, .unfold, .settle: .spring(duration: duration, bounce: 0)
+        // A line crossing the screen starts and ends gently.
+        case .draw: .timingCurve(0.77, 0, 0.175, 1, duration: duration)
+        }
+    }
+
+    /// The animation to use, given the Reduce Motion setting. Movement is dropped; a change
+    /// of exercise is still cross-faded.
+    func animation(reduced: Bool) -> Animation? {
+        guard reduced else { return animation }
+        if self == .page { return Motion.swap.animation }
+        return movesThings ? nil : animation
+    }
+
+    /// The system's Reduce Motion setting, for code that is not a view.
+    @MainActor static var isReduced: Bool {
+        #if os(iOS)
+        UIAccessibility.isReduceMotionEnabled
+        #else
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        #endif
+    }
+}
+
+/// Changes state with one of the motions, honouring Reduce Motion. Use it in place of
+/// `withAnimation`.
+@MainActor
+func withMotion<Result>(_ motion: Motion, _ body: () throws -> Result) rethrows -> Result {
+    try withAnimation(motion.animation(reduced: Motion.isReduced), body)
+}
+
+private struct MotionOnChange<Value: Equatable>: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let motion: Motion
+    let value: Value
+
+    func body(content: Content) -> some View {
+        content.animation(motion.animation(reduced: reduceMotion), value: value)
+    }
+}
+
+private struct Rolling<Trigger: Equatable>: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let number: Double?
+    let trigger: Trigger
+
+    func body(content: Content) -> some View {
+        content
+            .contentTransition(reduceMotion ? .identity : number.map { .numericText(value: $0) } ?? .numericText())
+            .animation(Motion.step.animation(reduced: reduceMotion), value: trigger)
+    }
+}
+
+/// Rows of a finished page coming in one after another, each a little after the last.
+private struct Arrival: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let order: Int
+    @State private var isShown = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isShown ? 1 : 0)
+            .offset(y: isShown || reduceMotion ? 0 : Metric.small)
+            .onAppear {
+                // The wait is capped, so a long list is never held back by its own entrance.
+                let wait = reduceMotion ? 0 : Double(min(order, 8)) * 0.04
+                withAnimation((reduceMotion ? Motion.swap : Motion.page).animation.delay(wait)) { isShown = true }
+            }
+    }
+}
+
+/// Something drawn from its leading edge, once, when it appears.
+private struct DrawnIn: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let wait: Double
+    @State private var isDrawn = false
+
+    func body(content: Content) -> some View {
+        content
+            .mask {
+                Rectangle().scaleEffect(x: isDrawn || reduceMotion ? 1 : 0, anchor: .leading)
+            }
+            .onAppear {
+                withAnimation(Motion.draw.animation(reduced: reduceMotion)?.delay(wait)) { isDrawn = true }
+            }
+    }
+}
+
+extension AnyTransition {
+    /// One exercise giving way to the next: the new name rises into place as the old one
+    /// leaves upwards, the way a page of a method book is turned. Under Reduce Motion it
+    /// is a cross-fade. Animate it with `Motion.page`.
+    static func nextExercise(reduced: Bool) -> AnyTransition {
+        reduced
+            ? .opacity
+            : .asymmetric(
+                insertion: .offset(y: Metric.section).combined(with: .opacity),
+                removal: .offset(y: -Metric.large).combined(with: .opacity))
+    }
+}
+
+extension View {
+    /// Animates what depends on `value` with one of the motions, honouring Reduce Motion.
+    /// Use it in place of `animation(_:value:)`.
+    func motion<Value: Equatable>(_ motion: Motion, value: Value) -> some View {
+        modifier(MotionOnChange(motion: motion, value: value))
+    }
+
+    /// A number that rolls because it changed, up or down with its value.
+    func rolls(_ number: Int) -> some View {
+        modifier(Rolling(number: Double(number), trigger: number))
+    }
+
+    /// Text holding figures that rolls when `trigger` changes.
+    func rolls<Trigger: Equatable>(on trigger: Trigger) -> some View {
+        modifier(Rolling(number: nil, trigger: trigger))
+    }
+
+    /// A row of a page that is shown once, such as a session's summary. Rows arrive in
+    /// `order`. They can be used while they arrive.
+    func arrives(_ order: Int) -> some View {
+        modifier(Arrival(order: order))
+    }
+
+    /// Draws the view from its leading edge when it first appears.
+    func drawnIn(after wait: Double = 0) -> some View {
+        modifier(DrawnIn(wait: wait))
+    }
+}
+
 // MARK: Section
 
 /// A hairline across the page.
@@ -265,6 +452,7 @@ struct ActionButtonStyle: ButtonStyle {
 
     private struct Face: View {
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         #if os(macOS)
         @State private var isHovered = false
         #endif
@@ -288,11 +476,15 @@ struct ActionButtonStyle: ButtonStyle {
                 }
                 .opacity(pressed ? 0.7 : 1)
                 .opacity(isEnabled ? 1 : 0.35)
-                .animation(.easeOut(duration: 0.12), value: pressed)
+                // The button gives a little under the finger. The press shows at once and
+                // only the release is eased, so a tap is never answered late.
+                .scaleEffect(pressed && !reduceMotion ? 0.98 : 1)
+                .animation(pressed ? nil : Motion.press.animation, value: pressed)
+                .motion(.quick, value: isEnabled)
                 .contentShape(.rect)
                 #if os(macOS)
                 .opacity(isHovered && isEnabled && !pressed ? 0.86 : 1)
-                .animation(.easeOut(duration: 0.12), value: isHovered)
+                .animation(Motion.press.animation, value: isHovered)
                 .onHover { isHovered = $0 }
                 #endif
         }
@@ -396,7 +588,6 @@ struct LogRow<Content: View>: View {
 struct LineMeter: View {
     var value: Double
     var color: Color = .tavaInk
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geometry in
@@ -407,8 +598,9 @@ struct LineMeter: View {
                     .padding(.leading, min(geometry.size.width, filled + Metric.hair))
                 Rectangle().fill(color)
                     .frame(width: filled)
-                    .animation(reduceMotion ? nil : .smooth, value: value)
             }
+            // The mark and its track move as one, so the sliver between them holds.
+            .motion(.settle, value: value)
         }
         .frame(height: 3)
         .accessibilityHidden(true)
@@ -421,6 +613,13 @@ struct LineMeter: View {
 /// are amplitudes from 0 to 1, evenly spaced along the line.
 nonisolated struct PulseLine: SwiftUI.Shape {
     var values: [Double]
+
+    /// A line can settle from one reading to the next. It is never animated in: a peak
+    /// only moves when the practice behind it changed.
+    var animatableData: Readings {
+        get { Readings(values: values) }
+        set { values = newValue.values }
+    }
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
@@ -438,5 +637,32 @@ nonisolated struct PulseLine: SwiftUI.Shape {
         }
         path.addLine(to: CGPoint(x: rect.maxX, y: baseline))
         return path
+    }
+}
+
+/// A row of measurements that can move together from one reading to the next: the values
+/// of a pulse line, the spokes of the skill wheel. A row with fewer values counts the
+/// missing ones as zero.
+nonisolated struct Readings: VectorArithmetic, Sendable {
+    var values: [Double]
+
+    static var zero: Readings { Readings(values: []) }
+
+    static func + (lhs: Readings, rhs: Readings) -> Readings { combine(lhs, rhs, +) }
+    static func - (lhs: Readings, rhs: Readings) -> Readings { combine(lhs, rhs, -) }
+
+    mutating func scale(by factor: Double) {
+        for index in values.indices { values[index] *= factor }
+    }
+
+    var magnitudeSquared: Double { values.reduce(0) { $0 + $1 * $1 } }
+
+    private static func combine(_ lhs: Readings, _ rhs: Readings, _ operation: (Double, Double) -> Double) -> Readings {
+        let count = max(lhs.values.count, rhs.values.count)
+        return Readings(values: (0..<count).map { index in
+            operation(
+                index < lhs.values.count ? lhs.values[index] : 0,
+                index < rhs.values.count ? rhs.values[index] : 0)
+        })
     }
 }

@@ -87,6 +87,7 @@ private extension View {
 /// The bar above the tab bar while a session is running. Tapping it reopens the session.
 struct SessionAccessory: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let session: PracticeSession
 
     var body: some View {
@@ -95,18 +96,19 @@ struct SessionAccessory: View {
         } label: {
             HStack(spacing: 10) {
                 let entry = PracticeStore.currentEntry(of: session)
-                if entry?.isRunning == true {
-                    Image(systemName: "record.circle")
-                        .foregroundStyle(Color.tavaLive)
-                        .symbolEffect(.pulse)
-                        .accessibilityLabel("Running")
-                } else {
-                    Image(systemName: "pause.circle")
-                        .accessibilityLabel("Paused")
-                }
+                let isRunning = entry?.isRunning == true
+                // One symbol that turns from running to paused, so the bar does not blink.
+                Image(systemName: isRunning ? "record.circle" : "pause.circle")
+                    .foregroundStyle(isRunning ? Color.tavaLive : Color.tavaInk)
+                    .symbolEffect(.pulse, isActive: isRunning && !reduceMotion)
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                    .accessibilityLabel(isRunning ? "Running" : "Paused")
+                    .motion(.swap, value: isRunning)
                 Text(entry?.exerciseName ?? "Practice in progress")
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
+                    .contentTransition(.opacity)
+                    .motion(.swap, value: entry?.exerciseName)
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 1)) { timeline in
                     Text(Format.clock(session.elapsed(at: timeline.date)))

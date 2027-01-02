@@ -14,8 +14,17 @@ struct SessionDesk: View {
     @State private var choice: PlanChoice?
     let journal: Int
 
+    /// What the desk holds, in the order the body decides it.
+    private var holding: Int {
+        if app.guide.isActive { return 0 }
+        if summary != nil, activeSessions.isEmpty { return 1 }
+        if choice != nil { return 2 }
+        if activeSessions.isEmpty { return isFree ? 3 : 4 }
+        return 5
+    }
+
     var body: some View {
-        Group {
+        ZStack {
             if app.guide.isActive {
                 GuidedView(isInline: true) {}
             } else if let summary, activeSessions.isEmpty {
@@ -53,6 +62,8 @@ struct SessionDesk: View {
                     .id(activeSessions.first?.id)
             }
         }
+        // The desk changes what it holds with a short cross-fade; the columns beside it stay.
+        .motion(.quick, value: holding)
         // Starting from the Library, a suggestion or a routine supersedes a previous
         // summary, even if the desk was offscreen when the new session started.
         .onChange(of: activeSessions.first?.id, initial: true) { _, id in

@@ -11,16 +11,28 @@ struct WelcomeOnFirstRun: ViewModifier {
     @State private var waitingForImport = true
 
     func body(content: Content) -> some View {
+        ZStack { welcomeOrApp(content) }
+    }
+
+    @ViewBuilder
+    private func welcomeOrApp(_ content: Content) -> some View {
         if hasSeenWelcome || Demo.isOn {
             content
         } else {
             ZStack {
                 if waitingForImport {
                     ProgressView("Opening journal…")
+                        .transition(.opacity)
                 } else {
-                    WelcomeView { hasSeenWelcome = true }
+                    WelcomeView { withMotion(.swap) { hasSeenWelcome = true } }
+                        .transition(.opacity)
                 }
             }
+            // The wait stands on the ground too, so the welcome fades in without a change of page.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.tavaGround)
+            .motion(.swap, value: waitingForImport)
+            .transition(.opacity)
             .task {
                 guard PracticeStore.isEmpty(context) else {
                     hasSeenWelcome = true
@@ -99,6 +111,9 @@ struct WelcomeView: View {
                                 Color.tavaInk.opacity(0.4 + 0.15 * Double(index)),
                                 style: StrokeStyle(lineWidth: index == Self.mark.count - 1 ? Metric.liveLine : Metric.line, lineJoin: .round))
                             .frame(height: 12)
+                            // The mark is drawn once, line by line, the first time Tava is
+                            // opened. It is a mark, not data: no practice is claimed by it.
+                            .drawnIn(after: 0.15 + Double(index) * 0.08)
                     }
                 }
                 .frame(width: 132)
@@ -111,24 +126,30 @@ struct WelcomeView: View {
                     .foregroundStyle(Color.tavaSecondary)
             }
 
+            // The points follow the heading down the page. The buttons are there from the start.
             VStack(alignment: .leading, spacing: 22) {
                 point(
                     "play.fill", "Press play and practise",
                     "Every day has a session ready. A voice names each exercise and counts you in, the click never stops, and the notes are on screen.")
+                    .arrives(2)
                 point(
                     "arrow.up.right", "Tomorrow follows from today",
                     "Each exercise is logged on its own. What went well goes up, what didn’t comes back easier, and what you leave out returns.")
+                    .arrives(3)
                 if Listener.isAvailable {
                     point(
                         "ear", "Let Tava hear your timing",
                         "With the click in headphones, Tava listens to your hits and shows how tightly you sit on it. Nothing is recorded.")
+                        .arrives(4)
                 }
                 point(
                     "scope", "See your drumming all round",
                     "A wheel shows how strong each area is, from rudiments to reading.")
+                    .arrives(5)
                 point(
                     "bed.double", "Find what helps",
                     "Sleep, mood, time of day and weather are set against how you played. Most of it fills in by itself.")
+                    .arrives(6)
             }
         }
     }

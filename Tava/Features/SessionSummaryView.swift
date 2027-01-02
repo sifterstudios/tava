@@ -83,7 +83,9 @@ struct SessionSummaryView: View {
                 .padding(.vertical, Metric.large)
                 .accessibilityElement(children: .combine)
 
-                ForEach(summary.lines) { line in
+                // The total is there at once; the exercises follow it down the page.
+                ForEach(Array(summary.lines.enumerated()), id: \.element.id) { index, line in
+                    VStack(alignment: .leading, spacing: 0) {
                     Rule()
                     VStack(alignment: .leading, spacing: Metric.small) {
                         HStack(spacing: Metric.medium) {
@@ -126,6 +128,8 @@ struct SessionSummaryView: View {
                         }
                     }
                     .padding(.vertical, Metric.medium)
+                    }
+                    .arrives(index + 1)
                 }
             }
             .padding(.horizontal, Metric.large)

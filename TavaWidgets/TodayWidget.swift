@@ -49,6 +49,7 @@ struct TodayProvider: TimelineProvider {
 }
 
 struct TodayWidgetView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.widgetFamily) private var family
     let snapshot: WidgetSnapshot
 
@@ -103,6 +104,8 @@ struct TodayWidgetView: View {
                 Spacer(minLength: 0)
                 Text(duration)
                     .font(.system(.title, design: .monospaced).weight(.bold))
+                    // When the widget reloads after practice, the time rolls up to its new value.
+                    .contentTransition(reduceMotion ? .identity : .numericText(value: snapshot.todaySeconds))
                 Text("of \(goal) today")
                     .font(.caption)
                     .foregroundStyle(.secondary)

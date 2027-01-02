@@ -21,6 +21,7 @@ struct TempoDial: View {
     @Environment(Metronome.self) private var metronome
     @State private var settle = TempoSettle()
     @State private var turn: TempoTurn?
+    @GestureState private var isTurning = false
     /// The last tempo passed by hand. Each new one is felt on iPhone.
     @State private var felt = 0
     /// What has been typed so far, while the number is being typed.
@@ -41,6 +42,10 @@ struct TempoDial: View {
             row(diameter: 248)
             row(diameter: 216)
             row(diameter: 184)
+        }
+        .onChange(of: isTurning) { _, active in
+            // A ScrollView can cancel the drag without an onEnded callback.
+            if !active { turn = nil }
         }
         .onDisappear { settle.finish() }
     }
@@ -89,12 +94,14 @@ struct TempoDial: View {
         .focused($focus, equals: .dial)
         .focusEffectDisabled()
         .onKeyPress(keys: [.upArrow, .rightArrow, .downArrow, .leftArrow], phases: [.down, .repeat]) { press in
+            guard typed == nil else { return .ignored }
             let up = press.key == .upArrow || press.key == .rightArrow
             let next = press.modifiers.contains(.shift) ? TempoStep.held(shown, up: up) : TempoStep.tapped(shown, up: up)
             move(to: next)
             return .handled
         }
         .onKeyPress(characters: .decimalDigits) { press in
+            guard typed == nil else { return .ignored }
             type(press.characters)
             return .handled
         }
@@ -172,16 +179,20 @@ struct TempoDial: View {
 
     private func turning(_ diameter: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 3)
+            .updating($isTurning) { _, active, _ in active = true }
             .onChanged { value in
                 let centre = CGPoint(x: diameter / 2, y: diameter / 2)
+                let minimum = diameter / 2 * TempoTurn.deadZone
                 let angle = TempoTurn.angle(of: value.location, around: centre)
-                let reach = hypot(value.location.x - centre.x, value.location.y - centre.y)
-                guard reach > diameter / 2 * TempoTurn.deadZone else {
-                    turn?.skip(to: angle)
-                    return
-                }
-                guard var turning = turn else {
-                    turn = TempoTurn(from: shown, at: angle)
+                // The first sample already includes the gesture's minimum distance.
+                let start = value.startLocation
+                let outside = hypot(start.x - centre.x, start.y - centre.y) > minimum
+                let initial = outside ? TempoTurn.angle(of: start, around: centre) : angle
+                var turning = turn ?? TempoTurn(from: shown, at: initial)
+                if turn == nil { focus = .dial }
+                guard hypot(value.location.x - centre.x, value.location.y - centre.y) > minimum else {
+                    turning.skipCentre()
+                    turn = turning
                     return
                 }
                 let next = turning.move(to: angle)
@@ -340,29 +351,36 @@ struct TempoStepButton: View {
             if wasHeld { onRelease() }
         }
         .accessibilityLabel(name)
+        // VoiceOver activation has no drag to reset the previous hold.
+        .accessibilityAction { onTap() }
     }
 }
 
 #if os(macOS)
 /// Reads the scroll wheel and the trackpad while the pointer is over a control, and keeps
 /// the page under it from scrolling.
-private struct ScrollWatcher: View {
+private struct ScrollWatcher: NSViewRepresentable {
     let isOn: Bool
     /// Travel since the last event, positive for up as the hand moved, and whether it is
     /// in points (a trackpad) or notches (a wheel).
     let onScroll: (Double, Bool) -> Void
 
-    @State private var watch = Watch()
+    final class Watch: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    private final class Watch {
         var monitor: Any?
         var onScroll: (Double, Bool) -> Void = { _, _ in }
 
         func set(_ on: Bool) {
             if on, monitor == nil {
                 monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                    guard let self, let window, event.window === window,
+                        visibleRect.contains(convert(event.locationInWindow, from: nil))
+                    else { return event }
+                    // Neither the dial nor the page should coast after the fingers lift.
+                    guard event.momentumPhase.isEmpty else { return nil }
                     let delta = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
-                    self?.onScroll(delta, event.hasPreciseScrollingDeltas)
+                    self.onScroll(delta, event.hasPreciseScrollingDeltas)
                     return nil
                 }
             } else if !on, let monitor {
@@ -376,11 +394,15 @@ private struct ScrollWatcher: View {
         }
     }
 
-    var body: some View {
-        let _ = (watch.onScroll = onScroll)
-        Color.clear
-            .onChange(of: isOn, initial: true) { _, on in watch.set(on) }
-            .onDisappear { watch.set(false) }
+    func makeNSView(context: Context) -> Watch { Watch(frame: .zero) }
+
+    func updateNSView(_ watch: Watch, context: Context) {
+        watch.onScroll = onScroll
+        watch.set(isOn)
+    }
+
+    static func dismantleNSView(_ watch: Watch, coordinator: ()) {
+        watch.set(false)
     }
 }
 #endif

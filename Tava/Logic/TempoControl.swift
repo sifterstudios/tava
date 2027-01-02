@@ -27,7 +27,7 @@ struct TempoTurn {
     static let deadZone = 0.24
 
     private let start: Int
-    private var last: Double
+    private var last: Double?
     /// Degrees turned since the start, kept within the ends of the scale.
     private var turned = 0.0
 
@@ -42,11 +42,12 @@ struct TempoTurn {
 
     /// The tempo after the finger moved to `angle`.
     mutating func move(to angle: Double) -> Int {
+        defer { last = angle }
+        guard let last else { return bpm }
         var delta = angle - last
         // The short way round: a finger never moves half a turn between two samples.
         if delta > .pi { delta -= 2 * .pi }
         if delta < -.pi { delta += 2 * .pi }
-        last = angle
         // Turning past an end is not stored, so turning back answers at once.
         let low = Double(Metronome.bpmRange.lowerBound - start) * Self.degreesPerBPM
         let high = Double(Metronome.bpmRange.upperBound - start) * Self.degreesPerBPM
@@ -55,8 +56,8 @@ struct TempoTurn {
     }
 
     /// The finger crossed the middle. Carry on from where it comes out.
-    mutating func skip(to angle: Double) {
-        last = angle
+    mutating func skipCentre() {
+        last = nil
     }
 
     var bpm: Int { start + Int((turned / Self.degreesPerBPM).rounded()) }

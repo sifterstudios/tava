@@ -89,8 +89,8 @@ struct TempoControlTests {
     @Test func crossingTheMiddleDoesNotSpinTheDial() {
         var turn = TempoTurn(from: 120, at: radians(-90))
         // The finger goes through the centre and comes out on the other side.
-        turn.skip(to: radians(90))
-        #expect(turn.bpm == 120)
+        turn.skipCentre()
+        #expect(turn.move(to: radians(90)) == 120)
         #expect(turn.move(to: radians(98)) == 122)
     }
 

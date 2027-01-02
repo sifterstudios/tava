@@ -35,6 +35,8 @@ Launch with the argument `-demoData` to fill the app with 75 days of sample prac
 memory only. Use `-demoDataLight` or `-demoDataDark` to also choose the appearance.
 Tests and the demo are silent; add `-demoSound` to hear the demo.
 Add `-startTab journal`, `library` or `insights` to open on that tab.
+Add `-demoScreen metronome` or `-demoScreen session` to open the metronome, or a session with a
+tempo, for screenshots.
 
 ## Release to TestFlight
 

@@ -35,6 +35,12 @@ enum Demo {
         else { return nil }
         return arguments[flag + 1]
     }
+
+    /// `-demoScreen metronome` opens the metronome, and `-demoScreen session` starts an
+    /// exercise with a tempo, for screenshots of the two screens that hold the tempo dial.
+    static var screen: String? {
+        isOn ? UserDefaults.standard.string(forKey: "demoScreen") : nil
+    }
 }
 
 /// The few places where iPhone/iPad and Mac need different calls.

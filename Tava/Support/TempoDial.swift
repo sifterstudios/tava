@@ -155,9 +155,12 @@ struct TempoDial: View {
                         .animation(reduceMotion ? nil : .snappy, value: shown)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
+                    // The figure is a fixed size, so its unit stops growing where it would
+                    // push the figure out of the ring.
                     Text("BPM")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color.tavaSecondary)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 }
                 .frame(width: diameter * 0.6, height: diameter * 0.5)
                 .contentShape(.rect)
@@ -291,6 +294,9 @@ struct TempoStepButton: View {
     @State private var holding: Task<Void, Never>?
     /// This press became a hold, so its release is not a tap.
     @State private var wasHeld = false
+    /// True while a finger rests on the button. It falls back by itself when the press
+    /// ends or is taken away, as when the page under it starts to scroll.
+    @GestureState private var isPressed = false
 
     var body: some View {
         Button {
@@ -303,27 +309,32 @@ struct TempoStepButton: View {
         .buttonStyle(.actionIcon)
         .simultaneousGesture(
             DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    guard holding == nil else { return }
-                    wasHeld = false
-                    holding = Task {
-                        try? await Task.sleep(for: TempoStep.holdDelay)
-                        while !Task.isCancelled {
-                            wasHeld = true
-                            onHold()
-                            try? await Task.sleep(for: TempoStep.holdInterval)
-                        }
-                    }
-                }
-                .onEnded { _ in
-                    holding?.cancel()
-                    holding = nil
-                    if wasHeld { onRelease() }
+                .updating($isPressed) { value, pressed, _ in
+                    // A finger that wanders off is scrolling or leaving, not holding.
+                    pressed = abs(value.translation.width) < side && abs(value.translation.height) < side
                 }
         )
+        .onChange(of: isPressed) { _, pressed in
+            holding?.cancel()
+            holding = nil
+            if pressed {
+                wasHeld = false
+                holding = Task {
+                    try? await Task.sleep(for: TempoStep.holdDelay)
+                    while !Task.isCancelled {
+                        wasHeld = true
+                        onHold()
+                        try? await Task.sleep(for: TempoStep.holdInterval)
+                    }
+                }
+            } else if wasHeld {
+                onRelease()
+            }
+        }
         .onDisappear {
             holding?.cancel()
             holding = nil
+            if wasHeld { onRelease() }
         }
         .accessibilityLabel(name)
     }

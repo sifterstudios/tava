@@ -363,7 +363,7 @@ There are four, and no fifth.
 - **Typing.** Tapping the figure turns it into a field in the same place, with a number pad on iPhone and iPad. Minus and plus become Cancel (`xmark`) and Set (`checkmark`) until it is done. A number outside the range becomes the nearest end.
 - **`isArc`** shows the top 62 % of the same ring. Use it where the tempo shares a phone screen with something else that must stay in sight: the session, under its clock. The Metronome screen and the wide session use the whole ring.
 - On iPhone each BPM passed by hand is a selection tick, and each ten a medium impact.
-- **`SubdivisionPicker`**: four drawn notes in a row (`SubdivisionGlyph`: a quarter, two eighths, a triplet with its 3, four sixteenths), each a target 56 wide (44 on the Mac) and `Platform.minimumTarget` high. The chosen one is ink with a `Metric.liveLine` bar under it; the others are `tavaSecondary`. One tap chooses; a tap on the chosen one goes back to beats. It sits directly under the dial.
+- **`SubdivisionPicker`**: four drawn notes in a row (`SubdivisionGlyph`: a quarter, two eighths, a triplet with its 3, four sixteenths), each a target 56 wide (44 on the Mac) and `Platform.minimumTarget` high. The notes grow with the text size, up to double. The chosen one is ink with a `Metric.liveLine` bar under it; the others are `tavaSecondary`. One tap chooses; a tap on the chosen one goes back to beats. It sits directly under the dial.
 
 **The One Dial Rule.** A tempo the drummer sets while playing is a `TempoDial`. A tempo among other fields of an editor stays a `ValueStepper`. In the guided session a change counts the exercise in again, so the tempo there keeps two `TempoStepButton`s (a tap is 2 BPM, a hold goes in tens and is handed on once, on release).
 

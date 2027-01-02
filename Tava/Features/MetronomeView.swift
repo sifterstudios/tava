@@ -62,8 +62,11 @@ struct MetronomeView: View {
 /// the chosen one goes back to plain beats.
 struct SubdivisionPicker: View {
     @Environment(Metronome.self) private var metronome
+    /// The notes are drawn, so they grow with the text size by hand, up to what four fit.
+    @ScaledMetric(relativeTo: .body) private var scale = 1.3
 
     var body: some View {
+        let size = min(scale, 2)
         HStack(spacing: Metric.tight) {
             ForEach(Subdivision.allCases) { subdivision in
                 let isChosen = subdivision == metronome.subdivision
@@ -71,13 +74,13 @@ struct SubdivisionPicker: View {
                     metronome.setSubdivision(metronome.subdivision.tapped(subdivision))
                 } label: {
                     VStack(spacing: Metric.small) {
-                        SubdivisionGlyph(subdivision: subdivision)
+                        SubdivisionGlyph(subdivision: subdivision, scale: size)
                             .foregroundStyle(isChosen ? Color.tavaInk : Color.tavaSecondary)
                         Rectangle()
                             .fill(isChosen ? Color.tavaInk : Color.clear)
-                            .frame(width: 36, height: Metric.liveLine)
+                            .frame(width: 28 * size, height: Metric.liveLine)
                     }
-                    .frame(width: Platform.height(56, mac: 44), height: Platform.minimumTarget)
+                    .frame(width: max(Platform.height(56, mac: 44), 40 * size), height: max(Platform.minimumTarget, 22 * size + 20))
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -95,6 +98,7 @@ struct SubdivisionPicker: View {
 /// sixteenths. Drawn as the notation draws them, in the colour of the text around it.
 struct SubdivisionGlyph: View {
     let subdivision: Subdivision
+    var scale: CGFloat = 1.3
 
     var body: some View {
         Canvas { context, size in
@@ -132,7 +136,8 @@ struct SubdivisionGlyph: View {
             }
         }
         .frame(width: 36, height: 22)
-        .scaleEffect(1.3)
+        .scaleEffect(scale)
+        .frame(width: 36 * scale, height: 22 * scale)
         .accessibilityHidden(true)
     }
 }

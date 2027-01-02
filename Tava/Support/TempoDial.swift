@@ -136,7 +136,10 @@ struct TempoDial: View {
     @ViewBuilder
     private func centre(_ diameter: CGFloat) -> some View {
         if let typed {
-            TextField("Tempo", text: Binding(get: { typed }, set: { self.typed = TempoEntry.digits($0) }), prompt: Text("\(bpm)").foregroundStyle(Color.tavaMark))
+            TextField("Tempo", text: Binding(get: { typed }, set: { text in
+                // A field that is closing still reports its text. That must not reopen it.
+                if self.typed != nil { self.typed = TempoEntry.digits(text) }
+            }), prompt: Text("\(bpm)").foregroundStyle(Color.tavaMark))
                 .font(.figure(64))
                 .fontDesign(.monospaced)
                 .multilineTextAlignment(.center)

@@ -18,6 +18,7 @@ struct TempoDial: View {
     let onChange: (Int) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(Metronome.self) private var metronome
     @State private var settle = TempoSettle()
     @State private var turn: TempoTurn?
     /// The last tempo passed by hand. Each new one is felt on iPhone.
@@ -199,6 +200,7 @@ struct TempoDial: View {
     private func move(to next: Int) {
         guard next != shown else { return }
         felt = next
+        metronome.trackDial(settle)
         settle.propose(next, commit: onChange)
     }
 
@@ -211,12 +213,13 @@ struct TempoDial: View {
         let next = TempoStep.held(shown, up: up)
         guard next != shown else { return }
         felt = next
+        metronome.trackDial(settle)
         settle.propose(next, rest: nil, commit: onChange)
     }
 
     private func set(_ next: Int) {
         settle.cancel()
-        if next != bpm { onChange(next) }
+        if next != bpm || metronome.trainer != nil { onChange(next) }
     }
 
     private func set(_ text: String) {

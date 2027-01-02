@@ -103,6 +103,7 @@ struct GuidedView: View {
                             .transition(reduceMotion ? .opacity : .asymmetric(
                                 insertion: .offset(y: 24).combined(with: .opacity), removal: .offset(y: -16).combined(with: .opacity)))
                         TempoFigure(block: block, size: isStand ? 148 : 84)
+                            .id(guide.index)
                         BeatBar(beats: block.beats, color: block.category.color)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -250,12 +251,13 @@ private struct TempoFigure: View {
     /// A tap moves two BPM. Held, it goes on in tens.
     private func button(_ symbol: String, up: Bool, _ name: String) -> some View {
         TempoStepButton(symbol: symbol, name: name, side: Platform.minimumTarget) {
+            guard app.guide.current?.id == block.id else { return }
             settle.cancel()
             app.guide.changeTempo(by: up ? 2 : -2)
         } onHold: {
             settle.propose(TempoStep.held(settle.pending ?? block.bpm, up: up), rest: nil) { tempo in
-                guard let now = app.guide.current?.bpm else { return }
-                app.guide.changeTempo(by: tempo - now)
+                guard let now = app.guide.current, now.id == block.id else { return }
+                app.guide.changeTempo(by: tempo - now.bpm)
             }
         } onRelease: {
             settle.finish()

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 
@@ -197,23 +198,67 @@ struct TempoControlTests {
         #expect(handed.isEmpty && settle.pending == nil)
     }
 
+    private func offlineClick() throws -> Metronome {
+        let engine = AVAudioEngine()
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1))
+        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+        return Metronome(defaults: UserDefaults(suiteName: "TempoControlTests-\(UUID())")!, engine: engine)
+    }
+
+    @Test func laterTempoChoicesSupersedeAnUnsettledDial() throws {
+        let click = try offlineClick()
+        click.setBPM(100)
+        let dial = TempoSettle()
+        func turn() {
+            click.trackDial(dial)
+            dial.propose(150, rest: nil) { click.setBPM($0) }
+        }
+        let now = Date.now
+        turn()
+        _ = click.tapTempo(now: now)
+        dial.finish()
+        #expect(click.bpm == 100)
+        turn()
+        _ = click.tapTempo(now: now.addingTimeInterval(0.5))
+        dial.finish()
+        #expect(click.bpm == 120)
+        turn()
+        click.setBPM(120)
+        dial.finish()
+        #expect(click.bpm == 120)
+        turn()
+        click.startTrainer(to: 140, step: 5, bars: 4)
+        defer { click.stop() }
+        dial.finish()
+        #expect(click.trainer?.target == 140)
+        #expect(click.bpm == 120)
+        turn()
+        click.trackDial(TempoSettle())
+        #expect(dial.pending == nil)
+        turn()
+        dial.finish()
+        #expect(click.bpm == 150 && click.trainer == nil)
+    }
+
     /// Acceptance 6: with the click playing, a turn schedules it afresh once.
     @Test func theClickIsScheduledOnceForATurn() throws {
-        let metronome = Metronome(defaults: UserDefaults(suiteName: "TempoControlTests-\(UUID())")!)
+        let metronome = try offlineClick()
         metronome.setBPM(100)
         let settle = TempoSettle()
         var turn = TempoTurn(from: metronome.bpm, at: radians(-90))
-        var schedules = 0
+        metronome.start()
+        defer { metronome.stop() }
+        try #require(metronome.isPlaying)
+        let before = metronome.scheduleCount
         for degrees in stride(from: -86.0, through: -10, by: 4) {
             let bpm = turn.move(to: radians(degrees))
             settle.propose(bpm, rest: nil) {
                 metronome.setBPM($0)
-                schedules += 1
             }
         }
         #expect(metronome.bpm == 100)
         settle.finish()
         #expect(metronome.bpm == 120)
-        #expect(schedules == 1)
+        #expect(metronome.scheduleCount == before + 1)
     }
 }

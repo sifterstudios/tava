@@ -127,11 +127,10 @@ final class TempoSettle {
 
     /// The movement ended: hand the tempo on now.
     func finish() {
-        task?.cancel()
-        task = nil
         guard let bpm = pending else { return }
-        pending = nil
-        commit(bpm)
+        let action = commit
+        cancel()
+        action(bpm)
     }
 
     /// Another way of setting the tempo took over. Drop what was moving.
@@ -139,5 +138,6 @@ final class TempoSettle {
         task?.cancel()
         task = nil
         pending = nil
+        commit = { _ in }
     }
 }
